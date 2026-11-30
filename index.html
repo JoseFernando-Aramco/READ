@@ -9682,6 +9682,91 @@ body.manual-open { overflow: hidden; }
 }
 .book-card-stack .book-card-meta { color: var(--c-muted, #888); }
 
+/* v2.8.3 — [건의] 묶음에 권 추가: 그리드 끝 + 타일, 책 고르기 시트 */
+.grp-add-tile {
+  width: 100%;
+  aspect-ratio: 108 / 156;
+  border: 1.6px dashed var(--c-border-2, #cbbfa8);
+  border-radius: 6px;
+  background: var(--c-surface-2, #faf6ee);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--c-label, #9d8a6b);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.grp-add-tile:active { background: var(--c-border, #eee4d2); }
+.grp-add-plus { font-size: 24px; font-weight: 300; line-height: 1; }
+.grp-add-tx { font-size: 10px; font-weight: 700; }
+.gra-backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+  z-index: 330; opacity: 0; pointer-events: none; transition: opacity .25s;
+}
+.gra-backdrop.open { opacity: 1; pointer-events: auto; }
+.gra-sheet {
+  position: fixed; left: 50%; bottom: 0;
+  width: min(480px, 100vw);
+  max-height: 82vh;
+  transform: translate(-50%, 100%);
+  background: var(--c-surface, #fff);
+  border-radius: 18px 18px 0 0;
+  z-index: 331;
+  display: flex; flex-direction: column;
+  padding: 18px 16px calc(14px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  transition: transform .3s cubic-bezier(.32,.72,.33,1);
+}
+.gra-sheet.open { transform: translate(-50%, 0); }
+.gra-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
+.gra-ttl { font-size: 16px; font-weight: 800; letter-spacing: -0.3px; color: var(--c-text); }
+.gra-sub { font-size: 11px; color: var(--c-muted); margin-top: 3px; }
+.gra-x {
+  width: 34px; height: 34px; border-radius: 9px; border: none; background: var(--c-surface-2);
+  color: var(--c-muted); display: flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer;
+}
+.gra-search {
+  width: 100%; height: 42px; border-radius: 10px; border: 1px solid var(--c-border);
+  background: var(--c-surface-2); padding: 0 12px; font-size: 13px; font-family: inherit;
+  color: var(--c-text); box-sizing: border-box; margin-bottom: 8px;
+}
+.gra-search:focus { outline: none; border-color: var(--c-border-2); }
+.gra-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.gra-row {
+  display: flex; align-items: center; gap: 11px;
+  min-height: 56px; padding: 7px 2px;
+  border-bottom: 1px solid var(--c-border);
+  cursor: pointer; touch-action: manipulation;
+}
+.gra-row:last-child { border-bottom: none; }
+.gra-cv {
+  width: 34px; height: 48px; border-radius: 5px; flex-shrink: 0;
+  background: var(--brand-primary); overflow: hidden; position: relative;
+}
+.gra-cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gra-m { flex: 1; min-width: 0; }
+.gra-t { font-size: 13.5px; font-weight: 700; letter-spacing: -0.2px; color: var(--c-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gra-a { font-size: 11px; color: var(--c-muted); margin-top: 3px; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gra-a span.gra-au { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gra-st { flex-shrink: 0; font-size: 9px; font-weight: 800; padding: 2px 7px; border-radius: 100px; background: var(--c-surface-2); color: var(--c-muted); }
+.gra-chk {
+  width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+  border: 1.6px solid var(--c-border-2); box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  color: transparent; font-size: 13px;
+}
+.gra-row.on .gra-chk { border: none; background: var(--brand-primary); color: #fff; }
+.gra-empty { text-align: center; color: var(--c-muted); font-size: 12.5px; padding: 36px 0; }
+.gra-cta {
+  margin-top: 12px; height: 48px; border-radius: 12px; border: none;
+  background: var(--brand-primary); color: #fff; font-size: 14px; font-weight: 800; font-family: inherit;
+  cursor: pointer;
+}
+.gra-cta:disabled { opacity: .4; }
+.gra-note { font-size: 10.5px; color: var(--c-muted); text-align: center; margin-top: 9px; line-height: 1.6; }
+
 /* v1.11.0 시안 — 묶음 펼침 시트 (바텀시트 모달) */
 .grp-sheet-backdrop {
   position: fixed;
@@ -12507,6 +12592,17 @@ input.ts-input[type="time"]::-webkit-date-and-time-value {
   transition: opacity .3s ease;
 }
 .ab-backdrop.open { opacity: 1; pointer-events: auto; }
+
+/* v2.9.0 — 문의 내역·답장 */
+.ct-hist-item { border: 1px solid var(--c-border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.ct-hist-item:last-child { margin-bottom: 0; }
+.ct-hist-meta { font-size: 10px; color: var(--c-muted); margin-bottom: 4px; }
+.ct-hist-meta b { color: var(--brand-primary); }
+.ct-hist-body { font-size: 12px; color: var(--c-text-2); line-height: 1.5; white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ct-hist-reply { margin-top: 8px; background: var(--c-surface-2); border-radius: 8px; padding: 9px 11px; font-size: 12px; line-height: 1.55; color: var(--c-text); white-space: pre-wrap; word-break: break-word; }
+.ct-hist-reply b { font-size: 10px; color: var(--brand-primary); display: block; margin-bottom: 3px; }
+#ctHistList { max-height: 220px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.kbm-sub-new { color: var(--brand-primary) !important; font-weight: 700; }
 
 /* ═══════════ 문의하기 모달 ═══════════ */
 .ct-backdrop {
@@ -23989,7 +24085,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
     </button>
     <button class="kbm-item" onclick="kbmCall('openContactModal', '문의 모달 준비 중')">
       <div class="kbm-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 01-2.06 0L2 7"/></svg></div>
-      <div class="kbm-item-main"><div class="kbm-item-ttl">문의하기</div><div class="kbm-item-sub">기능 제안 · 버그</div></div>
+      <div class="kbm-item-main"><div class="kbm-item-ttl">문의하기</div><div class="kbm-item-sub" id="kbmInqSub">기능 제안 · 버그</div></div>
       <span class="kbm-item-arrow">›</span>
     </button>
     <button class="kbm-item" onclick="kbmCall('openAboutModal', '앱 정보 준비 중')">
@@ -25633,6 +25729,12 @@ body.sayu-active #pane-sayu{ background:transparent; }
         placeholder="안녕하세요, ..."></textarea>
     </div>
 
+    <!-- v2.9.0 — 내 문의 내역 + 답장 -->
+    <div class="ct-field" id="ctHistWrap" style="display:none;">
+      <div class="ct-lbl">내 문의 내역</div>
+      <div id="ctHistList"></div>
+    </div>
+
     <!-- 허니팟 (스팸 봇 방어) - 사람은 안 보임 -->
     <input type="text" id="ctHoney" name="_h" tabindex="-1" autocomplete="off"
       style="position:absolute;left:-9999px;opacity:0;pointer-events:none;" aria-hidden="true">
@@ -26998,7 +27100,10 @@ const READ_AUTH = {
      djb2 변형 (충분히 빠르고 충돌률 낮음). */
   _hashPayload(payload) {
     try {
-      const s = JSON.stringify(payload);
+      // v2.9.0 수리 — meta.syncedAt이 매번 달라져 해시가 항상 변했음(빨간 점·자동 백업 '변경 없음' 오탐).
+      // meta(syncedAt·version)는 내용 변경이 아니므로 해시에서 제외.
+      const { meta, ...rest } = payload || {};
+      const s = JSON.stringify(rest);
       let h = 5381;
       for (let i = 0; i < s.length; i++) {
         h = ((h << 5) + h + s.charCodeAt(i)) | 0;
@@ -27548,22 +27653,23 @@ window.KEEPBOOK_SYNC = {
     }
   },
   
-  /* 서버 상태(updatedAt + deviceId)만 가져오기 — 전체 pull은 안 함 */
-  async _fetchServerState() {
+  /* 서버 상태(updatedAt + deviceId)만 가져오기 — 전체 pull은 안 함.
+     v2.9.0 — silent=true면 토스트 없이 조용히 실패 (자동 백업용) */
+  async _fetchServerState(silent) {
     try {
       const res = await READ_AUTH.authFetch(ALADIN_PROXY_URL + '/sync/pull', { method: 'GET' });
       if (res.status === 401) {
-        if (typeof showToast === 'function') showToast('로그인이 만료됐어요');
+        if (!silent && typeof showToast === 'function') showToast('로그인이 만료됐어요');
         return null;
       }
       if (!res.ok) {
-        if (typeof showToast === 'function') showToast('서버 응답 오류');
+        if (!silent && typeof showToast === 'function') showToast('서버 응답 오류');
         return null;
       }
       return await res.json();
     } catch (e) {
       console.error('[sync] fetch state error', e);
-      if (typeof showToast === 'function') showToast('네트워크 오류');
+      if (!silent && typeof showToast === 'function') showToast('네트워크 오류');
       return null;
     }
   },
@@ -27983,6 +28089,17 @@ async function _ltPasteFromClipboard() {
   const init = () => {
     try { Promise.resolve(READ_AUTH.handleCallback()).then(function(){ try{ sayuPostLoginNickCheck(); }catch(e){} }); } catch(e) { console.warn('[auth] callback init', e); }
     try { setTimeout(function(){ try { READ_AUTH.maybeRefreshToken(); } catch(e){} }, 1500); } catch(e){}  // v2.8.2 — 부팅 시 토큰 점검·갱신
+    // v2.9.0 — 저장소 안전망: 영구 저장소 요청 + 부팅 자동 백업/복원 제안 + 재진입 자동 백업
+    try {
+      setTimeout(function(){
+        try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){}); } catch(e){}
+        try { _kbAutoBackup('boot'); } catch(e){}
+      }, 4000);
+      document.addEventListener('visibilitychange', function(){
+        if (!document.hidden) { try { _kbAutoBackup('visible'); } catch(e){} }
+      });
+      setTimeout(function(){ try { _ctCheckNewReplies(); } catch(e){} }, 7000);
+    } catch(e){}
     try { READ_AUTH.refreshUI(); } catch(e) { console.warn('[auth] ui init', e); }
   };
   if (document.readyState === 'loading') {
@@ -38952,7 +39069,7 @@ function _grpExpandSheet(groupId, categoryFilter) {
     </div>
     <div class="grp-sheet-body">
       <div class="grp-sheet-grid">
-        ${books.map((b, i) => _grpVolCardHTML(b, i)).join('')}
+        ${books.map((b, i) => _grpVolCardHTML(b, i)).join('')}${_grpAddTileHTML()}
       </div>
     </div>
     <div class="grp-sheet-footer">
@@ -39009,6 +39126,11 @@ function _grpExpandSheet(groupId, categoryFilter) {
       _grpCloseSheet();
       return;
     }
+    // v2.8.3 — [건의] + 타일 → 권 추가 시트
+    if (e.target.closest('[data-action="grp-add-vol"]')) {
+      _grpOpenAddSheet(groupId);
+      return;
+    }
     if (e.target.closest('[data-action="grp-sheet-dissolve"]')) {
       const cnt = books.length;
       _grpDissolve(groupId);
@@ -39053,6 +39175,115 @@ function _grpExpandSheet(groupId, categoryFilter) {
   };
   document.addEventListener('keydown', escHandler);
   sheet._escHandler = escHandler;
+}
+
+/* v2.8.3 — [건의] 묶음에 권 추가. 묶음 시트 그리드 끝의 + 타일과, 탭(상태) 무관 책 고르기 시트.
+   기존 편집 모드 "+ 묶음에 추가"(Case 02)는 같은 탭에서만 가능했는데(전권 완독 묶음 + 새 권 위시 = 불가),
+   이 경로는 묶이지 않은 책 전체가 후보라 그 제약이 없다. 합류 로직은 Case 02와 동일(맨 뒤 권번, 상태 유지). */
+function _grpAddTileHTML() {
+  return '<div class="grp-vol-wrap"><div class="grp-add-tile" data-action="grp-add-vol" role="button" aria-label="이 묶음에 권 추가"><span class="grp-add-plus">+</span><span class="grp-add-tx">권 추가</span></div></div>';
+}
+function _grpCloseAddSheet() {
+  const sheet = document.querySelector('.gra-sheet');
+  const backdrop = document.querySelector('.gra-backdrop');
+  if (sheet) sheet.classList.remove('open');
+  if (backdrop) backdrop.classList.remove('open');
+  setTimeout(() => {
+    document.querySelectorAll('.gra-sheet, .gra-backdrop').forEach(el => el.remove());
+  }, 300);
+}
+function _grpOpenAddSheet(groupId) {
+  const grp = _grpFindById(groupId);
+  if (!grp) return;
+  document.querySelectorAll('.gra-sheet, .gra-backdrop').forEach(el => el.remove());
+
+  // 후보 = 묶이지 않은 책 전부. 묶음과 같은 작가가 맨 위, 그 안에선 제목순.
+  const grpBooks = _grpBooksOf(groupId);
+  const authors = new Set(grpBooks.map(b => (b.author || '').trim()).filter(Boolean));
+  const cands = BOOKS.filter(b => b && !b.groupId).slice().sort((a, c) => {
+    const aa = authors.has((a.author || '').trim()) ? 0 : 1;
+    const cc = authors.has((c.author || '').trim()) ? 0 : 1;
+    if (aa !== cc) return aa - cc;
+    return String(a.title || '').localeCompare(String(c.title || ''), 'ko');
+  });
+  const ST_LABEL = { wish: '위시', reading: '독서중', done: '완독', dropped: '하차' };
+  const rowHTML = (b) => {
+    const cover = b.coverUrl ? '<img src="' + esc(b.coverUrl) + '" loading="lazy" onerror="this.remove()">' : '';
+    return '<div class="gra-row" data-add-id="' + b.id + '" data-search="' + esc(String(b.title || '').toLowerCase() + ' ' + String(b.author || '').toLowerCase()) + '">' +
+      '<div class="gra-cv">' + cover + '</div>' +
+      '<div class="gra-m"><div class="gra-t">' + esc(b.title || '') + '</div>' +
+      '<div class="gra-a"><span class="gra-au">' + esc(b.author || '') + '</span><span class="gra-st">' + (ST_LABEL[b.status] || '') + '</span></div></div>' +
+      '<div class="gra-chk">✓</div></div>';
+  };
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'gra-backdrop';
+  const sheet = document.createElement('div');
+  sheet.className = 'gra-sheet';
+  sheet.innerHTML =
+    '<div class="gra-head"><div><div class="gra-ttl">' + esc(grp.name || '묶음') + '에 추가</div>' +
+    '<div class="gra-sub">묶이지 않은 책 중에서 고르세요</div></div>' +
+    '<button type="button" class="gra-x" aria-label="닫기"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
+    (cands.length
+      ? '<input type="search" class="gra-search" placeholder="책 제목이나 작가 검색" aria-label="책 검색">' +
+        '<div class="gra-list">' + cands.map(rowHTML).join('') + '</div>' +
+        '<button type="button" class="gra-cta" disabled>추가할 책을 고르세요</button>' +
+        '<div class="gra-note">추가된 권은 맨 뒤 권번으로 들어가고, 각 책의 상태는 그대로 유지돼요.</div>'
+      : '<div class="gra-empty">묶이지 않은 책이 없어요</div>');
+  document.body.appendChild(backdrop);
+  document.body.appendChild(sheet);
+  try { _attachCoverLazyObserver && _attachCoverLazyObserver(sheet); } catch (e) {}
+
+  const selected = new Set();
+  const cta = sheet.querySelector('.gra-cta');
+  const syncCta = () => {
+    if (!cta) return;
+    cta.disabled = selected.size === 0;
+    cta.textContent = selected.size ? selected.size + '권 추가' : '추가할 책을 고르세요';
+  };
+  backdrop.addEventListener('click', _grpCloseAddSheet);
+  sheet.addEventListener('click', (e) => {
+    if (e.target.closest('.gra-x')) { _grpCloseAddSheet(); return; }
+    const row = e.target.closest('.gra-row[data-add-id]');
+    if (row) {
+      const id = parseInt(row.dataset.addId, 10);
+      if (selected.has(id)) { selected.delete(id); row.classList.remove('on'); }
+      else { selected.add(id); row.classList.add('on'); }
+      syncCta();
+      return;
+    }
+    if (e.target.closest('.gra-cta') && selected.size) {
+      // 합류 — 편집 모드 Case 02와 동일 규칙 (맨 뒤 권번 이어붙임, 상태 유지)
+      const existingMaxOrder = Math.max(0, ...BOOKS.filter(x => x.groupId === groupId).map(x => x.groupOrder || 0));
+      const ids = cands.filter(b => selected.has(b.id)).map(b => b.id);  // 목록 순서 보존
+      ids.forEach((bid, idx) => {
+        const b = BOOKS.find(x => x.id === bid);
+        if (b) { b.groupId = groupId; b.groupOrder = existingMaxOrder + idx + 1; }
+      });
+      try { STORE.set('books', BOOKS); } catch (err) {}
+      _grpCloseAddSheet();
+      if (typeof showToast === 'function') showToast('"' + (grp.name || '묶음') + '" 묶음에 ' + ids.length + '권 추가했어요');
+      try { renderLibraryCards(); } catch (err) {}
+      try { renderLogList && renderLogList(); } catch (err) {}
+      try { renderAllStats && renderAllStats(); } catch (err) {}
+      // 새 권이 바로 보이게 전체(필터 없음) 묶음 시트로 다시 연다
+      try { _grpExpandSheet(groupId); } catch (err) {}
+      return;
+    }
+  });
+  const search = sheet.querySelector('.gra-search');
+  if (search) {
+    search.addEventListener('input', () => {
+      const q = search.value.trim().toLowerCase();
+      sheet.querySelectorAll('.gra-row[data-search]').forEach(r => {
+        r.style.display = (!q || r.dataset.search.indexOf(q) !== -1) ? '' : 'none';
+      });
+    });
+  }
+  requestAnimationFrame(() => {
+    backdrop.classList.add('open');
+    sheet.classList.add('open');
+  });
 }
 
 function _grpCloseSheet() {
@@ -40796,6 +41027,7 @@ function saveTimerSession() {
   };
   if (TIMER.startTime) _sessRec.start = _hm(new Date(TIMER.startTime));
   sessions.push(_sessRec);
+  try { _kbAutoBackupSoon(180000); } catch (e) {}  // v2.9.0 — 세션 저장 3분 뒤 자동 백업
 
   const _tmBookId = TIMER.bookId;
   updateBook(TIMER.bookId, {
@@ -41737,6 +41969,7 @@ function autoSaveTimerSession(opts) {
   };
   if (TIMER.startTime) _sessRec.start = _hm(new Date(TIMER.startTime));
   sessions.push(_sessRec);
+  try { _kbAutoBackupSoon(180000); } catch (e) {}  // v2.9.0 — 세션 저장 3분 뒤 자동 백업
 
   // 페이지가 변경됐으면 currentPage도 갱신
   const update = { readingSessions: sessions };
@@ -42025,7 +42258,7 @@ function _grpRefreshOpenSheetIfAny() {
   const grid = sheet.querySelector('.grp-sheet-grid');
   const subEl = sheet.querySelector('.grp-sheet-sub');
   if (grid) {
-    grid.innerHTML = booksInGrp.map((b, i) => _grpVolCardHTML(b, i)).join('');
+    grid.innerHTML = booksInGrp.map((b, i) => _grpVolCardHTML(b, i)).join('') + _grpAddTileHTML();  // v2.8.3 — + 타일 유지
     // v1.5.x — 갱신된 카드에 lazy 옵저버 재부착
     try { _attachCoverLazyObserver(grid); } catch(e){}
   }
@@ -53016,6 +53249,55 @@ function _renderPriceCard(b) {
   });
 })();
 
+/* ═══════════ v2.9.0 — 저장소 안전망: 조건부 자동 백업 ═══════════
+   배경(제보): localStorage가 통째로 증발하는 환경(브라우저 데이터 정리·iOS 7일 규칙·저장공간 회수)에서
+   마지막 백업 이후 기록이 날아감. 소통 불가 전제이므로 앱이 스스로 지킨다.
+   원칙: 충돌이 불가능한 경우(서버가 비었거나, 서버 = 내 마지막 푸시 그대로)에만 조용히 push.
+   다른 기기가 더 새 백업을 올렸으면 자동으론 절대 안 건드리고 수동 동기화(충돌 모달)에 맡긴다. */
+let _kbAutoBusy = false;
+let _kbAbTimer = null;
+function _kbAutoBackupSoon(delayMs) {
+  try { if (_kbAbTimer) clearTimeout(_kbAbTimer); } catch (e) {}
+  _kbAbTimer = setTimeout(function(){ _kbAutoBackup('session'); }, delayMs || 180000);
+}
+async function _kbAutoBackup(reason) {
+  try {
+    if (_kbAutoBusy) return;
+    if (typeof READ_AUTH === 'undefined' || !READ_AUTH.isLoggedIn()) return;
+    if (typeof KEEPBOOK_SYNC === 'undefined' || KEEPBOOK_SYNC._busy) return;
+    const now = Date.now();
+    const last = parseInt(localStorage.getItem('read.auth.lastAutoBackupAt') || '0', 10);
+    if (reason !== 'boot' && now - last < 10 * 60000) return;  // 10분 스로틀
+    _kbAutoBusy = true;
+    const st = await KEEPBOOK_SYNC._fetchServerState(true);
+    if (!st) return;
+    const localUpdatedAt = READ_AUTH._getBaseUpdatedAt();
+    // 증발/새 기기: 서버엔 백업이 있는데 이 기기는 동기화 이력이 없음 → 서재까지 비었으면 복원 제안
+    if (st.updatedAt && !localUpdatedAt) {
+      if (reason === 'boot' && ((typeof BOOKS !== 'undefined' && BOOKS) || []).length === 0) {
+        await KEEPBOOK_SYNC._restoreWithConfirm(st);
+      }
+      return;
+    }
+    let dirty = false;
+    try {
+      const { payload } = READ_AUTH._buildSyncPayload();
+      const h = READ_AUTH._hashPayload(payload);
+      const lastH = READ_AUTH._getLastSyncHash();
+      dirty = !lastH || (h !== lastH);
+    } catch (e) { dirty = false; }  // 자동 모드에선 불확실하면 밀지 않는다
+    if (!dirty) return;
+    if (!st.updatedAt || st.updatedAt === localUpdatedAt) {
+      const r = await READ_AUTH.backupToCloud();
+      if (r && r.ok) {
+        try { KEEPBOOK_SYNC.markClean(); } catch (e) {}
+        localStorage.setItem('read.auth.lastAutoBackupAt', String(Date.now()));
+      }
+    }
+  } catch (e) { console.warn('[autoBackup]', e); }
+  finally { _kbAutoBusy = false; }
+}
+
 /* ═══════════ 문의하기 모달 ═══════════ */
 const CONTACT_ENDPOINT = 'https://script.google.com/macros/s/AKfycbzPDLGGp86LXe11-Tn_bZ75XeTvNtSCwXfOjb-YXDyEaaCJZ18fbDhGEb7LxmmQ-h7vUw/exec';
 let _contactType = '기능 제안';  // 기본값
@@ -53026,6 +53308,62 @@ function openContactModal() {
   document.getElementById('ctModal').classList.add('open');
   document.getElementById('ctModal').setAttribute('aria-hidden', 'false');
   lockBodyScroll();
+  try { _ctLoadHistoryIntoModal(); } catch (e) {}  // v2.9.0 — 내역·답장 로드
+}
+
+/* v2.9.0 — 문의 답장: 워커에서 내 문의 내역을 읽어 모달에 표시하고, 새 답장은 메뉴에 알린다.
+   식별 = 로그인 sub + 기기 id(read.auth.deviceId) 양쪽 조회라 로그인 안 한 문의도 같은 기기면 답장이 보인다. */
+async function _ctFetchMine() {
+  try {
+    const did = READ_AUTH._getDeviceId();
+    const hdrs = {};
+    try { const t = READ_AUTH.getToken && READ_AUTH.getToken(); if (t) hdrs['Authorization'] = 'Bearer ' + t; } catch (e) {}
+    const res = await fetch(ALADIN_PROXY_URL + '/inquiry/mine?did=' + encodeURIComponent(did), { headers: hdrs });
+    if (!res.ok) return null;
+    const data = await res.json().catch(function(){ return null; });
+    return (data && data.items) || null;
+  } catch (e) { return null; }
+}
+async function _ctLoadHistoryIntoModal() {
+  const wrap = document.getElementById('ctHistWrap');
+  const list = document.getElementById('ctHistList');
+  if (!wrap || !list) return;
+  const items = await _ctFetchMine();
+  if (!items || !items.length) { wrap.style.display = 'none'; return; }
+  const fmt = function(ts){ const d = new Date(ts); return (d.getMonth() + 1) + '/' + d.getDate(); };
+  list.innerHTML = items.map(function(it){
+    return '<div class="ct-hist-item">' +
+      '<div class="ct-hist-meta">' + esc(it.type || '기타') + ' · ' + fmt(it.at) + (it.repliedAt ? ' · <b>답장 완료</b>' : ' · 확인 중') + '</div>' +
+      '<div class="ct-hist-body">' + esc(it.body || '') + '</div>' +
+      (it.reply ? '<div class="ct-hist-reply"><b>keepbook</b>' + esc(it.reply) + '</div>' : '') +
+      '</div>';
+  }).join('');
+  wrap.style.display = '';
+  // 본 시점 기록 → 메뉴 알림 해제
+  try {
+    let maxR = 0;
+    items.forEach(function(i){ if (i.repliedAt && i.repliedAt > maxR) maxR = i.repliedAt; });
+    if (maxR) localStorage.setItem('read.inqSeenAt', String(maxR));
+    const sub = document.getElementById('kbmInqSub');
+    if (sub) { sub.textContent = '기능 제안 · 버그'; sub.classList.remove('kbm-sub-new'); }
+  } catch (e) {}
+}
+async function _ctCheckNewReplies() {
+  try {
+    const asked = localStorage.getItem('read.hasInquiry') === '1';
+    const loggedIn = (typeof READ_AUTH !== 'undefined') && READ_AUTH.isLoggedIn && READ_AUTH.isLoggedIn();
+    if (!asked && !loggedIn) return;
+    const items = await _ctFetchMine();
+    if (!items || !items.length) return;
+    const seen = parseInt(localStorage.getItem('read.inqSeenAt') || '0', 10);
+    let maxR = 0;
+    items.forEach(function(i){ if (i.repliedAt && i.repliedAt > maxR) maxR = i.repliedAt; });
+    if (maxR > seen) {
+      const sub = document.getElementById('kbmInqSub');
+      if (sub) { sub.textContent = '답장이 도착했어요'; sub.classList.add('kbm-sub-new'); }
+      if (typeof showToast === 'function') showToast('문의에 답장이 도착했어요 — 메뉴의 문의하기에서 확인하세요');
+    }
+  } catch (e) {}
 }
 function closeContactModal() {
   document.getElementById('ctBackdrop').classList.remove('open');
@@ -53093,6 +53431,18 @@ document.getElementById('ctSubmit')?.addEventListener('click', async () => {
     });
     // Apps Script 응답은 CORS 로 못 읽을 수 있어서 상태만 보지 않고 성공 가정
     // (네트워크 에러가 아니면 시트에는 기록됨)
+
+    // v2.9.0 — 워커에도 저장 (답장 수신용). 실패해도 시트 접수는 이미 됐으므로 조용히 무시.
+    try {
+      const did = (typeof READ_AUTH !== 'undefined') ? READ_AUTH._getDeviceId() : '';
+      const hdrs = { 'Content-Type': 'application/json' };
+      try { const t = READ_AUTH.getToken && READ_AUTH.getToken(); if (t) hdrs['Authorization'] = 'Bearer ' + t; } catch (e2) {}
+      fetch(ALADIN_PROXY_URL + '/inquiry', {
+        method: 'POST', headers: hdrs,
+        body: JSON.stringify({ type: _contactType, body: body, version: (typeof APP_VERSION !== 'undefined') ? APP_VERSION : '', ua: navigator.userAgent || '', did: did }),
+      }).catch(function(){});
+      localStorage.setItem('read.hasInquiry', '1');
+    } catch (e2) {}
 
     showToast('문의가 접수되었어요');
     if (bodyEl) bodyEl.value = '';
