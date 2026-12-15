@@ -5508,16 +5508,24 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
   -webkit-appearance: none; appearance: none;
 }
 #libShelf .kbs-genre { margin-left: auto; max-width: 42%; text-overflow: ellipsis; }
-#libShelf .kbs-order-btn, #libShelf .kbs-color-btn, #libShelf .kbs-edit-reset, #libShelf .kbs-edit-done {
-  height: 32px; padding: 0 10px; border: 1px solid var(--c-border); border-radius: 9px;
-  background: var(--c-surface, #fff); color: var(--c-text);
-  font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+/* v3.7 — 책장 툴바: 카드 모드 정렬 알약(wish-sort-pill)과 동일 디자인 */
+#libShelf .kbs-pills { margin: 0 0 0 auto; }
+#libShelf .kbs-pills .wish-sort-pill { min-height: 34px; padding: 7px 13px; font-size: 12px; font-family: inherit; display: inline-flex; align-items: center; justify-content: center; }
+/* v3.7 — 정렬·필터 시트 */
+.kso-backdrop { position: fixed; inset: 0; background: rgba(22, 17, 10, .42); z-index: 1800; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+.kso-backdrop.open { opacity: 1; pointer-events: auto; }
+.kso-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1801;
+  background: var(--c-surface, #fff); border-radius: 18px 18px 0 0;
+  padding: 8px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translateY(105%); transition: transform .24s ease;
+  box-shadow: 0 -10px 34px rgba(0, 0, 0, .2); max-height: 70vh; overflow-y: auto;
 }
-#libShelf .kbs-edit-reset { margin-left: auto; }
-#libShelf .kbs-color-btn { width: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-#libShelf .kbs-color-btn svg { width: 17px; height: 17px; }
-#libShelf .kbs-color-btn.on { color: var(--c-accent, #b89968); border-color: var(--c-accent, #b89968); }
-#libShelf .kbs-edit-done { font-weight: 800; color: var(--c-accent, #b89968); border-color: var(--c-accent, #b89968); }
+.kso-sheet.open { transform: translateY(0); }
+.kso-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--c-border, #ddd); margin: 6px auto 4px; }
+.kso-sec { font-size: 12px; font-weight: 800; color: var(--c-muted, #a39e92); margin: 14px 2px 8px; }
+.kso-row { display: flex; flex-wrap: wrap; gap: 7px; }
+.kso-row .wish-sort-pill { min-height: 34px; padding: 7px 13px; font-size: 12px; font-family: inherit; }
 #libShelf .kbs-room.kbs-editing .kbs-book { touch-action: none; cursor: grab; }
 #libShelf .kbs-book.kbs-drag-src { opacity: .35; }
 .kbs-drag-ghost { position: fixed; z-index: 9999; margin: 0; pointer-events: none; opacity: .92;
@@ -54771,6 +54779,23 @@ const SHELF_FRONTS_KEY = 'read.shelfFronts';
 const SHELF_ORDER_KEY = 'read.shelfOrder';  // v3.3 — 사용자 지정 순서(유닛 키 배열, 책 데이터와 분리)
 const SHELF_COLOR_KEY = 'read.shelfColorSort';  // v3.5 — 표지 색상별 정렬 토글
 const SHELF_SPINE_HUE_KEY = 'read.shelfSpineHue';  // v3.5.3 — 책등 이미지 색 캐시(상세 무드 캐시와 분리)
+const SHELF_SORT_KEY = 'read.shelfSort';  // v3.7 — 'date'(완독순)|'abc'(가나다순)|'color'(색상순)
+function _shelfSort() {
+  try {
+    let v = localStorage.getItem(SHELF_SORT_KEY);
+    if (!v) {
+      if (localStorage.getItem(SHELF_COLOR_KEY) === '1') { v = 'color'; localStorage.setItem(SHELF_SORT_KEY, 'color'); }
+      else v = 'date';
+    }
+    return (v === 'abc' || v === 'color') ? v : 'date';
+  } catch (e) { return 'date'; }
+}
+function _shelfSortSet(v) {
+  try {
+    localStorage.setItem(SHELF_SORT_KEY, v);
+    localStorage.setItem(SHELF_COLOR_KEY, v === 'color' ? '1' : '');  // 구 키 동기화
+  } catch (e) {}
+}
 function _shelfPrefsForBackup() {
   // v3.5.4 — 책장 순서·전시 지정 백업 포함 (책 ID 기반이라 복원 후에도 유효)
   const arr = (k) => { try { const a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
@@ -55246,6 +55271,82 @@ function _shelfColorWarm(list, gen) {
   });
 }
 
+/* ═══ v3.7 — 책장 정렬·필터 시트: 완독순/가나다순/색상순 + 장르 + 연도를 버튼 하나로 ═══ */
+function _ksoEnsure() {
+  let bk = document.getElementById('ksoBackdrop');
+  if (bk) return;
+  bk = document.createElement('div');
+  bk.id = 'ksoBackdrop'; bk.className = 'kso-backdrop';
+  const sh = document.createElement('div');
+  sh.id = 'ksoSheet'; sh.className = 'kso-sheet';
+  sh.setAttribute('role', 'dialog');
+  sh.setAttribute('aria-label', '책장 정렬과 필터');
+  sh.innerHTML = '<div class="kso-grab" aria-hidden="true"></div><div id="ksoBody"></div>';
+  document.body.appendChild(bk);
+  document.body.appendChild(sh);
+  bk.addEventListener('click', _ksoClose);
+}
+function _ksoChips(items, cur, fn) {
+  return items.map(([v, label]) =>
+    `<button type="button" class="wish-sort-pill ${cur === v ? 'on' : ''}" data-kso="${fn}" data-v="${esc(String(v))}">${esc(label)}</button>`
+  ).join('');
+}
+function _ksoRender() {
+  const body = document.getElementById('ksoBody');
+  if (!body) return;
+  const sort = _shelfSort();
+  const years = SHELF._years || [], genres = SHELF._genres || [];
+  let html = '<div class="kso-sec">정렬</div><div class="kso-row">'
+    + _ksoChips([['date', '완독순'], ['abc', '가나다순'], ['color', '색상순']], sort, 'sort')
+    + '</div>';
+  if (genres.length > 1) {
+    html += '<div class="kso-sec">장르</div><div class="kso-row">'
+      + _ksoChips([['all', '전체'], ...genres.map(g => [g, g])], SHELF.genre, 'genre')
+      + '</div>';
+  }
+  if (years.length > 1 || SHELF._hasUnknown) {
+    const ys = [['all', '전체'], ...years.map(y => [y, y + '년'])];
+    if (SHELF._hasUnknown) ys.push(['unknown', '날짜 미상']);
+    html += '<div class="kso-sec">연도</div><div class="kso-row">' + _ksoChips(ys, SHELF.year, 'year') + '</div>';
+  }
+  body.innerHTML = html;
+  body.querySelectorAll('[data-kso]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const v = btn.dataset.v, kind = btn.dataset.kso;
+      if (kind === 'sort') {
+        if (v !== _shelfSort()) {
+          _shelfSortSet(v);
+          if (v === 'color') {
+            const sc0 = _spineHueCache();
+            const miss = (BOOKS || []).filter(b => {
+              if (b.status !== 'done') return false;
+              const su = _shelfShownSpineUrl(b);
+              return su && !(sc0[b.id] && sc0[b.id].u === su);
+            }).length;
+            if (miss > 3) showToast('책등 색을 읽는 중이에요 — 잠시 후 순서가 자동으로 정리돼요');
+          }
+        }
+      } else if (kind === 'genre') SHELF.genre = v;
+      else if (kind === 'year') SHELF.year = v;
+      renderFinishedShelf();
+      _ksoRender();
+    });
+  });
+}
+function _ksoOpen() {
+  _ksoEnsure();
+  _ksoRender();
+  document.getElementById('ksoBackdrop').classList.add('open');
+  document.getElementById('ksoSheet').classList.add('open');
+  try { lockBodyScroll(); } catch (e) {}
+}
+function _ksoClose() {
+  const bk = document.getElementById('ksoBackdrop'), sh = document.getElementById('ksoSheet');
+  if (bk) bk.classList.remove('open');
+  if (sh) sh.classList.remove('open');
+  try { unlockBodyScroll(); } catch (e) {}
+}
+
 function stopShelfObservers() {
   if (SHELF.io) { try { SHELF.io.disconnect(); } catch (e) {} SHELF.io = null; }
   SHELF.queue.length = 0;
@@ -55270,6 +55371,7 @@ function renderFinishedShelf() {
   done.forEach(b => { const g = _libGenreOf(b); gCnt.set(g, (gCnt.get(g) || 0) + 1); });
   const genres = [...gCnt.entries()].sort((a, b2) => b2[1] - a[1]).map(e2 => e2[0]);
   if (SHELF.genre !== 'all' && !genres.includes(SHELF.genre)) SHELF.genre = 'all';
+  SHELF._years = years; SHELF._genres = genres; SHELF._hasUnknown = hasUnknown;  // v3.7 — 정렬·필터 시트에서 사용
 
   const list = done
     .filter(b => SHELF.year === 'all' ? true : SHELF.year === 'unknown' ? !yearOf(b) : yearOf(b) === SHELF.year)
@@ -55290,8 +55392,9 @@ function renderFinishedShelf() {
       units.push({ key: 'b' + b.id, books: [b] });
     }
   });
-  // v3.5 — 표지 색상별 정렬 (켜면 무지개순, 커스텀 순서는 건드리지 않고 보존)
-  try { SHELF.colorSort = localStorage.getItem(SHELF_COLOR_KEY) === '1' && !SHELF.editing; } catch (e) { SHELF.colorSort = false; }
+  // v3.7 — 정렬 모드: 완독순(기본, 드래그 순서 적용) / 가나다순 / 색상순. 편집 중엔 완독순 기준.
+  const _sortMode = SHELF.editing ? 'date' : _shelfSort();
+  SHELF.colorSort = _sortMode === 'color';
   if (SHELF.colorSort) {
     // v3.5.3 — 기준은 '보이는 색': 실책등이면 책등 이미지, 아니면 아트 책등 종이색
     const _shc = _spineHueCache();
@@ -55319,10 +55422,13 @@ function renderFinishedShelf() {
     withH.sort((a, b2) => hueOf(a) - hueOf(b2));
     units = [...withH, ...noH];  // 무채색·미계산 책은 완독순으로 뒤쪽에
   }
+  if (_sortMode === 'abc') {
+    units.sort((a, b2) => String(a.books[0].title || '').localeCompare(String(b2.books[0].title || ''), 'ko'));
+  }
   // 사용자 지정 순서(드래그) — 저장에 없는 신규 유닛은 최신순 그대로 맨 앞에
   let _ord = [];
   try { const o = JSON.parse(localStorage.getItem(SHELF_ORDER_KEY) || '[]'); if (Array.isArray(o)) _ord = o; } catch (e) {}
-  if (!SHELF.colorSort && _ord.length) {
+  if (_sortMode === 'date' && _ord.length) {
     const posM = new Map(_ord.map((k, i) => [k, i]));
     const fresh = units.filter(u => !posM.has(u.key));
     const known = units.filter(u => posM.has(u.key)).sort((a, b2) => posM.get(a.key) - posM.get(b2.key));
@@ -55333,12 +55439,16 @@ function renderFinishedShelf() {
   units.forEach(u => { if (u.books.length > 1) u.books.forEach(b => _groupedIds.add(b.id)); });
   const listOrdered = units.flatMap(u => u.books);
 
-  // 툴바
+  // 툴바 — v3.7: 카드 모드 정렬 알약과 동일한 디자인, 정렬·필터는 버튼 하나(시트)로 통합
+  const _sortLabel = { date: '완독순', abc: '가나다순', color: '색상순' }[_shelfSort()];
+  const _filterOn = SHELF.year !== 'all' || SHELF.genre !== 'all';
   if (SHELF.editing) {
     toolbar.innerHTML = `
       <span class="kbs-count">책을 끌어서 순서 변경</span>
-      <button type="button" class="kbs-edit-reset">완독순</button>
-      <button type="button" class="kbs-edit-done">완료</button>`;
+      <div class="wish-sort-toggle kbs-pills">
+        <button type="button" class="wish-sort-pill kbs-edit-reset">완독순 초기화</button>
+        <button type="button" class="wish-sort-pill on kbs-edit-done">완료</button>
+      </div>`;
     toolbar.querySelector('.kbs-edit-reset').addEventListener('click', () => {
       try { localStorage.removeItem(SHELF_ORDER_KEY); } catch (e) {}
       showToast('완독한 순서로 되돌렸어요');
@@ -55347,49 +55457,23 @@ function renderFinishedShelf() {
     toolbar.querySelector('.kbs-edit-done').addEventListener('click', () => { SHELF.editing = false; renderFinishedShelf(); });
   } else {
   toolbar.innerHTML = `
-    <span class="kbs-count">${(SHELF.year === 'all' && SHELF.genre === 'all') ? '' : `${list.length}권 전시 중`}</span>
-    <button type="button" class="kbs-order-btn" aria-label="책 순서 바꾸기">⇄ 순서</button>
-    <button type="button" class="kbs-color-btn${(localStorage.getItem(SHELF_COLOR_KEY) === '1') ? ' on' : ''}" aria-label="표지 색상별로 정렬" aria-pressed="${localStorage.getItem(SHELF_COLOR_KEY) === '1'}">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.2a2.2 2.2 0 0 0 1.6-3.7 2.2 2.2 0 0 1 1.6-3.7H19a3 3 0 0 0 3-3C22 6.5 17.5 3 12 3z"/><circle cx="7.6" cy="10.4" r="1.15" fill="currentColor" stroke="none"/><circle cx="11.2" cy="7.4" r="1.15" fill="currentColor" stroke="none"/><circle cx="15.6" cy="8.2" r="1.15" fill="currentColor" stroke="none"/><circle cx="7.9" cy="14.8" r="1.15" fill="currentColor" stroke="none"/></svg>
-    </button>
-    <select class="kbs-genre" aria-label="장르 필터">
-      <option value="all"${SHELF.genre === 'all' ? ' selected' : ''}>전체 장르</option>
-      ${genres.map(g => `<option value="${esc(g)}"${SHELF.genre === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}
-    </select>
-    <select class="kbs-year" aria-label="연도 필터">
-      <option value="all"${SHELF.year === 'all' ? ' selected' : ''}>전체</option>
-      ${years.map(y => `<option value="${y}"${SHELF.year === y ? ' selected' : ''}>${y}년</option>`).join('')}
-      ${hasUnknown ? `<option value="unknown"${SHELF.year === 'unknown' ? ' selected' : ''}>날짜 미상</option>` : ''}
-    </select>`;
-  toolbar.querySelector('.kbs-year').addEventListener('change', (e) => { SHELF.year = e.target.value; renderFinishedShelf(); });
-  toolbar.querySelector('.kbs-genre').addEventListener('change', (e) => { SHELF.genre = e.target.value; renderFinishedShelf(); });
+    <span class="kbs-count">${_filterOn ? `${list.length}권 전시 중` : ''}</span>
+    <div class="wish-sort-toggle kbs-pills">
+      <button type="button" class="wish-sort-pill kbs-order-btn" aria-label="책 순서 바꾸기">⇄ 순서</button>
+      <button type="button" class="wish-sort-pill kso-open-btn${(_shelfSort() !== 'date' || _filterOn) ? ' on' : ''}" aria-label="정렬과 필터">${_sortLabel}${_filterOn ? ' ·' : ''} ⌄</button>
+    </div>`;
   toolbar.querySelector('.kbs-order-btn').addEventListener('click', () => {
     SHELF.editing = true;
-    if (localStorage.getItem(SHELF_COLOR_KEY) === '1') {
-      try { localStorage.setItem(SHELF_COLOR_KEY, ''); } catch (e2) {}
-      showToast('색상 정렬을 끄고 순서 편집을 시작해요');
+    if (_shelfSort() !== 'date') {
+      _shelfSortSet('date');
+      showToast('정렬을 완독순으로 바꾸고 순서 편집을 시작해요');
     } else if (SHELF.year !== 'all' || SHELF.genre !== 'all') {
       showToast('순서 편집은 전체 보기에서 진행돼요');
     }
     if (SHELF.year !== 'all' || SHELF.genre !== 'all') { SHELF.year = 'all'; SHELF.genre = 'all'; }
     renderFinishedShelf();
   });
-  toolbar.querySelector('.kbs-color-btn').addEventListener('click', () => {
-    const on = localStorage.getItem(SHELF_COLOR_KEY) === '1';
-    try { localStorage.setItem(SHELF_COLOR_KEY, on ? '' : '1'); } catch (e2) {}
-    if (!on) {
-      const sc0 = _spineHueCache();
-      const miss = (BOOKS || []).filter(b => {
-        if (b.status !== 'done') return false;
-        const su = _shelfShownSpineUrl(b);
-        return su && !(sc0[b.id] && sc0[b.id].u === su);
-      }).length;
-      showToast(miss > 3 ? '책등 색을 읽는 중이에요 — 잠시 후 순서가 자동으로 정리돼요' : '책등 색상 순서로 꽂았어요');
-    } else {
-      showToast('원래 순서로 되돌렸어요');
-    }
-    renderFinishedShelf();
-  });
+  toolbar.querySelector('.kso-open-btn').addEventListener('click', _ksoOpen);
   }
 
   if (!list.length) {
