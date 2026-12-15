@@ -5497,7 +5497,7 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
   container-type: inline-size;
 }
 #libShelf .kbs-toolbar {
-  display: flex; align-items: center; gap: 10px; padding: 14px 2px 10px; min-height: 36px;  /* v3.6.4 — 스위치 줄과 간격 확보 */
+  display: flex; align-items: center; gap: 10px; padding: 14px 2px 4px; min-height: 36px;  /* v3.6.4 간격 확보, v3.7.2 아래는 좁게 */
 }
 #libShelf .kbs-count { font-size: 12px; color: var(--c-muted, #a39e92); }
 #libShelf .kbs-year, #libShelf .kbs-genre {
@@ -5510,7 +5510,11 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
 #libShelf .kbs-genre { margin-left: auto; max-width: 42%; text-overflow: ellipsis; }
 /* v3.7 — 책장 툴바: 카드 모드 정렬 알약(wish-sort-pill)과 동일 디자인 */
 #libShelf .kbs-pills { margin: 0 0 0 auto; }
-#libShelf .kbs-pills .wish-sort-pill { min-height: 34px; padding: 7px 13px; font-size: 12px; font-family: inherit; display: inline-flex; align-items: center; justify-content: center; }
+#libShelf .kbs-genre-head { display: flex; align-items: baseline; gap: 7px; padding: 20px 4px 2px; }
+#libShelf .kbs-genre-head:first-child { padding-top: 4px; }
+#libShelf .kbs-genre-head span { font-size: 14px; font-weight: 800; color: var(--c-text); }
+#libShelf .kbs-genre-head em { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--c-muted, #a39e92); }
+#libShelf .kbs-pills .wish-sort-pill { font-family: inherit; }  /* v3.7.2 — 카드 모드 알약과 크기·셰입 완전 동일 */
 /* v3.7 — 정렬·필터 시트 */
 .kso-backdrop { position: fixed; inset: 0; background: rgba(22, 17, 10, .42); z-index: 1800; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
 .kso-backdrop.open { opacity: 1; pointer-events: auto; }
@@ -5542,7 +5546,7 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
 }
 #libShelf .kbs-room {
   background: linear-gradient(var(--c-canvas, #fff), var(--kbs-wall) 180px);
-  padding-top: 10px;
+  padding-top: 2px;  /* v3.7.2 — 툴바와 첫 단 거리 축소 */
   padding-bottom: calc(6cqw + 140px);  /* FAB(+책 추가) 여유 */
   overflow: hidden;
 }
@@ -5551,7 +5555,8 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
   isolation: isolate;
   display: flex;
   align-items: flex-end;
-  justify-content: center;
+  justify-content: flex-start;  /* v3.7.2 — 단은 왼쪽 정렬 */
+  padding-left: 5.4cqw;
   gap: .32cqw;
   height: 46cqw;
   margin: 0 5.4% 2.5cqw;
@@ -54787,7 +54792,7 @@ function _shelfSort() {
       if (localStorage.getItem(SHELF_COLOR_KEY) === '1') { v = 'color'; localStorage.setItem(SHELF_SORT_KEY, 'color'); }
       else v = 'date';
     }
-    return (v === 'abc' || v === 'color') ? v : 'date';
+    return (v === 'abc' || v === 'color' || v === 'genre') ? v : 'date';
   } catch (e) { return 'date'; }
 }
 function _shelfSortSet(v) {
@@ -55297,7 +55302,7 @@ function _ksoRender() {
   const sort = _shelfSort();
   const years = SHELF._years || [], genres = SHELF._genres || [];
   let html = '<div class="kso-sec">정렬</div><div class="kso-row">'
-    + _ksoChips([['date', '완독순'], ['abc', '가나다순'], ['color', '색상순']], sort, 'sort')
+    + _ksoChips([['date', '완독순'], ['abc', '가나다순'], ['genre', '장르별'], ['color', '색상순']], sort, 'sort')
     + '</div>';
   if (genres.length > 1) {
     html += '<div class="kso-sec">장르</div><div class="kso-row">'
@@ -55440,7 +55445,7 @@ function renderFinishedShelf() {
   const listOrdered = units.flatMap(u => u.books);
 
   // 툴바 — v3.7: 카드 모드 정렬 알약과 동일한 디자인, 정렬·필터는 버튼 하나(시트)로 통합
-  const _sortLabel = { date: '완독순', abc: '가나다순', color: '색상순' }[_shelfSort()];
+  const _sortLabel = { date: '완독순', abc: '가나다순', genre: '장르별', color: '색상순' }[_shelfSort()];
   const _filterOn = SHELF.year !== 'all' || SHELF.genre !== 'all';
   if (SHELF.editing) {
     toolbar.innerHTML = `
@@ -55496,7 +55501,6 @@ function renderFinishedShelf() {
     return shelfGeometry({ front: false, pages: b.pages, seed: shelfSeed(b), width: mw, height: mh });
   };
   const rows = [];
-  const rem = listOrdered.slice();
   let rowIdx = 0;
   const _pickArr = _shelfFronts();
   const _pickSet = new Set(_pickArr);
@@ -55504,6 +55508,8 @@ function renderFinishedShelf() {
   // v3.2.8 — 자동 전시 판단용 노트 수 (렌더당 1회 집계)
   const _noteCnt = new Map();
   (typeof NOTES !== 'undefined' ? NOTES : []).forEach(n => { if (n && n.bookId != null) _noteCnt.set(n.bookId, (_noteCnt.get(n.bookId) || 0) + 1); });
+  const _packRows = (srcBooks) => {
+  const rem = srcBooks.slice();
   while (rem.length) {
     const frontPos = rowIdx % 3; // 0 왼쪽, 1 오른쪽, 2 중앙
     // v3.2.6 — 이 단에 실제로 들어갈 권수를 가늠(전시 1권 + 남은 폭의 책등 수).
@@ -55567,6 +55573,19 @@ function renderFinishedShelf() {
     rows.push(spines);
     rowIdx++;
   }
+  };
+  // v3.7.1 — 장르별 정렬: 장르 헤더 + 그 장르의 단들 (권수 많은 장르부터, 그룹 안은 완독순·시리즈 몰기 유지)
+  if (_sortMode === 'genre') {
+    const byG = new Map();
+    units.forEach(u => { const g = _libGenreOf(u.books[0]); if (!byG.has(g)) byG.set(g, []); byG.get(g).push(u); });
+    genres.filter(g => byG.has(g)).forEach(g => {
+      const bs = byG.get(g).flatMap(u => u.books);
+      rows.push({ header: g, count: bs.length });
+      _packRows(bs);
+    });
+  } else {
+    _packRows(listOrdered);
+  }
   if (_pickDirty) { try { localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify(_pickArr)); } catch (e) {} }
 
   room.innerHTML = '';
@@ -55600,6 +55619,12 @@ function renderFinishedShelf() {
   }
 
   const buildRow = (row, ri) => {
+    if (row && row.header != null) {  // v3.7.1 — 장르 구분 라벨
+      const h = document.createElement('div');
+      h.className = 'kbs-genre-head';
+      h.innerHTML = `<span>${esc(row.header)}</span><em>${row.count}권</em>`;
+      return h;
+    }
     const rowEl = document.createElement('div');
     rowEl.className = 'kbs-row' + (ri === rows.length - 1 && rows.length > 1 ? ' kbs-last' : '');
     row.forEach(({ b, g, isFront }) => {
