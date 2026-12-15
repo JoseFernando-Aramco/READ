@@ -42852,7 +42852,7 @@ function renderBookDetail() {
               ${(() => {
                 /* v3.2.4 — 완독 책장 전시 칩: 이 책을 그 줄의 펼친 표지로 */
                 if (b.status !== 'done') return '';
-                const on = _shelfFronts().has(b.id);
+                const on = _shelfFronts().includes(b.id);
                 return `<button type="button" class="bd-meta-row bd-meta-enrich bd-front-chip ${on ? 'bd-front-on' : ''}" id="bdFrontBtn" onclick="_bdFrontToggle(${JSON.stringify(b.id)})" aria-label="${on ? '책장 표지 전시 해제하기' : '책장에 표지로 전시하기'}">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5H2z"/><path d="M22 4h-6a3 3 0 0 0-3 3v13a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>
                   <span>${on ? '전시 중' : '표지 전시'}</span>
@@ -54596,14 +54596,16 @@ const SHELF = {
 };
 const SHELF_FRONTS_KEY = 'read.shelfFronts';
 function _shelfFronts() {
-  try { const a = JSON.parse(localStorage.getItem(SHELF_FRONTS_KEY) || '[]'); return new Set(Array.isArray(a) ? a : []); } catch (e) { return new Set(); }
+  // v3.2.7 — 지정 순서 배열(뒤 = 최근). 같은 단에 여럿 지정되면 최근 것이 이기고 이전 것은 자동 해제.
+  try { const a = JSON.parse(localStorage.getItem(SHELF_FRONTS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
 }
 function _shelfFrontToggle(bookId, title) {
-  const set = _shelfFronts();
+  const arr = _shelfFronts();
+  const i = arr.indexOf(bookId);
   let added;
-  if (set.has(bookId)) { set.delete(bookId); added = false; }
-  else { set.add(bookId); added = true; }
-  try { localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify([...set])); } catch (e) {}
+  if (i >= 0) { arr.splice(i, 1); added = false; }
+  else { arr.push(bookId); added = true; }
+  try { localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify(arr)); } catch (e) {}
   try { showToast(added ? `『${title}』을(를) 표지로 전시해요` : `『${title}』 전시를 해제했어요`); } catch (e) {}
   try { renderFinishedShelf(); } catch (e) {}
   return added;
@@ -54906,7 +54908,9 @@ function renderFinishedShelf() {
   const rows = [];
   const rem = list.slice();
   let rowIdx = 0;
-  const _pick = _shelfFronts();
+  const _pickArr = _shelfFronts();
+  const _pickSet = new Set(_pickArr);
+  let _pickDirty = false;
   while (rem.length) {
     const frontPos = rowIdx % 3; // 0 왼쪽, 1 오른쪽, 2 중앙
     // v3.2.6 — 이 단에 실제로 들어갈 권수를 가늠(전시 1권 + 남은 폭의 책등 수).
@@ -54918,8 +54922,25 @@ function renderFinishedShelf() {
       if (accw + GAP + g0.w > AVAIL) break;
       accw += GAP + g0.w; cap++;
     }
-    // 전시 책: ① 사용자가 지정한 책(상세의 [표지 전시], 이 단 범위 전체) → ② 표지 있는 첫 책 → ③ 맨 앞 책
-    let fIdx = rem.slice(0, cap).findIndex(b => _pick.has(b.id));
+    // 전시 책: ① 사용자가 지정한 책(상세의 [표지 전시], 이 단 범위 전체 — 최근 지정 우선) → ② 표지 있는 첫 책 → ③ 맨 앞 책
+    let fIdx = -1;
+    {
+      const win = rem.slice(0, cap);
+      let bestRank = -1;
+      win.forEach((b2, i2) => { const r = _pickArr.indexOf(b2.id); if (r > bestRank) { bestRank = r; fIdx = i2; } });
+      if (fIdx !== -1) {
+        // 같은 단의 이전 지정은 자동 해제 — 마지막에 지정한 책이 이김
+        const keepId = win[fIdx].id;
+        win.forEach(b2 => {
+          if (b2.id !== keepId && _pickSet.has(b2.id)) {
+            _pickSet.delete(b2.id);
+            const ri = _pickArr.indexOf(b2.id);
+            if (ri >= 0) _pickArr.splice(ri, 1);
+            _pickDirty = true;
+          }
+        });
+      }
+    }
     if (fIdx === -1) fIdx = rem.slice(0, 7).findIndex(b => !!b.coverUrl);
     if (fIdx === -1) fIdx = 0;
     const fb = rem.splice(fIdx, 1)[0];
@@ -54937,6 +54958,7 @@ function renderFinishedShelf() {
     rows.push(spines);
     rowIdx++;
   }
+  if (_pickDirty) { try { localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify(_pickArr)); } catch (e) {} }
 
   room.innerHTML = '';
   const frag = document.createDocumentFragment();
