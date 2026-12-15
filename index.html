@@ -5576,6 +5576,12 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
 }
 #libShelf .kbs-book img { display: block; width: 100%; height: 100%; object-fit: contain; }
 #libShelf .kbs-book.kbs-art::after { background: none; }  /* v3.4 — 아트 책등은 자체 곡면 음영 보유 */
+/* v3.5.1 — iOS 길게 누름 시 공유/이미지 저장 콜아웃 차단 (드래그 편집과 충돌) */
+#libShelf .kbs-book, #libShelf .kbs-book * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-user-drag: none;
+}
 #libShelf .kbs-book::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(90deg,#0003,transparent 8%,#fff1 15%,
@@ -55375,7 +55381,10 @@ function renderFinishedShelf() {
       el.style.setProperty('--kbs-height', g.h + 'cqw');
       el.setAttribute('aria-label', [b.title, b.author, SHELF.editing ? '끌어서 순서 바꾸기' : '상세 보기'].filter(Boolean).join(' · '));
       el.addEventListener('click', () => { if (SHELF.editing) return; try { openBookDetail(b.id); } catch (e) {} });
-      if (SHELF.editing) el.addEventListener('pointerdown', _shelfDragDown);
+      if (SHELF.editing) {
+        el.addEventListener('pointerdown', _shelfDragDown);
+        el.addEventListener('contextmenu', (e2) => e2.preventDefault());
+      }
       if (isFront && b.coverUrl) {
         const vol = kbVolume({
           title: b.title, src: b.coverUrl, ratio: g.w / g.h,
