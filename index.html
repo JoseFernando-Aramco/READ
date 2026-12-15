@@ -5511,18 +5511,6 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
 /* v3.7 — 책장 툴바: 카드 모드 정렬 알약(wish-sort-pill)과 동일 디자인 */
 #libShelf .kbs-pills { margin: 0 0 0 auto; }
 #libShelf .kbs-rowspacer { flex: none; height: 1px; align-self: flex-end; }
-#libShelf .kbs-row { contain: layout style; }  /* v3.8.1 — 단 단위 레이아웃 격리 (paint 아님: 선반 안 잘림) */
-/* v3.8.1 — 탭 슬라이드 중 고비용 페인트 임시 해제 */
-body.kbs-sliding #libShelf .kb-face::before,
-body.kbs-sliding #libShelf .kb-face::after,
-body.kbs-sliding #libShelf .kba-root::after,
-body.kbs-sliding #libShelf .kbs-book::after { display: none; }
-body.kbs-sliding #libShelf .kbs-book,
-body.kbs-sliding #libShelf .kb-face,
-body.kbs-sliding #libShelf .kb-pages,
-body.kbs-sliding #libShelf .kb-volume::before,
-body.kbs-sliding #libShelf .kbs-row::after { box-shadow: none; }
-body.kbs-sliding .pane-track { will-change: transform; }  /* 슬라이드 중 트랙 레이어 고정 */
 
 #libShelf .kbs-pills .wish-sort-pill { font-family: inherit; }  /* v3.7.2 — 카드 모드 알약과 크기·셰입 완전 동일 */
 /* v3.7 — 정렬·필터 시트 */
@@ -29723,18 +29711,8 @@ function setTrackX(px, { instant = false } = {}) {
   if (!track) return;
   if (instant) track.classList.add('is-dragging');
   else         track.classList.remove('is-dragging');
-  // v3.8.1 — 트랙 이동 중엔 책장 질감·그림자 임시 해제 (좌우 스와이프 버벅임 완화)
-  document.body.classList.add('kbs-sliding');
-  clearTimeout(window._kbsSlT);
-  window._kbsSlT = setTimeout(() => document.body.classList.remove('kbs-sliding'), 1200);
   track.style.transform = `translate3d(${px}px, 0, 0)`;
 }
-document.addEventListener('transitionend', (e) => {
-  if (e.target && e.target.classList && e.target.classList.contains('pane-track') && e.propertyName === 'transform') {
-    clearTimeout(window._kbsSlT);
-    document.body.classList.remove('kbs-sliding');
-  }
-}, true);
 
 function snapToTab(idx) {
   setTrackX(-idx * paneWidth(), { instant: false });
