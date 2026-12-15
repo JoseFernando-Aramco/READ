@@ -5510,10 +5510,8 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
 #libShelf .kbs-genre { margin-left: auto; max-width: 42%; text-overflow: ellipsis; }
 /* v3.7 — 책장 툴바: 카드 모드 정렬 알약(wish-sort-pill)과 동일 디자인 */
 #libShelf .kbs-pills { margin: 0 0 0 auto; }
-#libShelf .kbs-genre-head { display: flex; align-items: baseline; gap: 7px; padding: 20px 4px 2px; }
-#libShelf .kbs-genre-head:first-child { padding-top: 4px; }
-#libShelf .kbs-genre-head span { font-size: 14px; font-weight: 800; color: var(--c-text); }
-#libShelf .kbs-genre-head em { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--c-muted, #a39e92); }
+#libShelf .kbs-rowspacer { flex: none; height: 1px; align-self: flex-end; }
+
 #libShelf .kbs-pills .wish-sort-pill { font-family: inherit; }  /* v3.7.2 — 카드 모드 알약과 크기·셰입 완전 동일 */
 /* v3.7 — 정렬·필터 시트 */
 .kso-backdrop { position: fixed; inset: 0; background: rgba(22, 17, 10, .42); z-index: 1800; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
@@ -5558,8 +5556,7 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
   contain-intrinsic-size: auto 46cqw;
   display: flex;
   align-items: flex-end;
-  justify-content: flex-start;  /* v3.7.2 — 단은 왼쪽 정렬 */
-  padding-left: 5.4cqw;
+  justify-content: center;  /* v3.7.4 — 중앙 정렬 복귀. 좌측 맞춤은 단 끝 스페이서가 담당 */
   gap: .32cqw;
   height: 46cqw;
   margin: 0 5.4% 2.5cqw;
@@ -54795,7 +54792,7 @@ function _shelfSort() {
       if (localStorage.getItem(SHELF_COLOR_KEY) === '1') { v = 'color'; localStorage.setItem(SHELF_SORT_KEY, 'color'); }
       else v = 'date';
     }
-    return (v === 'abc' || v === 'color' || v === 'genre') ? v : 'date';
+    return (v === 'abc' || v === 'color') ? v : 'date';  // v3.7.5 — 장르별 묶음 정렬 제거
   } catch (e) { return 'date'; }
 }
 function _shelfSortSet(v) {
@@ -55316,7 +55313,7 @@ function _ksoRender() {
   const sort = _shelfSort();
   const years = SHELF._years || [], genres = SHELF._genres || [];
   let html = '<div class="kso-sec">정렬</div><div class="kso-row">'
-    + _ksoChips([['date', '완독순'], ['abc', '가나다순'], ['genre', '장르별'], ['color', '색상순']], sort, 'sort')
+    + _ksoChips([['date', '완독순'], ['abc', '가나다순'], ['color', '색상순']], sort, 'sort')
     + '</div>';
   if (genres.length > 1) {
     html += '<div class="kso-sec">장르</div><div class="kso-row">'
@@ -55462,7 +55459,7 @@ function renderFinishedShelf() {
   const listOrdered = units.flatMap(u => u.books);
 
   // 툴바 — v3.7: 카드 모드 정렬 알약과 동일한 디자인, 정렬·필터는 버튼 하나(시트)로 통합
-  const _sortLabel = { date: '완독순', abc: '가나다순', genre: '장르별', color: '색상순' }[_shelfSort()];
+  const _sortLabel = { date: '완독순', abc: '가나다순', color: '색상순' }[_shelfSort()];
   const _filterOn = SHELF.year !== 'all' || SHELF.genre !== 'all';
   if (SHELF.editing) {
     toolbar.innerHTML = `
@@ -55587,22 +55584,12 @@ function renderFinishedShelf() {
       else break;
     }
     spines.splice(pos, 0, { b: fb, g: fg, isFront: true });
+    spines._spare = Math.max(0, AVAIL - width);  // v3.7.4 — 단의 남는 폭
     rows.push(spines);
     rowIdx++;
   }
   };
-  // v3.7.1 — 장르별 정렬: 장르 헤더 + 그 장르의 단들 (권수 많은 장르부터, 그룹 안은 완독순·시리즈 몰기 유지)
-  if (_sortMode === 'genre') {
-    const byG = new Map();
-    units.forEach(u => { const g = _libGenreOf(u.books[0]); if (!byG.has(g)) byG.set(g, []); byG.get(g).push(u); });
-    genres.filter(g => byG.has(g)).forEach(g => {
-      const bs = byG.get(g).flatMap(u => u.books);
-      rows.push({ header: g, count: bs.length });
-      _packRows(bs);
-    });
-  } else {
-    _packRows(listOrdered);
-  }
+  _packRows(listOrdered);
   if (_pickDirty) { try { localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify(_pickArr)); } catch (e) {} }
 
   room.innerHTML = '';
@@ -55636,12 +55623,6 @@ function renderFinishedShelf() {
   }
 
   const buildRow = (row, ri) => {
-    if (row && row.header != null) {  // v3.7.1 — 장르 구분 라벨
-      const h = document.createElement('div');
-      h.className = 'kbs-genre-head';
-      h.innerHTML = `<span>${esc(row.header)}</span><em>${row.count}권</em>`;
-      return h;
-    }
     const rowEl = document.createElement('div');
     rowEl.className = 'kbs-row' + (ri === rows.length - 1 && rows.length > 1 ? ' kbs-last' : '');
     row.forEach(({ b, g, isFront }) => {
@@ -55669,6 +55650,13 @@ function renderFinishedShelf() {
       }
       rowEl.appendChild(el);
     });
+    if (row._spare > 0.5) {  // v3.7.4 — 중앙 정렬 기준 좌측선에 맞추는 스페이서 (꽉 찬 단은 변화 없음)
+      const sp = document.createElement('span');
+      sp.className = 'kbs-rowspacer';
+      sp.style.width = row._spare + 'cqw';
+      sp.setAttribute('aria-hidden', 'true');
+      rowEl.appendChild(sp);
+    }
     return rowEl;
   };
   // v3.6 — 점진 렌더: 수백 권이어도 첫 화면 단만 즉시 그리고, 나머지는 프레임 단위로 나눠 메인 스레드를 비워둠
