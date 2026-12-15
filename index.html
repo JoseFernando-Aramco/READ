@@ -5576,6 +5576,11 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
 }
 #libShelf .kbs-book img { display: block; width: 100%; height: 100%; object-fit: contain; }
 #libShelf .kbs-book.kbs-art::after { background: none; }  /* v3.4 — 아트 책등은 자체 곡면 음영 보유 */
+/* v3.6.1 — 수기 표지 책등: 표지 왼쪽 띠 + 세로 제목 */
+#libShelf .kbs-book.kbs-cspine { overflow: hidden; }
+#libShelf .kbs-cspine-bg { position: absolute; inset: 0; background-size: auto 100%; background-position: left center; background-repeat: no-repeat; }
+#libShelf .kbs-cspine-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12,10,6,.16), rgba(12,10,6,.42)); }
+#libShelf .kbs-cspine-title { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.65); }
 /* v3.5.1 — iOS 길게 누름 시 공유/이미지 저장 콜아웃 차단 (드래그 편집과 충돌) */
 #libShelf .kbs-book, #libShelf .kbs-book * {
   -webkit-touch-callout: none;
@@ -54862,9 +54867,36 @@ function shelfSeed(book) {
   for (const ch of key) n = Math.imul(n ^ ch.codePointAt(0), 16777619);
   return n >>> 0;
 }
+/* v3.6.1 — 수기 표지를 세로 책등처럼: 표지 왼쪽 띠를 책등 폭으로 세우고 세로 제목 오버레이 */
+function _shelfCoverSpine(book, el) {
+  el.classList.remove('kbs-art');
+  el.classList.add('kbs-cspine');
+  el.style.removeProperty('--kbs-color');
+  el.style.color = '#fff';
+  const bg = document.createElement('span');
+  bg.className = 'kbs-cspine-bg';
+  bg.style.backgroundImage = 'url("' + String(book.coverUrl).replace(/"/g, '%22') + '")';
+  const shade = document.createElement('span');
+  shade.className = 'kbs-cspine-shade';
+  const title = document.createElement('span');
+  const raw = String(book.title || '제목 미상').trim();
+  const latin = /^[a-zA-Z0-9 .:!?-]{1,14}$/.test(raw);
+  const chars = Array.from(raw);
+  title.className = 'kbs-fallback-title kbs-cspine-title' + (latin ? ' latin' : '');
+  title.textContent = chars.length > 11 && !latin ? chars.slice(0, 10).join('') + '…' : raw;
+  title.style.fontSize = (latin ? Math.min(4.5, 30 / Math.max(chars.length, 1)) :
+    Math.min(3.5, 24 / Math.min(11, Math.max(chars.length, 1)))) + 'cqw';
+  el.replaceChildren(bg, shade, title);
+}
 /* 이미지 누락 시 자동 디자인 — v3.4: 책등은 아트 책등 엔진(KBArtSpine), 전시(front)는 기존 디자인 유지 */
 function shelfFallback(book, el, hue) {
+  // v3.6.1 — 직접 올린 표지(data:)가 있는 책은 그 표지로 세로 책등을 만들어 보여줌 (수기 등록 책 가시화)
+  if (!el.classList.contains('kbs-front') && typeof book.coverUrl === 'string' && book.coverUrl.startsWith('data:')) {
+    _shelfCoverSpine(book, el);
+    return;
+  }
   if (typeof KBArtSpine !== 'undefined' && !el.classList.contains('kbs-front')) {
+    el.classList.remove('kbs-cspine');
     const g0 = (typeof _libGenreOf === 'function') ? _libGenreOf(book) : '';
     const artEl = KBArtSpine.art({
       title: book.title, author: book.author, isbn: book.isbn,
@@ -54875,7 +54907,7 @@ function shelfFallback(book, el, hue) {
     el.replaceChildren(artEl);
     return;
   }
-  el.classList.remove('kbs-art');
+  el.classList.remove('kbs-art', 'kbs-cspine');
   const seed = shelfSeed(book);
   const h = Number.isFinite(hue) ? hue : [208, 28, 156, 348, 43, 224][seed % 6];
   const dark = seed % 3 === 0;
@@ -54994,7 +55026,7 @@ function _shelfLoadSpine(book, el, gen) {
       onFailure: restore,
     });
     el.replaceChildren(vol);
-    el.classList.remove('kbs-art');
+    el.classList.remove('kbs-art', 'kbs-cspine');
     el.classList.add('kbs-real', 'kbs-vol');
   };
   if (cached) {
