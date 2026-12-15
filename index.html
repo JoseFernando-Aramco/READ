@@ -54589,7 +54589,8 @@ const SHELF = {
   year: 'all',           // 'all' | 'YYYY' | 'unknown'
   gen: 0,                // 렌더 세대 (늦은 응답이 새 책장을 덮지 않게)
   io: null,              // IntersectionObserver
-  queue: [], queueRunning: false, queuePaused: 0,  // 보강 큐 (동시 2)
+  queue: [], queueRunning: false, queuePaused: 0,  // 보강 큐 (동시 4)
+  prewarmed: false,      // v3.2.5 — 앱 시작 후 백그라운드 미리 데우기 1회
   saveTimer: null,
   newlyVerified: 0, reflowTimer: null,  // v3.2.3 — 첫 로드 후 실측 재배치
 };
@@ -54632,7 +54633,12 @@ function _shelfScheduleReflow() {
 }
 const SHELF_VERIFY_KEY = 'read.shelfVerify';
 const SHELF_VERIFY_VER = 'v1';
-function _shelfVerify() { try { return JSON.parse(localStorage.getItem(SHELF_VERIFY_KEY) || '{}'); } catch (e) { return {}; } }
+let _shelfVerifyMem = null;  // v3.2.5 — 렌더 중 책마다 전체 JSON 파싱하지 않게 메모리 캐시
+function _shelfVerify() {
+  if (_shelfVerifyMem) return _shelfVerifyMem;
+  try { _shelfVerifyMem = JSON.parse(localStorage.getItem(SHELF_VERIFY_KEY) || '{}'); } catch (e) { _shelfVerifyMem = {}; }
+  return _shelfVerifyMem;
+}
 function _shelfVerifySet(isbn, url, entry) {
   try {
     const c = _shelfVerify();
@@ -54743,16 +54749,16 @@ function _shelfSaveSoon() {
   SHELF.saveTimer = setTimeout(() => { try { STORE.set('books', BOOKS); } catch (e) {} }, 1500);
 }
 
-/* 보강 큐 — 동시 2, 429는 Retry-After 만큼 정지 */
+/* 보강 큐 — 동시 4, 429는 Retry-After 만큼 정지 */
 function _shelfEnqueue(bookId, isbn, gen) {
   SHELF.queue.push({ bookId, isbn, gen });
-  if (!SHELF.queueRunning) { SHELF.queueRunning = true; Promise.all([_shelfQueueWorker(), _shelfQueueWorker()]).finally(() => { SHELF.queueRunning = false; }); }
+  if (!SHELF.queueRunning) { SHELF.queueRunning = true; Promise.all([_shelfQueueWorker(), _shelfQueueWorker(), _shelfQueueWorker(), _shelfQueueWorker()]).finally(() => { SHELF.queueRunning = false; }); }
 }
 async function _shelfQueueWorker() {
   while (SHELF.queue.length) {
     if (Date.now() < SHELF.queuePaused) { await new Promise(r => setTimeout(r, 1000)); continue; }
     const job = SHELF.queue.shift();
-    if (!job || job.gen !== SHELF.gen) continue;
+    if (!job || (job.gen !== -1 && job.gen !== SHELF.gen)) continue;
     const r = await shelfFetchEdition(job.isbn);
     if (r.state === 'retry' && r.code === 429) {
       const wait = Math.min(120, Number(r.retryAfter) || 30);
@@ -54769,6 +54775,7 @@ async function _shelfQueueWorker() {
       if (r.fields.backCoverUrl && !b.backCoverUrl) b.backCoverUrl = r.fields.backCoverUrl;
       _shelfSaveSoon();
       if (job.gen === SHELF.gen) _shelfLoadSpine(b, document.querySelector(`#libShelf .kbs-book[data-kbs-id="${b.id}"]`), job.gen);
+      else if (job.gen === -1) _shelfProbeOnly(b);  // 미리 데우기 — 비율 실측까지 캐시
     } else if (r.state === 'missing' || r.state === 'unmatched') {
       _shelfVerifySet(shelfIsbn(job.isbn), '-', { q: r.state });
     }
@@ -54814,6 +54821,36 @@ function _shelfLoadSpine(book, el, gen) {
   probe.onerror = () => { _shelfVerifySet(key, url, { q: 'error' }); };
   probe.src = `${ALADIN_PROXY_URL}/img?url=${encodeURIComponent(url)}`;
 }
+
+/* v3.2.5 — 책장 첫 진입을 빠르게: DOM 없이 책등 이미지 검증 캐시만 채움 */
+function _shelfProbeOnly(book) {
+  const url = shelfImageUrl(book.sideCoverUrl);
+  if (!url) return;
+  const key = shelfIsbn(book.isbn || '') || String(book.id);
+  if (_shelfVerifyGet(key, url)) return;
+  const probe = new Image();
+  probe.referrerPolicy = 'no-referrer';
+  probe.onload = () => { _shelfVerifySet(key, url, { q: shelfQuality({ width: probe.naturalWidth, height: probe.naturalHeight }), w: probe.naturalWidth, h: probe.naturalHeight }); };
+  probe.onerror = () => { _shelfVerifySet(key, url, { q: 'error' }); };
+  probe.src = `${ALADIN_PROXY_URL}/img?url=${encodeURIComponent(url)}`;
+}
+/* 앱 시작 후 한가할 때 최근 완독부터 미리 조회·검증 — 책장에 들어갈 땐 이미 준비 완료.
+   이미 캐시된 책은 네트워크 요청이 없어 재실행 비용이 거의 0. */
+function _shelfPrewarm() {
+  if (SHELF.prewarmed) return;
+  SHELF.prewarmed = true;
+  const done = (BOOKS || []).filter(b => b.status === 'done')
+    .sort((a, b2) => String(b2.dateEnd || '').localeCompare(String(a.dateEnd || '')))
+    .slice(0, 48);
+  done.forEach(b => {
+    if (b.sideCoverUrl) { _shelfProbeOnly(b); return; }
+    const key = shelfIsbn(b.isbn || '');
+    if (!key || getBookFormat(b) === 'webnovel' || (b.source === 'manual' && !b.isbn)) return;
+    if (_shelfVerifyGet(key, '-')) return;  // missing/unmatched 7일 쿨다운
+    _shelfEnqueue(b.id, key, -1);
+  });
+}
+setTimeout(() => { try { _shelfPrewarm(); } catch (e) {} }, 4000);
 
 function stopShelfObservers() {
   if (SHELF.io) { try { SHELF.io.disconnect(); } catch (e) {} SHELF.io = null; }
@@ -54869,11 +54906,20 @@ function renderFinishedShelf() {
   const rows = [];
   const rem = list.slice();
   let rowIdx = 0;
+  const _pick = _shelfFronts();
   while (rem.length) {
     const frontPos = rowIdx % 3; // 0 왼쪽, 1 오른쪽, 2 중앙
-    // 전시 책: ① 사용자가 지정한 책(길게 누름) → ② 표지 있는 첫 책 → ③ 맨 앞 책 (앞쪽 7권 창)
-    const _pick = _shelfFronts();
-    let fIdx = rem.slice(0, 7).findIndex(b => _pick.has(b.id));
+    // v3.2.6 — 이 단에 실제로 들어갈 권수를 가늠(전시 1권 + 남은 폭의 책등 수).
+    //   지정 책 탐색을 고정 7권 창으로 하면 얇은 실책등 단(8~14권)의 뒤쪽 책을 놓쳐
+    //   [표지 전시]를 눌러도 책등으로 꽂히는 문제가 있었다. 단 수용량 전체에서 찾는다.
+    let cap = 1, accw = shelfGeometry({ front: true, pages: rem[0].pages, seed: shelfSeed(rem[0]), width: 0, height: 0 }).w;
+    for (let i = 1; i < rem.length && cap - 1 < MAXS; i++) {
+      const g0 = _spineG(rem[i]);
+      if (accw + GAP + g0.w > AVAIL) break;
+      accw += GAP + g0.w; cap++;
+    }
+    // 전시 책: ① 사용자가 지정한 책(상세의 [표지 전시], 이 단 범위 전체) → ② 표지 있는 첫 책 → ③ 맨 앞 책
+    let fIdx = rem.slice(0, cap).findIndex(b => _pick.has(b.id));
     if (fIdx === -1) fIdx = rem.slice(0, 7).findIndex(b => !!b.coverUrl);
     if (fIdx === -1) fIdx = 0;
     const fb = rem.splice(fIdx, 1)[0];
