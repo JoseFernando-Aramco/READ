@@ -5397,6 +5397,19 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
   -webkit-appearance: none; appearance: none;
 }
 #libShelf .kbs-genre { margin-left: auto; max-width: 42%; text-overflow: ellipsis; }
+#libShelf .kbs-order-btn, #libShelf .kbs-edit-reset, #libShelf .kbs-edit-done {
+  height: 32px; padding: 0 10px; border: 1px solid var(--c-border); border-radius: 9px;
+  background: var(--c-surface, #fff); color: var(--c-text);
+  font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+#libShelf .kbs-edit-reset { margin-left: auto; }
+#libShelf .kbs-edit-done { font-weight: 800; color: var(--c-accent, #b89968); border-color: var(--c-accent, #b89968); }
+#libShelf .kbs-room.kbs-editing .kbs-book { touch-action: none; cursor: grab; }
+#libShelf .kbs-book.kbs-drag-src { opacity: .35; }
+.kbs-drag-ghost { position: fixed; z-index: 9999; margin: 0; pointer-events: none; opacity: .92;
+  transform: translate(-50%, -65%) scale(1.06); filter: drop-shadow(0 10px 20px rgba(0,0,0,.35)); }
+#libShelf .kbs-book.kbs-drop-mark-l { box-shadow: -3px 0 0 0 var(--c-accent, #b89968); }
+#libShelf .kbs-book.kbs-drop-mark-r { box-shadow: 3px 0 0 0 var(--c-accent, #b89968); }
 #libShelf .kbs-room {
   background: linear-gradient(var(--c-canvas, #fff), var(--kbs-wall) 180px);
   padding-top: 10px;
@@ -54589,6 +54602,9 @@ function kbVolume({ title, src, spine = false, ratio, onFailure } = {}) {
 const SHELF = {
   year: 'all',           // 'all' | 'YYYY' | 'unknown'
   genre: 'all',          // v3.2.8 — 'all' | 장르명(첫 태그, 미분류 포함)
+  editing: false,        // v3.3 — 순서 편집 모드
+  drag: null,            // v3.3 — 드래그 상태
+  units: [],             // v3.3 — 표시 유닛(단일 책 | 시리즈 블록)
   gen: 0,                // 렌더 세대 (늦은 응답이 새 책장을 덮지 않게)
   io: null,              // IntersectionObserver
   queue: [], queueRunning: false, queuePaused: 0,  // 보강 큐 (동시 4)
@@ -54597,6 +54613,7 @@ const SHELF = {
   newlyVerified: 0, reflowTimer: null,  // v3.2.3 — 첫 로드 후 실측 재배치
 };
 const SHELF_FRONTS_KEY = 'read.shelfFronts';
+const SHELF_ORDER_KEY = 'read.shelfOrder';  // v3.3 — 사용자 지정 순서(유닛 키 배열, 책 데이터와 분리)
 function _shelfFronts() {
   // v3.2.7 — 지정 순서 배열(뒤 = 최근). 같은 단에 여럿 지정되면 최근 것이 이기고 이전 것은 자동 해제.
   try { const a = JSON.parse(localStorage.getItem(SHELF_FRONTS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
@@ -54628,6 +54645,7 @@ function _bdFrontToggle(bookId) {
 function _shelfScheduleReflow() {
   clearTimeout(SHELF.reflowTimer);
   SHELF.reflowTimer = setTimeout(() => {
+    if (SHELF.editing) return;  // v3.3 — 순서 편집 중엔 재배치 보류
     if (SHELF.newlyVerified > 0) {
       SHELF.newlyVerified = 0;
       const el = document.getElementById('libShelf');
@@ -54856,6 +54874,79 @@ function _shelfPrewarm() {
 }
 setTimeout(() => { try { _shelfPrewarm(); } catch (e) {} }, 4000);
 
+/* ═══ v3.3 — 순서 편집: 드래그 앤 드랍 (시리즈는 한 덩어리로 이동) ═══ */
+function _shelfUnitKeyOf(bookId) {
+  const u = (SHELF.units || []).find(x => x.books.some(b => b.id === bookId));
+  return u ? u.key : null;
+}
+function _shelfDragDown(e) {
+  if (!SHELF.editing || SHELF.drag) return;
+  const el = e.currentTarget;
+  e.preventDefault();
+  const key = _shelfUnitKeyOf(Number(el.dataset.kbsId));
+  if (!key) return;
+  SHELF.drag = { key, el, x0: e.clientX, y0: e.clientY, active: false, ghost: null, mark: null, pid: e.pointerId };
+  try { el.setPointerCapture(e.pointerId); } catch (e2) {}
+  el.addEventListener('pointermove', _shelfDragMove);
+  el.addEventListener('pointerup', _shelfDragUp);
+  el.addEventListener('pointercancel', _shelfDragCancel);
+}
+function _shelfDragMove(e) {
+  const d = SHELF.drag; if (!d) return;
+  if (!d.active) {
+    if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return;
+    d.active = true;
+    const r = d.el.getBoundingClientRect();
+    d.ghost = d.el.cloneNode(true);
+    d.ghost.classList.add('kbs-drag-ghost');
+    d.ghost.style.width = r.width + 'px';
+    d.ghost.style.height = r.height + 'px';
+    document.body.appendChild(d.ghost);
+    const u = (SHELF.units || []).find(x => x.key === d.key);
+    (u ? u.books : []).forEach(b2 => document.querySelector(`#libShelf .kbs-book[data-kbs-id="${b2.id}"]`)?.classList.add('kbs-drag-src'));
+  }
+  d.ghost.style.left = e.clientX + 'px';
+  d.ghost.style.top = e.clientY + 'px';
+  if (e.clientY < 110) window.scrollBy(0, -14);
+  else if (e.clientY > window.innerHeight - 110) window.scrollBy(0, 14);
+  if (d.mark) { d.mark.el.classList.remove('kbs-drop-mark-l', 'kbs-drop-mark-r'); d.mark = null; }
+  const hit = document.elementFromPoint(e.clientX, e.clientY);
+  const t = hit && hit.closest ? hit.closest('#libShelf .kbs-book') : null;
+  if (t && !t.classList.contains('kbs-drag-src')) {
+    const r2 = t.getBoundingClientRect();
+    const before = e.clientX < r2.left + r2.width / 2;
+    t.classList.add(before ? 'kbs-drop-mark-l' : 'kbs-drop-mark-r');
+    d.mark = { el: t, before };
+  }
+}
+function _shelfDragCleanup(d) {
+  if (!d) return;
+  d.el.removeEventListener('pointermove', _shelfDragMove);
+  d.el.removeEventListener('pointerup', _shelfDragUp);
+  d.el.removeEventListener('pointercancel', _shelfDragCancel);
+  if (d.ghost) d.ghost.remove();
+  if (d.mark) d.mark.el.classList.remove('kbs-drop-mark-l', 'kbs-drop-mark-r');
+  document.querySelectorAll('#libShelf .kbs-drag-src').forEach(x => x.classList.remove('kbs-drag-src'));
+}
+function _shelfDragUp(e) {
+  const d = SHELF.drag; SHELF.drag = null;
+  if (!d) return;
+  const drop = d.active && d.mark ? { tKey: _shelfUnitKeyOf(Number(d.mark.el.dataset.kbsId)), before: d.mark.before } : null;
+  _shelfDragCleanup(d);
+  if (!drop || !drop.tKey || drop.tKey === d.key) return;
+  const keys = (SHELF.units || []).map(u => u.key).filter(k => k !== d.key);
+  let ti = keys.indexOf(drop.tKey);
+  if (ti === -1) return;
+  if (!drop.before) ti++;
+  keys.splice(ti, 0, d.key);
+  try { localStorage.setItem(SHELF_ORDER_KEY, JSON.stringify(keys)); } catch (e2) {}
+  renderFinishedShelf();
+}
+function _shelfDragCancel() {
+  const d = SHELF.drag; SHELF.drag = null;
+  _shelfDragCleanup(d);
+}
+
 function stopShelfObservers() {
   if (SHELF.io) { try { SHELF.io.disconnect(); } catch (e) {} SHELF.io = null; }
   SHELF.queue.length = 0;
@@ -54886,9 +54977,50 @@ function renderFinishedShelf() {
     .filter(b => SHELF.genre === 'all' ? true : _libGenreOf(b) === SHELF.genre)
     .sort((a, b2) => String(b2.dateEnd || '').localeCompare(String(a.dateEnd || '')));
 
+  // v3.3 — 유닛화: 같은 묶음(시리즈) 완독 책 2권 이상이면 가장 최근 완독 자리에 전권 연속 배치(내부는 권 순서)
+  const _inList = new Set(list.map(b => b.id));
+  let units = [];
+  const _seenG = new Set();
+  list.forEach(b => {
+    const gid = b.groupId;
+    if (gid != null && list.some(x => x.id !== b.id && x.groupId === gid)) {
+      if (_seenG.has(gid)) return;
+      _seenG.add(gid);
+      units.push({ key: 'g' + gid, books: _grpBooksOf(gid).filter(x => _inList.has(x.id)) });
+    } else {
+      units.push({ key: 'b' + b.id, books: [b] });
+    }
+  });
+  // 사용자 지정 순서(드래그) — 저장에 없는 신규 유닛은 최신순 그대로 맨 앞에
+  let _ord = [];
+  try { const o = JSON.parse(localStorage.getItem(SHELF_ORDER_KEY) || '[]'); if (Array.isArray(o)) _ord = o; } catch (e) {}
+  if (_ord.length) {
+    const posM = new Map(_ord.map((k, i) => [k, i]));
+    const fresh = units.filter(u => !posM.has(u.key));
+    const known = units.filter(u => posM.has(u.key)).sort((a, b2) => posM.get(a.key) - posM.get(b2.key));
+    units = [...fresh, ...known];
+  }
+  SHELF.units = units;
+  const _groupedIds = new Set();
+  units.forEach(u => { if (u.books.length > 1) u.books.forEach(b => _groupedIds.add(b.id)); });
+  const listOrdered = units.flatMap(u => u.books);
+
   // 툴바
+  if (SHELF.editing) {
+    toolbar.innerHTML = `
+      <span class="kbs-count">책을 끌어서 순서 변경</span>
+      <button type="button" class="kbs-edit-reset">완독순</button>
+      <button type="button" class="kbs-edit-done">완료</button>`;
+    toolbar.querySelector('.kbs-edit-reset').addEventListener('click', () => {
+      try { localStorage.removeItem(SHELF_ORDER_KEY); } catch (e) {}
+      showToast('완독한 순서로 되돌렸어요');
+      renderFinishedShelf();
+    });
+    toolbar.querySelector('.kbs-edit-done').addEventListener('click', () => { SHELF.editing = false; renderFinishedShelf(); });
+  } else {
   toolbar.innerHTML = `
     <span class="kbs-count">${(SHELF.year === 'all' && SHELF.genre === 'all') ? '' : `${list.length}권 전시 중`}</span>
+    <button type="button" class="kbs-order-btn" aria-label="책 순서 바꾸기">⇄ 순서</button>
     <select class="kbs-genre" aria-label="장르 필터">
       <option value="all"${SHELF.genre === 'all' ? ' selected' : ''}>전체 장르</option>
       ${genres.map(g => `<option value="${esc(g)}"${SHELF.genre === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}
@@ -54900,6 +55032,12 @@ function renderFinishedShelf() {
     </select>`;
   toolbar.querySelector('.kbs-year').addEventListener('change', (e) => { SHELF.year = e.target.value; renderFinishedShelf(); });
   toolbar.querySelector('.kbs-genre').addEventListener('change', (e) => { SHELF.genre = e.target.value; renderFinishedShelf(); });
+  toolbar.querySelector('.kbs-order-btn').addEventListener('click', () => {
+    SHELF.editing = true;
+    if (SHELF.year !== 'all' || SHELF.genre !== 'all') { SHELF.year = 'all'; SHELF.genre = 'all'; showToast('순서 편집은 전체 보기에서 진행돼요'); }
+    renderFinishedShelf();
+  });
+  }
 
   if (!list.length) {
     room.innerHTML = (SHELF.year !== 'all' || SHELF.genre !== 'all')
@@ -54921,7 +55059,7 @@ function renderFinishedShelf() {
     return shelfGeometry({ front: false, pages: b.pages, seed: shelfSeed(b), width: mw, height: mh });
   };
   const rows = [];
-  const rem = list.slice();
+  const rem = listOrdered.slice();
   let rowIdx = 0;
   const _pickArr = _shelfFronts();
   const _pickSet = new Set(_pickArr);
@@ -54962,8 +55100,11 @@ function renderFinishedShelf() {
     if (fIdx === -1) {
       // v3.2.8 — 자동 전시: 평점 최고 → 동률이면 노트 많은 책 → 표지 있는 책 → 맨 앞(완독 최신) 유지
       const win = rem.slice(0, cap);
+      // 시리즈 블록이 끊기지 않게 — 자동 전시는 비시리즈 책에서 먼저 고른다 (단이 전부 시리즈면 전체에서)
+      const anyNonGrp = win.some(b2 => !_groupedIds.has(b2.id));
       let bk = null;
       win.forEach((b2, i2) => {
+        if (anyNonGrp && _groupedIds.has(b2.id)) return;
         const k = [b2.rating || 0, _noteCnt.get(b2.id) || 0, b2.coverUrl ? 1 : 0];
         if (!bk || k[0] > bk[0] || (k[0] === bk[0] && (k[1] > bk[1] || (k[1] === bk[1] && k[2] > bk[2])))) { bk = k; fIdx = i2; }
       });
@@ -54979,7 +55120,12 @@ function renderFinishedShelf() {
       width += GAP + g.w;
       spines.push({ b: rem.shift(), g, isFront: false });
     }
-    const pos = frontPos === 0 ? 0 : frontPos === 1 ? spines.length : Math.floor(spines.length / 2);
+    let pos = frontPos === 0 ? 0 : frontPos === 1 ? spines.length : Math.floor(spines.length / 2);
+    while (pos > 0 && pos < spines.length) {  // v3.3 — 시리즈 블록 중간에 전시가 끼지 않게
+      const l = spines[pos - 1].b, r2 = spines[pos].b;
+      if (l.groupId != null && l.groupId === r2.groupId && _groupedIds.has(l.id)) pos++;
+      else break;
+    }
     spines.splice(pos, 0, { b: fb, g: fg, isFront: true });
     rows.push(spines);
     rowIdx++;
@@ -54987,6 +55133,7 @@ function renderFinishedShelf() {
   if (_pickDirty) { try { localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify(_pickArr)); } catch (e) {} }
 
   room.innerHTML = '';
+  room.classList.toggle('kbs-editing', !!SHELF.editing);
   const frag = document.createDocumentFragment();
   rows.forEach((row, ri) => {
     const rowEl = document.createElement('div');
@@ -54998,8 +55145,9 @@ function renderFinishedShelf() {
       el.dataset.kbsId = b.id;
       el.style.setProperty('--kbs-width', g.w + 'cqw');
       el.style.setProperty('--kbs-height', g.h + 'cqw');
-      el.setAttribute('aria-label', [b.title, b.author, '상세 보기'].filter(Boolean).join(' · '));
-      el.addEventListener('click', () => { try { openBookDetail(b.id); } catch (e) {} });
+      el.setAttribute('aria-label', [b.title, b.author, SHELF.editing ? '끌어서 순서 바꾸기' : '상세 보기'].filter(Boolean).join(' · '));
+      el.addEventListener('click', () => { if (SHELF.editing) return; try { openBookDetail(b.id); } catch (e) {} });
+      if (SHELF.editing) el.addEventListener('pointerdown', _shelfDragDown);
       if (isFront && b.coverUrl) {
         const vol = kbVolume({
           title: b.title, src: b.coverUrl, ratio: g.w / g.h,
