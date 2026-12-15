@@ -11604,7 +11604,7 @@ a.kpv-chip:active { opacity: .65; }
   -webkit-tap-highlight-color: transparent;
 }
 .kpv-desc-body { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-.kpv-desc.expanded .kpv-desc-body { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.kpv-desc.expanded .kpv-desc-body { display: block; -webkit-line-clamp: initial; -webkit-box-orient: initial; max-height: none; overflow: visible; }
 .kpv-desc-more { margin-top: 7px; font-size: 11px; font-weight: 700; color: var(--c-muted, #a39e92); }
 .kpv-desc-lbl { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--c-muted, #a39e92); margin-bottom: 5px; }
 .kpv-social {
@@ -46165,9 +46165,18 @@ function _kpvWireDrag() {
   }
   function move(e) {
     if (!dragging) return;
-    delta = Math.max(0, getY(e) - startY);
-    sheet.style.transform = 'translate(-50%,' + delta + 'px)';
-    if (delta > 0 && e.cancelable) e.preventDefault();  // 배경 스크롤 체이닝 차단
+    const dy = getY(e) - startY;
+    if (dy < -6) {               // 위로 스와이프 = 시트 내부 스크롤에 양보
+      dragging = false;
+      sheet.style.transition = '';
+      sheet.style.transform = '';
+      return;
+    }
+    delta = Math.max(0, dy);
+    if (delta > 4) {
+      sheet.style.transform = 'translate(-50%,' + delta + 'px)';
+      if (e.cancelable) e.preventDefault();  // 끌어내리는 동안만 네이티브 스크롤·체이닝 차단
+    }
   }
   function end() {
     if (!dragging) return;
@@ -46269,6 +46278,10 @@ function _kpvDescToggle(el) {
   if (more) {
     if (expanded) { more.hidden = false; more.textContent = '접기 ⌃'; }
     else { more.textContent = '더보기 ⌄'; more.hidden = !(body.scrollHeight > body.clientHeight + 2); }
+  }
+  if (expanded) {
+    // 늘어난 본문이 시트 밖이면 보이는 위치로
+    setTimeout(() => { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }, 60);
   }
 }
 function _kpvAdd() {
