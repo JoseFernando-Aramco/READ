@@ -54748,6 +54748,7 @@ const SHELF = {
 const SHELF_FRONTS_KEY = 'read.shelfFronts';
 const SHELF_ORDER_KEY = 'read.shelfOrder';  // v3.3 — 사용자 지정 순서(유닛 키 배열, 책 데이터와 분리)
 const SHELF_COLOR_KEY = 'read.shelfColorSort';  // v3.5 — 표지 색상별 정렬 토글
+const SHELF_SPINE_HUE_KEY = 'read.shelfSpineHue';  // v3.5.3 — 책등 이미지 색 캐시(상세 무드 캐시와 분리)
 function _shelfFronts() {
   // v3.2.7 — 지정 순서 배열(뒤 = 최근). 같은 단에 여럿 지정되면 최근 것이 이기고 이전 것은 자동 해제.
   try { const a = JSON.parse(localStorage.getItem(SHELF_FRONTS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
@@ -55101,13 +55102,22 @@ function _shelfDragCancel() {
   _shelfDragCleanup(d);
 }
 
-/* ═══ v3.5 — 표지 색상별 정렬: 색 계산(무드 캐시 공유) + 백그라운드 워밍 ═══ */
-function _coverHueCompute(book, cb) {
+/* ═══ v3.5.3 — 색상별 정렬: 기준은 '책장에서 보이는 색' — 실책등 이미지 > 아트 책등 종이색 ═══ */
+function _spineHueCache() {
+  try { const o = JSON.parse(localStorage.getItem(SHELF_SPINE_HUE_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+}
+function _spineHueSet(bookId, u, h) {
   try {
-    const cc = _coverWashCache();
-    const hit = cc[book.id];
-    if (hit && hit.u === book.coverUrl) { if (cb) cb(hit.h); return; }
-    if (!book.coverUrl) { if (cb) cb(null); return; }
+    const c = _spineHueCache();
+    c[bookId] = { u, h };
+    const keys = Object.keys(c);
+    if (keys.length > 800) keys.slice(0, keys.length - 600).forEach(k => delete c[k]);
+    localStorage.setItem(SHELF_SPINE_HUE_KEY, JSON.stringify(c));
+  } catch (e) {}
+}
+/* 이미지 URL → 지배 hue (24px 캔버스, _dominantHue 재사용) */
+function _hueFromImgUrl(url, cb) {
+  try {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.referrerPolicy = 'no-referrer';
@@ -55117,29 +55127,58 @@ function _coverHueCompute(book, cb) {
         c.width = sz; c.height = sz;
         const g = c.getContext('2d', { willReadFrequently: true });
         g.drawImage(img, 0, 0, sz, sz);
-        const hue = _dominantHue(g.getImageData(0, 0, sz, sz).data);
-        const cc2 = _coverWashCache();
-        cc2[book.id] = { u: book.coverUrl, h: hue };
-        try { localStorage.setItem(_COVER_WASH_LS, JSON.stringify(cc2)); } catch (e) {}
-        if (cb) cb(hue);
-      } catch (e) { if (cb) cb(null); /* CORS — 캐시 안 함(기존 정책), 다음에 재시도 */ }
+        cb(_dominantHue(g.getImageData(0, 0, sz, sz).data), true);
+      } catch (e) { cb(null, false); /* CORS — 캐시 금지, 다음에 재시도 */ }
     };
-    img.onerror = () => { if (cb) cb(null); };
-    img.src = (/^https?:/i.test(book.coverUrl) && typeof ALADIN_PROXY_URL === 'string' && ALADIN_PROXY_URL)
-      ? ALADIN_PROXY_URL + '/img?url=' + encodeURIComponent(book.coverUrl)
-      : book.coverUrl;
-  } catch (e) { if (cb) cb(null); }
+    img.onerror = () => cb(null, false);
+    img.src = (/^https?:/i.test(url) && typeof ALADIN_PROXY_URL === 'string' && ALADIN_PROXY_URL)
+      ? ALADIN_PROXY_URL + '/img?url=' + encodeURIComponent(url)
+      : url;
+  } catch (e) { cb(null, false); }
 }
+/* CSS 색(#hex 또는 rgb()) → hue. 무채색은 null */
+function _hueFromCss(cs) {
+  if (!cs) return null;
+  let r, g, b2;
+  const m = String(cs).match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+  if (m) { r = +m[1]; g = +m[2]; b2 = +m[3]; }
+  else {
+    const hx = String(cs).replace('#', '').trim();
+    if (!/^[0-9a-f]{6}$/i.test(hx)) return null;
+    r = parseInt(hx.slice(0, 2), 16); g = parseInt(hx.slice(2, 4), 16); b2 = parseInt(hx.slice(4, 6), 16);
+  }
+  const rr = r / 255, gg = g / 255, bb = b2 / 255;
+  const mx = Math.max(rr, gg, bb), mn = Math.min(rr, gg, bb), d = mx - mn;
+  if (d < 0.04) return null;  // 무채색(흑백 종이)
+  let h;
+  if (mx === rr) h = ((gg - bb) / d) % 6;
+  else if (mx === gg) h = (bb - rr) / d + 2;
+  else h = (rr - gg) / d + 4;
+  h = Math.round(h * 60);
+  return h < 0 ? h + 360 : h;
+}
+/* 이 책이 책장에서 실책등으로 그려지는가 → 그 이미지 URL (아니면 '') */
+function _shelfShownSpineUrl(b) {
+  const su = shelfImageUrl(b.sideCoverUrl);
+  if (!su) return '';
+  const vc = _shelfVerifyGet(shelfIsbn(b.isbn || '') || String(b.id), su);
+  return (vc && (vc.q === 'sharp' || vc.q === 'usable' || vc.q === 'low')) ? su : '';
+}
+/* 실책등 표시 책 중 책등 색 미계산분을 백그라운드 계산 */
 function _shelfColorWarm(list, gen) {
-  const cc = _coverWashCache();
-  const need = list.filter(b => b.coverUrl && !(cc[b.id] && cc[b.id].u === b.coverUrl)).slice(0, 80);
+  const sc = _spineHueCache();
+  const need = list
+    .map(b => ({ b, su: _shelfShownSpineUrl(b) }))
+    .filter(x => x.su && !(sc[x.b.id] && sc[x.b.id].u === x.su))
+    .slice(0, 80);
   if (!need.length) return;
   let got = 0;
   const q = need.slice();
   const worker = () => new Promise(res => {
     const next = () => {
       if (!q.length || gen !== SHELF.gen || !SHELF.colorSort) return res();
-      _coverHueCompute(q.shift(), (h) => { if (h != null) got++; next(); });
+      const { b, su } = q.shift();
+      _hueFromImgUrl(su, (h, ok) => { if (ok) { _spineHueSet(b.id, su, h); got++; } next(); });
     };
     next();
   });
@@ -55195,16 +55234,31 @@ function renderFinishedShelf() {
   // v3.5 — 표지 색상별 정렬 (켜면 무지개순, 커스텀 순서는 건드리지 않고 보존)
   try { SHELF.colorSort = localStorage.getItem(SHELF_COLOR_KEY) === '1' && !SHELF.editing; } catch (e) { SHELF.colorSort = false; }
   if (SHELF.colorSort) {
+    // v3.5.3 — 기준은 '보이는 색': 실책등이면 책등 이미지, 아니면 아트 책등 종이색
+    const _shc = _spineHueCache();
     const _cwc = _coverWashCache();
+    const _hMemo = new Map();
     const hueOf = (u) => {
       const b0 = u.books[0];
-      const e2 = _cwc[b0.id];
-      return (e2 && e2.u === b0.coverUrl && e2.h != null) ? e2.h : null;
+      if (_hMemo.has(b0.id)) return _hMemo.get(b0.id);
+      let h = null;
+      const su = _shelfShownSpineUrl(b0);
+      if (su) {
+        const e2 = _shc[b0.id];
+        h = (e2 && e2.u === su && e2.h != null) ? e2.h : null;  // 미계산은 꼬리 → 워밍 후 재렌더로 편입
+      } else if (typeof KBArtSpine !== 'undefined') {
+        try { h = _hueFromCss(KBArtSpine.art({ title: b0.title, author: b0.author, isbn: b0.isbn, artMotif: b0.artMotif }).style.backgroundColor); } catch (e3) {}
+      } else {
+        const e2 = _cwc[b0.id];
+        h = (e2 && e2.u === b0.coverUrl && e2.h != null) ? e2.h : null;
+      }
+      _hMemo.set(b0.id, h);
+      return h;
     };
     const withH = [], noH = [];
     units.forEach(u => { (hueOf(u) == null ? noH : withH).push(u); });
     withH.sort((a, b2) => hueOf(a) - hueOf(b2));
-    units = [...withH, ...noH];  // 색 없는 책(모노톤·미계산·표지 없음)은 완독순으로 뒤쪽에
+    units = [...withH, ...noH];  // 무채색·미계산 책은 완독순으로 뒤쪽에
   }
   // 사용자 지정 순서(드래그) — 저장에 없는 신규 유닛은 최신순 그대로 맨 앞에
   let _ord = [];
@@ -55265,9 +55319,13 @@ function renderFinishedShelf() {
     const on = localStorage.getItem(SHELF_COLOR_KEY) === '1';
     try { localStorage.setItem(SHELF_COLOR_KEY, on ? '' : '1'); } catch (e2) {}
     if (!on) {
-      const cc0 = _coverWashCache();
-      const miss = (BOOKS || []).filter(b => b.status === 'done' && b.coverUrl && !(cc0[b.id] && cc0[b.id].u === b.coverUrl)).length;
-      showToast(miss > 3 ? '표지 색을 읽는 중이에요 — 잠시 후 순서가 자동으로 정리돼요' : '표지 색상 순서로 꽂았어요');
+      const sc0 = _spineHueCache();
+      const miss = (BOOKS || []).filter(b => {
+        if (b.status !== 'done') return false;
+        const su = _shelfShownSpineUrl(b);
+        return su && !(sc0[b.id] && sc0[b.id].u === su);
+      }).length;
+      showToast(miss > 3 ? '책등 색을 읽는 중이에요 — 잠시 후 순서가 자동으로 정리돼요' : '책등 색상 순서로 꽂았어요');
     } else {
       showToast('원래 순서로 되돌렸어요');
     }
