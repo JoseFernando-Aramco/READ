@@ -59,7 +59,7 @@ function paint(root,b){
  const text=String(b.title||'제목 없음').trim().replace(/\s+/g,' ')||'제목 없음';
  const chars=Array.from(text);
  const latin=/^[A-Za-z0-9 .!?'&-]{1,20}$/.test(text);
- if(!latin) for(let i=chars.length-1;i>=0;i--) if(chars[i]===' ') chars.splice(i,1);
+ if(!latin) for(let i=chars.length-1;i>=0;i--) if(chars[i]===' ') chars[i]='\u2009'; /* v3.6.3 — 띄어쓰기를 얇은 공백으로 유지 */
  const two=!latin&&chars.length>9;
  const height=two?39:Math.min(58,Math.round((end-y)/3.9));
  const ink=document.createElement('span');ink.className='kba-ink';
@@ -69,7 +69,8 @@ function paint(root,b){
  name.style.height=avail+'%';
  const short=!latin&&chars.length>18?[...chars.slice(0,17),'…']:chars;
  if(!chars.length) chars.push('책');
- const mid=Math.ceil(short.length/2);
+ let mid=Math.ceil(short.length/2);
+ if(two){ for(const d of [0,1,-1,2,-2]){ const j=mid+d; if(j>1&&j<short.length-1&&short[j]==='\u2009'){ mid=j; break; } } } /* v3.6.3 — 단어 경계에서 줄 나누기 */
  const lines=two?[short.slice(mid),short.slice(0,mid)]:[short];
  const size=latin?Math.min(86,360/chars.length):two?39:chars.length<4?54:45;
  name.style.fontSize='min('+size+'cqw,'+(avail/(Math.max(1,latin?chars.length:lines.at(-1).length)*(latin ? .77 : 1.14)))+'cqh)';
