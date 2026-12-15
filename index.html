@@ -55365,6 +55365,18 @@ document.addEventListener('click', (e) => {
   if (mode === _doneViewMode()) return;
   try { localStorage.setItem(DONE_VIEW_KEY, mode); } catch (e2) {}
   try { renderLibraryCards(); } catch (e2) {}
+  // v3.4.2 — 첫 전환이 화면에 반영 안 되는 문제(iOS): 한 프레임 뒤 표시 재동기화 +
+  //   카드 목록을 스크롤해 내려와 있던 경우 전환 결과가 화면 밖에 남지 않게 완독 영역으로 스크롤 보정
+  requestAnimationFrame(() => {
+    try { _syncDoneShelf(); } catch (e2) {}
+    try {
+      const target = mode === 'shelf' ? document.getElementById('libShelf') : document.getElementById('libCat-done');
+      if (target && target.style.display !== 'none') {
+        const r = target.getBoundingClientRect();
+        if (r.top > window.innerHeight - 160 || r.bottom < 120) target.scrollIntoView({ block: 'start' });
+      }
+    } catch (e2) {}
+  });
 });
 function _syncDoneShelf() {
   const el = document.getElementById('libShelf');
