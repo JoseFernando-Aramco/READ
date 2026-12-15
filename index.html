@@ -5408,8 +5408,16 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
 #libShelf .kbs-book.kbs-drag-src { opacity: .35; }
 .kbs-drag-ghost { position: fixed; z-index: 9999; margin: 0; pointer-events: none; opacity: .92;
   transform: translate(-50%, -65%) scale(1.06); filter: drop-shadow(0 10px 20px rgba(0,0,0,.35)); }
-#libShelf .kbs-book.kbs-drop-mark-l { box-shadow: -3px 0 0 0 var(--c-accent, #b89968); }
-#libShelf .kbs-book.kbs-drop-mark-r { box-shadow: 3px 0 0 0 var(--c-accent, #b89968); }
+.kbs-drop-line {
+  position: fixed; z-index: 9998; width: 4px; border-radius: 3px; pointer-events: none;
+  background: linear-gradient(180deg, #ffd27a, #f0a738 55%, #ffd27a);
+  box-shadow: 0 0 10px 3px rgba(240, 167, 56, .55), 0 0 2px 0 rgba(255, 220, 150, .9);
+  animation: kbsDropPulse .9s ease-in-out infinite;
+}
+@keyframes kbsDropPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
 #libShelf .kbs-room {
   background: linear-gradient(var(--c-canvas, #fff), var(--kbs-wall) 180px);
   padding-top: 10px;
@@ -54909,14 +54917,21 @@ function _shelfDragMove(e) {
   d.ghost.style.top = e.clientY + 'px';
   if (e.clientY < 110) window.scrollBy(0, -14);
   else if (e.clientY > window.innerHeight - 110) window.scrollBy(0, 14);
-  if (d.mark) { d.mark.el.classList.remove('kbs-drop-mark-l', 'kbs-drop-mark-r'); d.mark = null; }
+  d.mark = null;
   const hit = document.elementFromPoint(e.clientX, e.clientY);
   const t = hit && hit.closest ? hit.closest('#libShelf .kbs-book') : null;
   if (t && !t.classList.contains('kbs-drag-src')) {
     const r2 = t.getBoundingClientRect();
     const before = e.clientX < r2.left + r2.width / 2;
-    t.classList.add(before ? 'kbs-drop-mark-l' : 'kbs-drop-mark-r');
     d.mark = { el: t, before };
+    // 삽입 지점에 밝은 라인 — 어느 책과 어느 책 사이로 들어가는지 표시
+    if (!d.line) { d.line = document.createElement('div'); d.line.className = 'kbs-drop-line'; document.body.appendChild(d.line); }
+    d.line.style.display = 'block';
+    d.line.style.left = (before ? r2.left - 4 : r2.right) + 'px';
+    d.line.style.top = (r2.top - 6) + 'px';
+    d.line.style.height = (r2.height + 12) + 'px';
+  } else if (d.line) {
+    d.line.style.display = 'none';
   }
 }
 function _shelfDragCleanup(d) {
@@ -54925,7 +54940,7 @@ function _shelfDragCleanup(d) {
   d.el.removeEventListener('pointerup', _shelfDragUp);
   d.el.removeEventListener('pointercancel', _shelfDragCancel);
   if (d.ghost) d.ghost.remove();
-  if (d.mark) d.mark.el.classList.remove('kbs-drop-mark-l', 'kbs-drop-mark-r');
+  if (d.line) d.line.remove();
   document.querySelectorAll('#libShelf .kbs-drag-src').forEach(x => x.classList.remove('kbs-drag-src'));
 }
 function _shelfDragUp(e) {
