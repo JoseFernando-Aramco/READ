@@ -34719,6 +34719,7 @@ document.getElementById('bookSearchBtn').addEventListener('click', () => {
 });
 document.getElementById('bookSearchInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
+    if (e.isComposing || e.keyCode === 229) return;  /* v3.8.2 — 한글 조합 중 Enter는 IME 확정에 맡김 (맥 웨일 마지막 글자 중복) */
     e.preventDefault();
     searchBooks(e.target.value);
   }
@@ -35068,7 +35069,7 @@ document.getElementById('lifebookToggle').addEventListener('click', () => {
 // 새 태그 만들기
 document.getElementById('tagNewBtn').addEventListener('click', createNewTag);
 document.getElementById('tagNewInput').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); createNewTag(); }
+  if (e.key === 'Enter') { if (e.isComposing || e.keyCode === 229) return;  /* v3.8.2 — 한글 조합 중 Enter는 IME 확정에 맡김 (맥 웨일 마지막 글자 중복) */ e.preventDefault(); createNewTag(); }
 });
 
 // v1.9.0 — 새 태그 카테고리 라디오 칩 핸들러
@@ -39656,7 +39657,7 @@ function _grpExpandSheet(groupId, categoryFilter) {
         const nm = _grpRename(groupId, input.value);
         renameEl.innerHTML = esc(nm || '') + '<svg class="grp-name-pen" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>';
       };
-      input.addEventListener('keydown', (ke) => { if (ke.key === 'Enter') input.blur(); });
+      input.addEventListener('keydown', (ke) => { if (ke.key === 'Enter') { if (ke.isComposing || ke.keyCode === 229) return; input.blur(); } });
       input.addEventListener('blur', commit, { once: true });
       input.addEventListener('click', (ce) => ce.stopPropagation());
       return;
@@ -40367,7 +40368,7 @@ function _qnAutoResize() {
     const sheet = document.getElementById('qnSheet');
     if (!sheet || !sheet.classList.contains('is-open')) return;
     if (e.key === 'Escape') { closeQuickNote(); }
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { save && save.click(); }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { if (e.isComposing || e.keyCode === 229) return; save && save.click(); }
   });
 
   // v1.3.0 — 책 상세 모달의 한줄평 카드(OPTION 02) 클릭 → 한줄평 시트 열기
@@ -40418,7 +40419,7 @@ function _qnAutoResize() {
   document.addEventListener('keydown', (e) => {
     if (!sheet || !sheet.classList.contains('is-open')) return;
     if (e.key === 'Escape') closeTagEditSheet();
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') saveTagEdit();
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { if (e.isComposing || e.keyCode === 229) return; saveTagEdit(); }
   });
 })();
 
@@ -41521,7 +41522,7 @@ function closeTimerStop(opts) {
       }, 100);
     });
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') input.blur();
+      if (e.key === 'Enter') { if (e.isComposing || e.keyCode === 229) return; input.blur(); }
     });
   });
 
@@ -44705,7 +44706,7 @@ function wireBookDetailEvents() {
   }
   if (bdNewBtn) bdNewBtn.addEventListener('click', _bdCreateNewTag);
   if (bdNewInput) bdNewInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); _bdCreateNewTag(); }
+    if (e.key === 'Enter') { if (e.isComposing || e.keyCode === 229) return;  /* v3.8.2 — 한글 조합 중 Enter는 IME 확정에 맡김 (맥 웨일 마지막 글자 중복) */ e.preventDefault(); _bdCreateNewTag(); }
   });
 
   // v2.3.x — [제보] 시리즈 묶음 표지 일괄 적용 (한 번 리렌더로 전권)
@@ -59968,7 +59969,7 @@ function retryDroppedBook(bookId, mode) {
   if (confirmAddBtn) confirmAddBtn.addEventListener('click', commitNewChip);
   if (addInput) {
     addInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); commitNewChip(); }
+      if (e.key === 'Enter') { if (e.isComposing || e.keyCode === 229) return;  /* v3.8.2 — 한글 조합 중 Enter는 IME 확정에 맡김 (맥 웨일 마지막 글자 중복) */ e.preventDefault(); commitNewChip(); }
       if (e.key === 'Escape') {
         const wrap = document.getElementById('dropAddChipInputWrap');
         if (wrap) wrap.classList.remove('show');
