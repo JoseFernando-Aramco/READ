@@ -11596,9 +11596,20 @@ html[data-theme="midnight"] .kpv-chip { background: rgba(255,255,255,.09); }
 .kpv-chip svg { width: 13px; height: 13px; }
 a.kpv-chip:active { opacity: .65; }
 .kpv-src { margin-top: 13px; font-size: 9.5px; color: var(--c-muted, #b0b0b0); opacity: .85; }
+.kpv-desc {
+  margin: 14px 18px 0; padding: 14px 16px;
+  border-radius: 14px; background: var(--c-surface-2, #f7f5ef);
+  font-size: 12.5px; line-height: 1.65; color: var(--c-text-2, #57524a);
+  text-align: left; word-break: keep-all; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.kpv-desc-body { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.kpv-desc.expanded .kpv-desc-body { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.kpv-desc-more { margin-top: 7px; font-size: 11px; font-weight: 700; color: var(--c-muted, #a39e92); }
+.kpv-desc-lbl { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--c-muted, #a39e92); margin-bottom: 5px; }
 .kpv-social {
   display: flex; align-items: center; gap: 10px;
-  margin: 4px 18px 0; padding: 14px 16px;
+  margin: 10px 18px 0; padding: 14px 16px;
   border-radius: 14px; background: var(--c-surface-2, #f7f5ef);
   font-size: 13px; color: var(--c-text-2, #57524a); text-align: left;
 }
@@ -46176,21 +46187,32 @@ function _kpvWireDrag() {
   sheet.addEventListener('touchcancel', end);
 }
 async function _kpvEnrich(isbn) {
-  // 워커 검색으로 출판사·페이지·가격·YES24 상품링크 보강(실패해도 기본 표시 유지)
-  if (typeof ALADIN_PROXY_URL === 'undefined' || !ALADIN_PROXY_URL || !isbn) return;
-  try {
-    const r = await fetch(`${ALADIN_PROXY_URL}/search?isbn=${encodeURIComponent(isbn)}`);
-    if (!r.ok) return;
-    const data = await r.json();
-    const it = (data && data.item && data.item[0]) || null;
-    if (!it || !_kpvCur || _kpvCur.isbn !== isbn) return;
+  // 워커(YES24) + 카카오 병행 보강 — 출판사·페이지·가격·상품링크 + 책 소개(카카오 contents). 실패해도 기본 표시 유지
+  if (!isbn) return;
+  const tasks = [];
+  tasks.push((typeof ALADIN_PROXY_URL !== 'undefined' && ALADIN_PROXY_URL)
+    ? fetch(`${ALADIN_PROXY_URL}/search?isbn=${encodeURIComponent(isbn)}`).then(r => r.ok ? r.json() : null).catch(() => null)
+    : Promise.resolve(null));
+  tasks.push((typeof _searchKakao === 'function')
+    ? _searchKakao(isbn).catch(() => [])
+    : Promise.resolve([]));
+  const [y24, kakao] = await Promise.all(tasks);
+  if (!_kpvCur || _kpvCur.isbn !== isbn) return;
+  const it = (y24 && y24.item && y24.item[0]) || null;
+  if (it) {
     _kpvCur.pub = it.publisher || '';
     _kpvCur.pages = (typeof it.itemPage === 'number' && it.itemPage > 0) ? it.itemPage : ((it.subInfo && it.subInfo.itemPage) || 0);
     _kpvCur.price = Number(it.priceSales) || 0;
     _kpvCur.link = it.link || '';
     if (!_kpvCur.c) _kpvCur.c = it.cover || '';
-    _kpvRender();
-  } catch (e) { /* ignore */ }
+  }
+  const kk = (Array.isArray(kakao) && kakao[0]) || null;
+  if (kk) {
+    if (kk.contents) _kpvCur.desc = String(kk.contents).trim();
+    if (!_kpvCur.a && kk.author) _kpvCur.a = kk.author;
+    if (!_kpvCur.pub && kk.publisher) _kpvCur.pub = kk.publisher;
+  }
+  _kpvRender();
 }
 function _kpvRender() {
   const c = _kpvCur; if (!c) return;
@@ -46208,12 +46230,19 @@ function _kpvRender() {
     </a>
     <button type="button" class="bd-buy-info" onclick="showToast('YES24 제휴 링크입니다. 일반 링크와 구매 가격은 동일하며, 구매 시 keepbook에 소정의 수수료가 제공되어 운영에 사용됩니다.', 4200, true)" aria-label="제휴 링크 안내">i</button>
   </span>`);
+  const desc = c.desc ? `
+  <div class="kpv-desc" onclick="_kpvDescToggle(this)" role="button" tabindex="0" aria-label="책 소개 펼치기">
+    <div class="kpv-desc-lbl">책 소개</div>
+    <div class="kpv-desc-body">${esc(c.desc)}${/[.!?다요]$/.test(c.desc) ? '' : '…'}</div>
+    <div class="kpv-desc-more" hidden>더보기 ⌄</div>
+  </div>` : '';
   const social = (c.reading || c.done) ? `
   <div class="kpv-social"><div>
     ${c.reading ? `지금 <b>${c.reading}명</b>이 이 책을 함께 읽고 있어요` : `멤버들이 완독한 책이에요`}
     ${c.done ? `<div class="kpv-social-sub">완독한 멤버 ${c.done}명</div>` : ''}
   </div></div>` : '';
-  document.getElementById('kpvBody').innerHTML = `
+  const _kpvHost = document.getElementById('kpvBody');
+  _kpvHost.innerHTML = `
   <div class="kpv-hero" style="--kpv-tone:${tone}">
     <div class="kpv-grip"></div>
     <button type="button" class="kpv-close" onclick="closeKstPreview()" aria-label="닫기">&times;</button>
@@ -46225,7 +46254,22 @@ function _kpvRender() {
     <div class="kpv-chips">${chips.join('')}</div>
     <div class="kpv-src">※ 도서 정보: YES24 · Kakao · Google Books</div>
   </div>
+  ${desc}
   ${social}`;
+  // 소개가 6줄을 넘으면 '더보기' 힌트 노출
+  const db = _kpvHost.querySelector('.kpv-desc-body');
+  const dm = _kpvHost.querySelector('.kpv-desc-more');
+  if (db && dm && db.scrollHeight > db.clientHeight + 2) dm.hidden = false;
+}
+function _kpvDescToggle(el) {
+  const body = el.querySelector('.kpv-desc-body');
+  const more = el.querySelector('.kpv-desc-more');
+  if (!body) return;
+  const expanded = el.classList.toggle('expanded');
+  if (more) {
+    if (expanded) { more.hidden = false; more.textContent = '접기 ⌃'; }
+    else { more.textContent = '더보기 ⌄'; more.hidden = !(body.scrollHeight > body.clientHeight + 2); }
+  }
 }
 function _kpvAdd() {
   const isbn = (_kpvCur && _kpvCur.isbn) || '';
