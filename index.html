@@ -27638,6 +27638,7 @@ const READ_AUTH = {
         hiddenTags,
         dropReasonsCustom,
         milestoneReached,
+        ...(typeof _shelfPrefsForBackup === 'function' ? _shelfPrefsForBackup() : {}),
       },
       attachedCoverCount: attachedCovers.length,
     };
@@ -27716,6 +27717,7 @@ const READ_AUTH = {
     if (Array.isArray(d.notes)) { NOTES.length = 0; NOTES.push(...d.notes); STORE.set('notes', NOTES); }
     if (d.tags && typeof d.tags === 'object') { Object.keys(TAGS).forEach(k => { delete TAGS[k]; }); Object.assign(TAGS, d.tags); STORE.set('tags', TAGS); }
     if (Array.isArray(d.groups)) { try { STORE.set('groups.v1', d.groups); } catch (e) {} }
+    try { if (typeof _shelfPrefsRestore === 'function') _shelfPrefsRestore(d); } catch (e) {}
     try { if (typeof renderLibraryCards === 'function') renderLibraryCards(); } catch (e) {}
     if (typeof showToast === 'function') showToast('복원 직전 상태로 되돌렸어요 (' + (snap.at || '') + ' 시점)');
     return { ok: true, at: snap.at };
@@ -27799,6 +27801,8 @@ const READ_AUTH = {
       if (Array.isArray(data.milestoneReached)) {
         try { STORE.set('milestoneReached', data.milestoneReached); } catch(e){}
       }
+      // v3.5.4 — 책장 순서·전시 지정 복원
+      try { if (typeof _shelfPrefsRestore === 'function') _shelfPrefsRestore(data); } catch(e){}
 
       this._setBaseUpdatedAt(body.updatedAt);
       // v1.0.0 — 복원 직후엔 로컬=서버 일치 상태. 현재 페이로드 해시 저장.
@@ -54749,6 +54753,16 @@ const SHELF_FRONTS_KEY = 'read.shelfFronts';
 const SHELF_ORDER_KEY = 'read.shelfOrder';  // v3.3 — 사용자 지정 순서(유닛 키 배열, 책 데이터와 분리)
 const SHELF_COLOR_KEY = 'read.shelfColorSort';  // v3.5 — 표지 색상별 정렬 토글
 const SHELF_SPINE_HUE_KEY = 'read.shelfSpineHue';  // v3.5.3 — 책등 이미지 색 캐시(상세 무드 캐시와 분리)
+function _shelfPrefsForBackup() {
+  // v3.5.4 — 책장 순서·전시 지정 백업 포함 (책 ID 기반이라 복원 후에도 유효)
+  const arr = (k) => { try { const a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  return { shelfOrder: arr(SHELF_ORDER_KEY), shelfFronts: arr(SHELF_FRONTS_KEY) };
+}
+function _shelfPrefsRestore(d) {
+  try { if (Array.isArray(d.shelfOrder)) localStorage.setItem(SHELF_ORDER_KEY, JSON.stringify(d.shelfOrder)); } catch (e) {}
+  try { if (Array.isArray(d.shelfFronts)) localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify(d.shelfFronts)); } catch (e) {}
+}
+
 function _shelfFronts() {
   // v3.2.7 — 지정 순서 배열(뒤 = 최근). 같은 단에 여럿 지정되면 최근 것이 이기고 이전 것은 자동 해제.
   try { const a = JSON.parse(localStorage.getItem(SHELF_FRONTS_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
@@ -58522,6 +58536,7 @@ function exportDataAsJson() {
       tags: TAGS,
       goals,
       groups: (typeof _grpGet === 'function') ? _grpGet() : [],  // v2.2.x — 묶음(이름 포함)도 백업에 담기
+      ...(typeof _shelfPrefsForBackup === 'function' ? _shelfPrefsForBackup() : {}),  // v3.5.4 — 책장 순서·전시 지정
     };
     const json = JSON.stringify(data, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
@@ -58730,6 +58745,7 @@ async function handleImportFile(file) {
     if (Array.isArray(data.groups)) {
       try { _grpSet(data.groups); } catch(e){}  // v2.2.x — 묶음 이름 복원
     }
+    try { if (typeof _shelfPrefsRestore === 'function') _shelfPrefsRestore(data); } catch(e){}  // v3.5.4
 
     closeExportModal();
     showToast(`복원 완료 · ${bookCount}권·${noteCount}개 노트 불러옴`);
