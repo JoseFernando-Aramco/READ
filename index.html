@@ -9283,6 +9283,7 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
   border: none;
   text-transform: none;
 }
+.toast.multi { white-space: normal; text-align: left; line-height: 1.55; font-size: 13px; overflow: visible; text-overflow: clip; width: calc(100vw - 32px); max-width: 420px; }
 .toast.show {
   opacity: 1;
   transform: translate(-50%, 0);
@@ -11510,6 +11511,23 @@ html[data-theme="midnight"] .rv-grip { background: rgba(255,255,255,0.22); }
 
 /* v1.10.0 — 데이터 출처 표기 (약관 보호 + 사용자 정보 제공) */
 a.bd-meta-source { display: block; text-decoration: none; padding-bottom: 12px; margin-bottom: -10px; -webkit-tap-highlight-color: transparent; }
+/* v3.1 — YES24 제휴 구매 칩('정보 검색'과 동일 스타일) + ⓘ 안내 */
+.bd-buy-pair { display: inline-flex; align-items: center; gap: 6px; }
+a.bd-buy-chip { text-decoration: none; -webkit-tap-highlight-color: transparent; }
+a.bd-buy-chip:active { opacity: .65; }
+.bd-buy-chip svg { width: 13px; height: 13px; flex-shrink: 0; }
+.bd-buy-info {
+  flex-shrink: 0; width: 26px; height: 26px; padding: 0;
+  border: 1px solid var(--c-border, #ebe8df); border-radius: 50%;
+  background: transparent; color: var(--c-muted, #b0b0b0);
+  font-family: Georgia, serif; font-style: italic; font-size: 13px; font-weight: 700;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  display: inline-flex; align-items: center; justify-content: center;
+  position: relative;
+}
+/* 터치 영역 확장(시각 26px, 탭 44px) */
+.bd-buy-info::after { content: ''; position: absolute; inset: -9px; }
+.bd-buy-info:active { opacity: .6; }
 a.bd-meta-source u { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
 .bd-meta-source {
   margin-top: 8px;
@@ -34198,9 +34216,10 @@ function confirmAddBook() {
 
 /* ─── 토스트 ─── */
 let _toastTimer = null;
-function showToast(msg, duration) {
+function showToast(msg, duration, multi) {
   const t = document.getElementById('toast');
   t.textContent = msg;
+  t.classList.toggle('multi', !!multi); // v3.1 — 긴 안내문용 여러 줄 토스트
   t.classList.add('show');
   clearTimeout(_toastTimer);
   _toastTimer = setTimeout(() => t.classList.remove('show'), duration || 2800);
@@ -42530,12 +42549,24 @@ function renderBookDetail() {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-4.35-4.35"/><circle cx="11" cy="11" r="7"/></svg>
                 <span>정보 검색</span>
               </button>`}
+              ${(() => {
+                /* v3.1 — YES24 제휴 구매 칩 (링크프라이스). 웹소설 제외, 상품링크/ISBN 있는 책만 */
+                const bl = _kbBuyLink(b);
+                return bl ? `<span class="bd-buy-pair">
+                <a class="bd-meta-row bd-meta-enrich bd-buy-chip" href="${esc(bl)}" target="_blank" rel="noopener" aria-label="YES24에서 이 책 구매하기">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1.6"/><circle cx="19" cy="21" r="1.6"/><path d="M2.5 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22.5 7H6.1"/></svg>
+                  <span>구매</span>
+                </a>
+                <button type="button" class="bd-buy-info" onclick="showToast('YES24 제휴 링크입니다. 일반 링크와 구매 가격은 동일하며, 구매 시 keepbook에 소정의 수수료가 제공되어 운영에 사용됩니다.', 4200, true)" aria-label="제휴 링크 안내">i</button>
+                </span>` : '';
+              })()}
               ${hasAnyMeta ? (() => {
                 const yl = b.y24link || (b.isbn ? 'https://www.yes24.com/product/search?domain=BOOK&query=' + encodeURIComponent(String(b.isbn).replace(/[-\s]/g, '')) : '');
                 return yl
                   ? `<a class="bd-meta-source" href="${esc(yl)}" target="_blank" rel="noopener">※ 도서 정보: <u>YES24</u> · Kakao · Google Books</a>`
                   : `<div class="bd-meta-source">※ 도서 정보: YES24 · Kakao · Google Books</div>`;
               })() : ''}
+
             </div>
           </div>
           <div class="bd-social" id="bdSocial" hidden></div>
@@ -53986,6 +54017,16 @@ async function _rcInit() {
   else _rcMountBanners();
 }
 
+
+/* ═══ v3.1 — YES24 제휴 구매 링크 (링크프라이스 딥링크) ═══ */
+const _KB_AFF_Y24 = 'https://linkmoa.kr/click.php?m=yes24&a=A100711953&l=9999&l_cd1=3&l_cd2=0&tu=';
+function _kbBuyLink(b) {
+  if (!b || isWebnovel(b)) return '';
+  const target = b.y24link
+    || (b.isbn ? 'https://www.yes24.com/product/search?domain=BOOK&query=' + encodeURIComponent(String(b.isbn).replace(/[-\s]/g, '')) : '');
+  return target ? _KB_AFF_Y24 + encodeURIComponent(target) : '';
+}
+
 /* ═══════════ v2.9.0 — 저장소 안전망: 조건부 자동 백업 ═══════════
    배경(제보): localStorage가 통째로 증발하는 환경(브라우저 데이터 정리·iOS 7일 규칙·저장공간 회수)에서
    마지막 백업 이후 기록이 날아감. 소통 불가 전제이므로 앱이 스스로 지킨다.
@@ -56604,6 +56645,7 @@ function _bdeApply() {
   if (c.year && c.year !== book.year) { book.year = c.year; touchedFields.push('출판연도'); }
   if (c.isbn && c.isbn !== book.isbn) { book.isbn = c.isbn; touchedFields.push('ISBN'); }
   if (c.link) book.y24link = c.link; // 출처 표기 각주의 상품 페이지 링크용
+
   // 가격 — 'manual' 보호
   if (book.priceSource !== 'manual') {
     const pSales = (typeof c.priceSales === 'number' && c.priceSales > 0) ? c.priceSales : null;
