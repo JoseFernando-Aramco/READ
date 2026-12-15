@@ -5553,6 +5553,9 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
 #libShelf .kbs-row {
   position: relative;
   isolation: isolate;
+  content-visibility: auto;            /* v3.7.3 — 화면 밖 단은 페인트·레이어 생략 (iOS 메모리 크래시 대응) */
+  contain-intrinsic-size: auto 340px;
+  contain-intrinsic-size: auto 46cqw;
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;  /* v3.7.2 — 단은 왼쪽 정렬 */
@@ -55110,6 +55113,17 @@ function _shelfPrewarm() {
   });
 }
 setTimeout(() => { try { _shelfPrewarm(); } catch (e) {} }, 4000);
+// v3.7.3 — 직전 세션이 책장 렌더 중 종료(크래시)됐으면 해당 정렬을 풀고 완독순으로
+try {
+  const _g0 = localStorage.getItem('read.shelfGuard');
+  if (_g0) {
+    localStorage.removeItem('read.shelfGuard');
+    if (_g0 !== 'date' && localStorage.getItem(SHELF_SORT_KEY) === _g0) {
+      _shelfSortSet('date');
+      setTimeout(() => { try { showToast('책장을 정리하던 중 문제가 생겨 완독순으로 되돌렸어요'); } catch (e) {} }, 3200);
+    }
+  }
+} catch (e) {}
 
 /* ═══ v3.3 — 순서 편집: 드래그 앤 드랍 (시리즈는 한 덩어리로 이동) ═══ */
 function _shelfUnitKeyOf(bookId) {
@@ -55365,6 +55379,9 @@ function renderFinishedShelf() {
   stopShelfObservers();
   clearTimeout(SHELF.reflowTimer);
   const gen = ++SHELF.gen;
+  // v3.7.3 — 크래시 루프 가드: 비기본 정렬 렌더 중 앱이 죽으면 다음 실행에서 완독순으로 복귀
+  try { if (_shelfSort() !== 'date') localStorage.setItem('read.shelfGuard', _shelfSort()); } catch (e) {}
+  const _guardClear = () => { try { localStorage.removeItem('read.shelfGuard'); } catch (e) {} };
 
   const done = (BOOKS || []).filter(b => b.status === 'done');
   const yearOf = (b) => (b.dateEnd && /^\d{4}/.test(String(b.dateEnd))) ? String(b.dateEnd).slice(0, 4) : null;
@@ -55665,13 +55682,16 @@ function renderFinishedShelf() {
   let _ri = Math.min(6, rows.length);
   appendRows(0, _ri);
   const addChunk = () => {
-    if (gen !== SHELF.gen || _ri >= rows.length) return;
+    if (gen !== SHELF.gen) return;
+    if (_ri >= rows.length) { requestAnimationFrame(_guardClear); return; }
     const to = Math.min(_ri + 4, rows.length);
     appendRows(_ri, to);
     _ri = to;
     if (_ri < rows.length) requestAnimationFrame(addChunk);
+    else requestAnimationFrame(() => requestAnimationFrame(_guardClear));
   };
   if (_ri < rows.length) requestAnimationFrame(addChunk);
+  else requestAnimationFrame(() => requestAnimationFrame(_guardClear));
 
   if (SHELF.colorSort) { try { _shelfColorWarm(listOrdered, gen); } catch (e) {} }
 
