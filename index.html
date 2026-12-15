@@ -11547,6 +11547,7 @@ a.bd-buy-chip:active { opacity: .65; }
   box-shadow: 0 -12px 40px rgba(25,31,40,.18);
 }
 .kpv-sheet.open { transform: translate(-50%, 0); }
+.kpv-sheet { overscroll-behavior: contain; touch-action: pan-y; }
 .kpv-hero {
   position: relative; text-align: center;
   padding: 34px 20px 20px;
@@ -46129,11 +46130,50 @@ function openKstPreview(seed) {
   _kpvRender();
   const bd = document.getElementById('kpvBackdrop'), sh = document.getElementById('kpvSheet');
   bd.classList.add('open'); sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false');
+  try { lockBodyScroll(); } catch (e) {}
+  _kpvWireDrag();
   _kpvEnrich(seed.isbn);
 }
 function closeKstPreview() {
   const bd = document.getElementById('kpvBackdrop'), sh = document.getElementById('kpvSheet');
   bd.classList.remove('open'); sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true');
+  try { unlockBodyScroll(); } catch (e) {}
+}
+/* 아래로 끌어서 닫기 — spend-sheet 패턴, translate(-50%) 기준 보정 */
+function _kpvWireDrag() {
+  const sheet = document.getElementById('kpvSheet');
+  if (!sheet || sheet.dataset.dragWired) return;
+  sheet.dataset.dragWired = '1';
+  let startY = null, delta = 0, dragging = false;
+  const getY = (e) => e.touches ? e.touches[0].clientY : e.clientY;
+  function start(e) {
+    if (e.target.closest('a, button')) return;          // 칩·버튼 탭과 충돌 방지
+    if (sheet.scrollTop > 0) return;                    // 내부 스크롤 중이면 드래그 X
+    startY = getY(e); delta = 0; dragging = true;
+    sheet.style.transition = 'none';
+  }
+  function move(e) {
+    if (!dragging) return;
+    delta = Math.max(0, getY(e) - startY);
+    sheet.style.transform = 'translate(-50%,' + delta + 'px)';
+    if (delta > 0 && e.cancelable) e.preventDefault();  // 배경 스크롤 체이닝 차단
+  }
+  function end() {
+    if (!dragging) return;
+    dragging = false;
+    sheet.style.transition = '';
+    if (delta > 100) {
+      closeKstPreview();
+      setTimeout(() => { sheet.style.transform = ''; }, 320);
+    } else {
+      sheet.style.transform = '';
+    }
+    startY = null; delta = 0;
+  }
+  sheet.addEventListener('touchstart', start, { passive: true });
+  sheet.addEventListener('touchmove', move, { passive: false });
+  sheet.addEventListener('touchend', end);
+  sheet.addEventListener('touchcancel', end);
 }
 async function _kpvEnrich(isbn) {
   // 워커 검색으로 출판사·페이지·가격·YES24 상품링크 보강(실패해도 기본 표시 유지)
