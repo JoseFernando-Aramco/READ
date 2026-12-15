@@ -11603,8 +11603,9 @@ a.kpv-chip:active { opacity: .65; }
   text-align: left; word-break: keep-all; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.kpv-desc-body { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-.kpv-desc.expanded .kpv-desc-body { display: block; -webkit-line-clamp: initial; -webkit-box-orient: initial; max-height: none; overflow: visible; }
+.kpv-desc-body { position: relative; max-height: 9.9em; overflow: hidden; } /* 1.65 * 6줄 — iOS line-clamp 버그 회피용 max-height 방식 */
+.kpv-desc:not(.expanded) .kpv-desc-body.clipped::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1.8em; background: linear-gradient(transparent, var(--c-surface-2, #f7f5ef)); }
+.kpv-desc.expanded .kpv-desc-body { max-height: none; overflow: visible; }
 .kpv-desc-more { margin-top: 7px; font-size: 11px; font-weight: 700; color: var(--c-muted, #a39e92); }
 .kpv-desc-lbl { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; color: var(--c-muted, #a39e92); margin-bottom: 5px; }
 .kpv-social {
@@ -46268,19 +46269,30 @@ function _kpvRender() {
   // 소개가 6줄을 넘으면 '더보기' 힌트 노출
   const db = _kpvHost.querySelector('.kpv-desc-body');
   const dm = _kpvHost.querySelector('.kpv-desc-more');
-  if (db && dm && db.scrollHeight > db.clientHeight + 2) dm.hidden = false;
+  if (db && dm && db.scrollHeight > db.clientHeight + 2) { dm.hidden = false; db.classList.add('clipped'); }
 }
 function _kpvDescToggle(el) {
   const body = el.querySelector('.kpv-desc-body');
   const more = el.querySelector('.kpv-desc-more');
   if (!body) return;
   const expanded = el.classList.toggle('expanded');
+  // 인라인 스타일로 강제 — CSS 적용 편차(iOS line-clamp류 버그)와 무관하게 확실히 펼침/접힘
+  if (expanded) {
+    body.style.maxHeight = 'none';
+    body.style.overflow = 'visible';
+    body.style.webkitLineClamp = 'unset';
+    body.style.display = 'block';
+  } else {
+    body.style.maxHeight = '';
+    body.style.overflow = '';
+    body.style.webkitLineClamp = '';
+    body.style.display = '';
+  }
   if (more) {
     if (expanded) { more.hidden = false; more.textContent = '접기 ⌃'; }
     else { more.textContent = '더보기 ⌄'; more.hidden = !(body.scrollHeight > body.clientHeight + 2); }
   }
   if (expanded) {
-    // 늘어난 본문이 시트 밖이면 보이는 위치로
     setTimeout(() => { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }, 60);
   }
 }
