@@ -30062,6 +30062,8 @@ window.addEventListener('resize', () => {
     if (target.closest('[data-no-swipe]')) return true;
     // v1.0.1 — 라이브러리 편집 모드 중엔 좌우 슬라이드 비활성화 (드래그 선택과 충돌 회피)
     if (typeof _libEdit !== 'undefined' && _libEdit.active && target.closest('#libCards')) return true;
+    // v3.3.3 — 책장 순서 편집 중엔 책장 영역에서 탭 좌우 슬라이드 비활성화 (책 드래그와 충돌)
+    if (typeof SHELF !== 'undefined' && (SHELF.editing || SHELF.drag) && target.closest('#libShelf')) return true;
     // 내부 가로 스크롤 요소 우선
     let el = target;
     while (el && el !== viewport) {
