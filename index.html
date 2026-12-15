@@ -5389,13 +5389,14 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
   display: flex; align-items: center; gap: 10px; padding: 2px 2px 8px; min-height: 36px;
 }
 #libShelf .kbs-count { font-size: 12px; color: var(--c-muted, #a39e92); }
-#libShelf .kbs-year {
-  margin-left: auto; height: 32px; padding: 0 10px;
+#libShelf .kbs-year, #libShelf .kbs-genre {
+  height: 32px; padding: 0 10px;
   border: 1px solid var(--c-border); border-radius: 9px;
   background: var(--c-surface, #fff); color: var(--c-text);
   font-family: inherit; font-size: 12.5px; font-weight: 600;
   -webkit-appearance: none; appearance: none;
 }
+#libShelf .kbs-genre { margin-left: auto; max-width: 42%; text-overflow: ellipsis; }
 #libShelf .kbs-room {
   background: linear-gradient(var(--c-canvas, #fff), var(--kbs-wall) 180px);
   padding-top: 10px;
@@ -54587,6 +54588,7 @@ function kbVolume({ title, src, spine = false, ratio, onFailure } = {}) {
 /* ═══ v3.2 — 완독 책장: 렌더·이미지 검증·보강 큐 ═══ */
 const SHELF = {
   year: 'all',           // 'all' | 'YYYY' | 'unknown'
+  genre: 'all',          // v3.2.8 — 'all' | 장르명(첫 태그, 미분류 포함)
   gen: 0,                // 렌더 세대 (늦은 응답이 새 책장을 덮지 않게)
   io: null,              // IntersectionObserver
   queue: [], queueRunning: false, queuePaused: 0,  // 보강 큐 (동시 4)
@@ -54873,23 +54875,36 @@ function renderFinishedShelf() {
   const years = [...new Set(done.map(yearOf).filter(Boolean))].sort((a, b2) => Number(b2) - Number(a));
   const hasUnknown = done.some(b => !yearOf(b));
   if (SHELF.year !== 'all' && SHELF.year !== 'unknown' && !years.includes(SHELF.year)) SHELF.year = 'all';
+  // v3.2.8 — 장르(첫 태그) 목록, 권수 많은 순
+  const gCnt = new Map();
+  done.forEach(b => { const g = _libGenreOf(b); gCnt.set(g, (gCnt.get(g) || 0) + 1); });
+  const genres = [...gCnt.entries()].sort((a, b2) => b2[1] - a[1]).map(e2 => e2[0]);
+  if (SHELF.genre !== 'all' && !genres.includes(SHELF.genre)) SHELF.genre = 'all';
 
   const list = done
     .filter(b => SHELF.year === 'all' ? true : SHELF.year === 'unknown' ? !yearOf(b) : yearOf(b) === SHELF.year)
+    .filter(b => SHELF.genre === 'all' ? true : _libGenreOf(b) === SHELF.genre)
     .sort((a, b2) => String(b2.dateEnd || '').localeCompare(String(a.dateEnd || '')));
 
   // 툴바
   toolbar.innerHTML = `
-    <span class="kbs-count">${SHELF.year === 'all' ? '' : `${list.length}권 전시 중`}</span>
+    <span class="kbs-count">${(SHELF.year === 'all' && SHELF.genre === 'all') ? '' : `${list.length}권 전시 중`}</span>
+    <select class="kbs-genre" aria-label="장르 필터">
+      <option value="all"${SHELF.genre === 'all' ? ' selected' : ''}>전체 장르</option>
+      ${genres.map(g => `<option value="${esc(g)}"${SHELF.genre === g ? ' selected' : ''}>${esc(g)}</option>`).join('')}
+    </select>
     <select class="kbs-year" aria-label="연도 필터">
       <option value="all"${SHELF.year === 'all' ? ' selected' : ''}>전체</option>
       ${years.map(y => `<option value="${y}"${SHELF.year === y ? ' selected' : ''}>${y}년</option>`).join('')}
       ${hasUnknown ? `<option value="unknown"${SHELF.year === 'unknown' ? ' selected' : ''}>날짜 미상</option>` : ''}
     </select>`;
   toolbar.querySelector('.kbs-year').addEventListener('change', (e) => { SHELF.year = e.target.value; renderFinishedShelf(); });
+  toolbar.querySelector('.kbs-genre').addEventListener('change', (e) => { SHELF.genre = e.target.value; renderFinishedShelf(); });
 
   if (!list.length) {
-    room.innerHTML = '<div class="kbs-empty">완독한 책이 이 책장에 꽂혀요.<br>책을 완독으로 옮기면 바로 전시됩니다.</div>';
+    room.innerHTML = (SHELF.year !== 'all' || SHELF.genre !== 'all')
+      ? '<div class="kbs-empty">이 조건에 해당하는 완독 책이 없어요.</div>'
+      : '<div class="kbs-empty">완독한 책이 이 책장에 꽂혀요.<br>책을 완독으로 옮기면 바로 전시됩니다.</div>';
     return;
   }
 
@@ -54911,6 +54926,9 @@ function renderFinishedShelf() {
   const _pickArr = _shelfFronts();
   const _pickSet = new Set(_pickArr);
   let _pickDirty = false;
+  // v3.2.8 — 자동 전시 판단용 노트 수 (렌더당 1회 집계)
+  const _noteCnt = new Map();
+  (typeof NOTES !== 'undefined' ? NOTES : []).forEach(n => { if (n && n.bookId != null) _noteCnt.set(n.bookId, (_noteCnt.get(n.bookId) || 0) + 1); });
   while (rem.length) {
     const frontPos = rowIdx % 3; // 0 왼쪽, 1 오른쪽, 2 중앙
     // v3.2.6 — 이 단에 실제로 들어갈 권수를 가늠(전시 1권 + 남은 폭의 책등 수).
@@ -54941,7 +54959,15 @@ function renderFinishedShelf() {
         });
       }
     }
-    if (fIdx === -1) fIdx = rem.slice(0, 7).findIndex(b => !!b.coverUrl);
+    if (fIdx === -1) {
+      // v3.2.8 — 자동 전시: 평점 최고 → 동률이면 노트 많은 책 → 표지 있는 책 → 맨 앞(완독 최신) 유지
+      const win = rem.slice(0, cap);
+      let bk = null;
+      win.forEach((b2, i2) => {
+        const k = [b2.rating || 0, _noteCnt.get(b2.id) || 0, b2.coverUrl ? 1 : 0];
+        if (!bk || k[0] > bk[0] || (k[0] === bk[0] && (k[1] > bk[1] || (k[1] === bk[1] && k[2] > bk[2])))) { bk = k; fIdx = i2; }
+      });
+    }
     if (fIdx === -1) fIdx = 0;
     const fb = rem.splice(fIdx, 1)[0];
     const fg = shelfGeometry({ front: true, pages: fb.pages, seed: shelfSeed(fb), width: 0, height: 0 });
