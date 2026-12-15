@@ -5603,9 +5603,9 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
 }
 #libShelf .kbs-book::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
+  /* v3.7.9 — 꽂힌 책은 좌우 곡면 명암만: 위아래(세로) 엠보싱 제거 */
   background: linear-gradient(90deg,#0003,transparent 8%,#fff1 15%,
-    transparent 31%,transparent 87%,#0002),
-    linear-gradient(#fff3,transparent 1.5%,transparent 97%,#0002);
+    transparent 31%,transparent 87%,#0002);
 }
 #libShelf .kbs-front::after { opacity: .35 }
 #libShelf .kbs-book:focus-visible { outline: 2px solid var(--primary, #4e6ab1); z-index: 4 }
@@ -5705,6 +5705,16 @@ html[data-theme="midnight"] #libShelf {
 /* 완독 책장 슬롯 결합 — 기존 버튼의 자체 효과는 kb-volume이 대체 (지시서 6: 이중 효과 방지) */
 #libShelf .kbs-book.kbs-vol { background: transparent; box-shadow: none; overflow: visible; border-radius: 0; }
 #libShelf .kbs-book .kb-volume::before { box-shadow: 6px 0 10px #36251038; bottom: 1.2%; }  /* v3.7.7 — 선반 접지감 */
+/* v3.7.8 — 접지감 마무리: 책 몸통(.kb-face)·책배·책등 뒤판의 아래 방향 그림자 제거 (실기기 잔존 음영의 주범) */
+#libShelf .kbs-book .kb-face { box-shadow: 1px 0 2px #180b0135, 1px 0 0 #776956; }
+#libShelf .kbs-book .kb-pages { box-shadow: 2px 0 4px #35240e3a; }
+#libShelf .kbs-book .kb-volume[data-view="spine"]::before { box-shadow: 2px 0 5px #36251030; bottom: 1.2%; }
+/* v3.7.9 — 위아래 엠보싱 제거: 책 몸통 가장자리 명암은 좌우만 (위 하이라이트·아래 어둠 금지) */
+#libShelf .kbs-book .kb-face::after { box-shadow: inset 1px 0 3px #0003; }
+#libShelf .kbs-book .kba-root::after {
+  background: linear-gradient(90deg, #0003, transparent 6%, #fff2 14%, transparent 36%, #0001 89%, #0003);
+  box-shadow: none;
+}
 #libShelf .kbs-book.kbs-vol::after { content: none; }
 #libShelf .kbs-book.kbs-vol .kb-volume { width: 100%; height: 100%; }
 #libShelf .kbs-book.kbs-vol .kb-label { font-size: 10.5px; }
