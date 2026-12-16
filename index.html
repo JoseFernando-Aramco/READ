@@ -27208,6 +27208,8 @@ function _booksForStore(books) {
     const { _coverRef, ...rest } = b; // 런타임 전용 필드 제거
     if (typeof rest.coverUrl === 'string' && rest.coverUrl.startsWith('data:') && rest.id != null) {
       const id = String(rest.id);
+      // v3.9 — IDB를 못 쓰거나 이전 블롭 저장이 실패했던 책은 참조 치환 없이 data: 원본으로 보존
+      if (!COVER_DB.available() || (window._coverPutFailed && window._coverPutFailed.has(id))) return rest;
       try { pending.push([id, _dataUrlToBlob(rest.coverUrl)]); } catch (e) { return rest; }
       return { ...rest, coverUrl: 'idb:' + id };
     }
@@ -27218,7 +27220,18 @@ function _booksForStore(books) {
     return rest;
   });
   if (pending.length && COVER_DB.available()) {
-    Promise.all(pending.map(([id, blob]) => COVER_DB.put(id, blob).catch(() => {}))).catch(() => {});
+    // v3.9 — 블롭 저장 실패 감지: 실패한 책은 기록해 두고 곧바로 data: 원본으로 재저장 (유령 idb: 참조 방지)
+    Promise.all(pending.map(([id, blob]) => COVER_DB.put(id, blob)
+      .then(() => { if (window._coverPutFailed) window._coverPutFailed.delete(id); })
+      .catch(() => {
+        (window._coverPutFailed = window._coverPutFailed || new Set()).add(id);
+        if (!window._coverPutToasted) {
+          window._coverPutToasted = true;
+          try { showToast('표지 보관에 문제가 있어 원본 방식으로 저장해요'); } catch (e) {}
+        }
+        try { STORE.set('books', BOOKS); } catch (e) {}
+      })
+    )).catch(() => {});
   }
   return out;
 }
@@ -54816,8 +54829,27 @@ function _shelfPrefsForBackup() {
   return { shelfOrder: arr(SHELF_ORDER_KEY), shelfFronts: arr(SHELF_FRONTS_KEY) };
 }
 function _shelfPrefsRestore(d) {
-  try { if (Array.isArray(d.shelfOrder)) localStorage.setItem(SHELF_ORDER_KEY, JSON.stringify(d.shelfOrder)); } catch (e) {}
-  try { if (Array.isArray(d.shelfFronts)) localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify(d.shelfFronts)); } catch (e) {}
+  // v3.9 — 복원은 전체 교체: 백업에 없으면 빈 값으로 초기화하고, 있으면 복원된 책에 실재하는 ID만 남김
+  try {
+    const books = Array.isArray(d && d.books) ? d.books : (Array.isArray(BOOKS) ? BOOKS : []);
+    const ids = new Set();
+    const gids = new Set();
+    books.forEach(b => {
+      if (!b) return;
+      if (b.id != null) { ids.add(b.id); ids.add(String(b.id)); }
+      if (b.groupId != null) { gids.add(b.groupId); gids.add(String(b.groupId)); }
+    });
+    const fronts = (Array.isArray(d.shelfFronts) ? d.shelfFronts : []).filter(id => ids.has(id) || ids.has(String(id)));
+    const order = (Array.isArray(d.shelfOrder) ? d.shelfOrder : []).filter(k => {
+      if (typeof k !== 'string' || k.length < 2) return false;
+      const v = k.slice(1);
+      if (k[0] === 'g') return gids.has(v) || gids.has(Number(v));
+      if (k[0] === 'b') return ids.has(v) || ids.has(Number(v));
+      return false;
+    });
+    localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify(fronts));
+    localStorage.setItem(SHELF_ORDER_KEY, JSON.stringify(order));
+  } catch (e) {}
 }
 
 function _shelfFronts() {
@@ -54879,6 +54911,8 @@ function _shelfVerifySet(isbn, url, entry) {
 function _shelfVerifyGet(isbn, url) {
   const e = _shelfVerify()[isbn + '|' + url + '|' + SHELF_VERIFY_VER];
   if (!e) return null;
+  // v3.9 — 일시적 이미지 오류는 10분 뒤 재시도 (네트워크 순단이 7일 차단으로 번지지 않게)
+  if (e.q === 'error' && (Date.now() - e.t) > 10 * 60000) return null;
   // missing/unmatched/retry류는 7일 후 재확인
   if (e.q !== 'sharp' && e.q !== 'usable' && e.q !== 'placeholder' && (Date.now() - e.t) > 7 * 86400000) return null;
   return e;
@@ -54910,6 +54944,11 @@ function shelfSeed(book) {
   for (const ch of key) n = Math.imul(n ^ ch.codePointAt(0), 16777619);
   return n >>> 0;
 }
+/* v3.9 — 아트 책등 인자: 표시(shelfFallback)와 색상 정렬(hueOf)이 반드시 같은 입력을 쓰도록 공용화 */
+function _artSpineArgs(b) {
+  const g = (typeof _libGenreOf === 'function') ? _libGenreOf(b) : '';
+  return { title: b.title, author: b.author, isbn: b.isbn, artMotif: b.artMotif, genre: g === '미분류' ? '' : g };
+}
 /* v3.6.1 — 수기 표지를 세로 책등처럼: 표지 왼쪽 띠를 책등 폭으로 세우고 세로 제목 오버레이 */
 function _shelfCoverSpine(book, el) {
   el.classList.remove('kbs-art');
@@ -54940,11 +54979,7 @@ function shelfFallback(book, el, hue) {
   }
   if (typeof KBArtSpine !== 'undefined' && !el.classList.contains('kbs-front')) {
     el.classList.remove('kbs-cspine');
-    const g0 = (typeof _libGenreOf === 'function') ? _libGenreOf(book) : '';
-    const artEl = KBArtSpine.art({
-      title: book.title, author: book.author, isbn: book.isbn,
-      artMotif: book.artMotif, genre: g0 === '미분류' ? '' : g0,
-    });
+    const artEl = KBArtSpine.art(_artSpineArgs(book));
     el.classList.add('kbs-art');
     el.style.setProperty('--kbs-color', artEl.style.backgroundColor);  // 모서리 라운드 틈 색 맞춤
     el.replaceChildren(artEl);
@@ -55426,7 +55461,7 @@ function renderFinishedShelf() {
         const e2 = _shc[b0.id];
         h = (e2 && e2.u === su && e2.h != null) ? e2.h : null;  // 미계산은 꼬리 → 워밍 후 재렌더로 편입
       } else if (typeof KBArtSpine !== 'undefined') {
-        try { h = _hueFromCss(KBArtSpine.art({ title: b0.title, author: b0.author, isbn: b0.isbn, artMotif: b0.artMotif }).style.backgroundColor); } catch (e3) {}
+        try { h = _hueFromCss(KBArtSpine.art(_artSpineArgs(b0)).style.backgroundColor); } catch (e3) {}  /* v3.9 — 표시와 동일 인자 */
       } else {
         const e2 = _cwc[b0.id];
         h = (e2 && e2.u === b0.coverUrl && e2.h != null) ? e2.h : null;
@@ -55539,8 +55574,10 @@ function renderFinishedShelf() {
       const win = rem.slice(0, cap);
       let bestRank = -1;
       win.forEach((b2, i2) => { const r = _pickArr.indexOf(b2.id); if (r > bestRank) { bestRank = r; fIdx = i2; } });
-      if (fIdx !== -1) {
-        // 같은 단의 이전 지정은 자동 해제 — 마지막에 지정한 책이 이김
+      if (fIdx !== -1 && _sortMode === 'date' && SHELF.year === 'all' && !SHELF.editing) {
+        // 같은 단의 이전 지정은 자동 해제 — 마지막에 지정한 책이 이김.
+        // v3.9 — 단, 전체 보기 + 완독순(기본 배치)일 때만: 필터·다른 정렬로 임시로 같은 단에
+        //   모인 지정을 영구 삭제하지 않는다 (그때는 최근 지정 우선 '표시'만).
         const keepId = win[fIdx].id;
         win.forEach(b2 => {
           if (b2.id !== keepId && _pickSet.has(b2.id)) {
@@ -58904,21 +58941,46 @@ async function handleImportFile(file) {
     );
     if (!ok) return;
 
-    // 데이터 교체
+    // v3.9 — 데이터 교체: 변경 전 스냅샷 확보, 각 쓰기 성공 확인, 실패 시 중단·이전 상태 복구
+    const _snap = {
+      books: JSON.parse(JSON.stringify(BOOKS)),
+      notes: JSON.parse(JSON.stringify(NOTES)),
+      tags: JSON.parse(JSON.stringify(TAGS)),
+    };
+    let _failedAt = '';
+
     BOOKS.length = 0;
     BOOKS.push(...data.books);
-    STORE.set('books', BOOKS);
+    if (!STORE.set('books', BOOKS)) _failedAt = '책';
 
-    if (Array.isArray(data.notes)) {
+    if (!_failedAt && Array.isArray(data.notes)) {
       NOTES.length = 0;
       NOTES.push(...data.notes);
-      STORE.set('notes', NOTES);
+      if (!STORE.set('notes', NOTES)) _failedAt = '노트';
     }
 
-    if (data.tags && typeof data.tags === 'object') {
+    if (!_failedAt && data.tags && typeof data.tags === 'object') {
       Object.keys(TAGS).forEach(k => { delete TAGS[k]; });
       Object.assign(TAGS, data.tags);
-      STORE.set('tags', TAGS);
+      if (!STORE.set('tags', TAGS)) _failedAt = '태그';
+    }
+
+    if (_failedAt) {
+      // 이전 상태로 복구 (복원 전 데이터는 원래 저장돼 있던 크기라 재저장은 통상 성공)
+      BOOKS.length = 0; BOOKS.push(..._snap.books);
+      NOTES.length = 0; NOTES.push(..._snap.notes);
+      Object.keys(TAGS).forEach(k => { delete TAGS[k]; });
+      Object.assign(TAGS, _snap.tags);
+      const r1 = STORE.set('books', BOOKS), r2 = STORE.set('notes', NOTES), r3 = STORE.set('tags', TAGS);
+      closeExportModal();
+      if (r1 && r2 && r3) {
+        showToast(`복원 실패(${_failedAt} 저장 공간 부족) — 기존 데이터로 되돌렸어요`);
+      } else {
+        showToast('복원과 되돌리기에 모두 문제가 있어요 — 앱을 끄지 말고 백업 파일을 보관해 주세요');
+      }
+      try { renderLibraryCards(); } catch(e){}
+      try { renderAllStats(); } catch(e){}
+      return;
     }
 
     if (data.goals) {
