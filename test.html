@@ -931,7 +931,7 @@ button { touch-action: manipulation; font-family: inherit; cursor: pointer; bord
 .header-menu-btn:active { background: var(--c-border); }
 .header-menu-btn svg { width: 22px; height: 22px; }
 .app-header::after { display: none; }
-.app-header.scrolled { border-bottom-color: transparent; }
+
 .app-brand {
   display: flex; align-items: center; gap: 8px;
   color: var(--c-text);
@@ -31193,9 +31193,18 @@ window.addEventListener('resize', () => {
 
 /* ═══════════ 헤더 스크롤 그림자 ═══════════ */
 const header = document.getElementById('appHeader');
-window.addEventListener('scroll', () => {
-  header.classList.toggle('scrolled', window.scrollY > 8);
-}, { passive: true });
+(() => {
+  let last = -1;
+  function updateHeaderGlass(){
+    const t = Math.max(0, Math.min(1, window.scrollY / 32));
+    if(t === last) return;
+    last = t;
+    header.style.setProperty('--glass', (t*t*(3-2*t)).toFixed(4));
+  }
+  window.addEventListener('scroll',updateHeaderGlass,{passive:true});
+  window.addEventListener('pageshow',updateHeaderGlass);
+  updateHeaderGlass();
+})();
 
 /* ═══════════ 월별 바차트 생성 ═══════════ */
 /* ═══════════ 독서 캘린더 (실제 데이터 기반 · 26주 × 7일) ═══════════ */
@@ -61429,10 +61438,29 @@ function labReset(){
  #pane-goals #goalTiles .goal-tile:not(.kx-goal){grid-column:1/-1}
  #pane-goals .goal-tile-add{font-size:11px}
 }
-/* The sticky header alone owns the backdrop. */
-#appHeader{transition:none;isolation:isolate}
-#appHeader:not(.scrolled){-webkit-backdrop-filter:none;backdrop-filter:none}
-#appHeader.scrolled{background:var(--c-canvas);background:color-mix(in srgb,var(--c-canvas) 95%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+/* The sticky box includes the safe area once. Paint only behind its controls. */
+#appHeader{background:transparent;transition:none;overflow:visible;--glass:0;--paper:var(--c-canvas)}
+body.sayu-active #appHeader{--paper:var(--keep-solid)}
+#appHeader > :is(.header-menu-btn,.app-brand,.header-actions){z-index:2;filter:none;opacity:1}
+#appHeader::before,#appHeader::after{
+ content:"";display:block;position:absolute;inset:0 0 -10px;
+ pointer-events:none;z-index:0;opacity:var(--glass);
+ -webkit-mask-image:var(--fade);mask-image:var(--fade);
+ -webkit-backdrop-filter:blur(var(--radius-glass));backdrop-filter:blur(var(--radius-glass));
+}
+#appHeader::before{
+ --radius-glass:4px;
+ --fade:linear-gradient(to top,transparent,rgba(0,0,0,.18) 6px,rgba(0,0,0,.68) 16px,#000 28px);
+ background:color-mix(in srgb,var(--paper) 24%,transparent)
+}
+#appHeader::after{
+ z-index:1;--radius-glass:16px;
+ --fade:linear-gradient(to top,transparent 6px,rgba(0,0,0,.25) 15px,rgba(0,0,0,.85) 29px,#000 44px);
+ background:color-mix(in srgb,var(--paper) 66%,transparent)
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ #appHeader::after{background:var(--paper)}
+}
 /* One mask for both colors, including progress changes in the book sheet. */
 #nowHero .kb-scale:before,#bdSheet .bd-hero-prog .bd-progress-bar{
   --ticks:repeating-linear-gradient(to right,transparent 0 calc(1% - 1px),black calc(1% - 1px) calc(1% + 1px),transparent calc(1% + 1px) 2%);
