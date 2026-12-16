@@ -1027,6 +1027,20 @@ button { touch-action: manipulation; font-family: inherit; cursor: pointer; bord
   -webkit-tap-highlight-color: transparent;
 }
 .tab-btn .tab-icon { display: none; }
+/* v4.1 — 리캡 탭 버튼 (A안: 아일랜드 옆 44px 그라데이션, 리캡 기간에만 마운트) */
+.tab-bar.has-rc { gap: 8px; }
+.rc-tab-btn {
+  flex: none; align-self: stretch; width: 44px;
+  border: 0; border-radius: 16px; cursor: pointer; padding: 0;
+  background: linear-gradient(135deg,#3b2a8f,#7b4fd6 60%,#ff8fb1);
+  box-shadow: 0 6px 18px rgba(90,60,200,.35);
+  display: flex; align-items: center; justify-content: center;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.rc-tab-btn:active { transform: scale(.94); }
+/* 좁은 화면: 버튼이 있을 때만 탭 안쪽 여백 축소 (아일랜드+8+44가 들어가도록) */
+@media (max-width: 406px) { .tab-bar.has-rc .tab-btn { padding: 9px 12px; } }
+@media (max-width: 365px) { .tab-bar.has-rc .tab-btn { padding: 9px 10px; } }
 .tab-btn.active { color: var(--c-canvas); font-weight: 600; }
 
 /* ═══════════ 탭 콘텐츠 (캐러셀 트랙) ═══════════ */
@@ -5535,7 +5549,7 @@ body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Ser
   container-type: inline-size;
 }
 #libShelf .kbs-toolbar {
-  display: flex; align-items: center; gap: 10px; padding: 14px 2px 4px; min-height: 36px;  /* v3.6.4 간격 확보, v3.7.2 아래는 좁게 */
+  display: flex; align-items: center; gap: 10px; padding: 12px 0 10px;  /* v4.1.1 — 카드 모드 정렬 알약 밴드와 픽셀 일치 (위12·알약28·아래10, 우측 끝 동일) */
 }
 #libShelf .kbs-count { font-size: 12px; color: var(--c-muted, #a39e92); }
 #libShelf .kbs-year, #libShelf .kbs-genre {
@@ -8390,6 +8404,8 @@ html[data-theme="midnight"] #libShelf {
 .rc-banner { display: flex; margin: 0 0 12px; border-radius: 16px; padding: 12px 14px; align-items: center; gap: 12px; cursor: pointer; color: #fff; background: linear-gradient(120deg,#3b2a8f,#7b4fd6 60%,#ff8fb1); box-shadow: 0 8px 20px -8px rgba(90,60,200,.6); border: 0; width: 100%; text-align: left; font-family: inherit; box-sizing: border-box; min-height: 56px; }
 .rc-banner b { font-size: 14px; display: block; }
 .rc-banner small { font-size: 12px; opacity: .85; }
+.rc-banner-x { flex: none; width: 44px; height: 44px; margin: -6px -12px -6px -6px; display: flex; align-items: center; justify-content: center; background: none; border: 0; color: #fff; opacity: .75; cursor: pointer; font-family: inherit; }
+.rc-banner-x:active { opacity: 1; }
 /* 스토리 */
 .rc-story-modal { position: fixed; inset: 0; z-index: 2010; background: #140f33; display: none; }
 .rc-story-modal.open { display: block; }
@@ -54688,18 +54704,46 @@ function _rcShowPopup(d) {
   requestAnimationFrame(() => { bd.classList.add('open'); sh.classList.add('open'); });
   try { STORE.set('rcPopup' + RECAP_CFG.year, '1'); } catch (e) {}
 }
-function _rcMountBanners() {
+/* v4.1 — 탭바 옆 리캡 버튼: 배너를 숨겨도 남는 상시 진입점, 기간이 지나면 마운트 안 됨 */
+function _rcMountTabBtn() {
   if (!_rcInPeriod() || _RC.viewer) return;
   const d = _RC.data;
   if (!d || d.done < 1) return;
+  const bar = document.querySelector('.tab-bar');
+  if (!bar || bar.querySelector('.rc-tab-btn')) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'rc-tab-btn';
+  b.setAttribute('aria-label', RECAP_CFG.year + ' 리캡 보기');
+  b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2l2.2 6.3L20 10l-5.8 1.9L12 18l-2.2-6.1L4 10l5.8-1.7z"/><circle cx="19" cy="4.5" r="1.3" opacity=".85"/></svg>';
+  b.addEventListener('click', () => _rcOpen());
+  bar.classList.add('has-rc');
+  bar.appendChild(b);
+}
+function _rcMountBanners() {
+  try { _rcMountTabBtn(); } catch (e) {}
+  if (!_rcInPeriod() || _RC.viewer) return;
+  try { if (STORE.get('rcBannerHide' + RECAP_CFG.year, null)) return; } catch (e) {}  // 다시 보지 않음
+  const d = _RC.data;
+  if (!d || d.done < 1) return;
   const mk = (sub) => {
-    const b = document.createElement('button');
-    b.type = 'button';
+    const b = document.createElement('div');
     b.className = 'rc-banner';
+    b.setAttribute('role', 'button');
+    b.setAttribute('tabindex', '0');
+    b.setAttribute('aria-label', RECAP_CFG.year + ' 리캡 보기');
     b.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="#fff" style="flex:none"><path d="M12 2l2.2 6.3L20 10l-5.8 1.9L12 18l-2.2-6.1L4 10l5.8-1.7z"/></svg>' +
       '<span style="flex:1"><b>' + RECAP_CFG.year + ' 리캡 ' + (STORE.get('rcSeen' + RECAP_CFG.year, null) ? '다시 보기' : '보기') + '</b><small>1월 31일까지 볼 수 있어요</small></span>' +
-      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" style="flex:none"><path d="m9 6 6 6-6 6"/></svg>';
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" style="flex:none"><path d="m9 6 6 6-6 6"/></svg>' +
+      '<button type="button" class="rc-banner-x" aria-label="다시 보지 않음"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
     b.addEventListener('click', () => _rcOpen());
+    b.addEventListener('keydown', (e2) => { if (e2.key === 'Enter' || e2.key === ' ') { e2.preventDefault(); _rcOpen(); } });
+    b.querySelector('.rc-banner-x').addEventListener('click', (e2) => {
+      e2.stopPropagation();
+      try { STORE.set('rcBannerHide' + RECAP_CFG.year, '1'); } catch (e3) {}
+      document.querySelectorAll('.rc-banner').forEach(el => el.remove());  // 서재·통계 어디에 있든 함께 제거
+      try { showToast('리캡 배너를 숨겼어요'); } catch (e3) {}
+    });
     return b;
   };
   // 완독 3권 이상 → 서재 상단 / 미만 → 통계 탭 상단
