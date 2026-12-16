@@ -24447,23 +24447,23 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
 @media(max-height:740px){#nowHero .kb-cover{height:clamp(126px,22svh,166px)}.kb-stage{padding:6px 0 14px}.kb-author{margin:3px 0 9px}.kb-title{font-size:22px}#nowHero .now-slim-actions{margin-top:5px}.kb-cover span{font-size:15px}}
 @media(prefers-reduced-motion:reduce){#nowHero .now-slim-content{animation:none!important}}
 </style>
-  <nav class="tab-bar">
+  <nav class="tab-bar" aria-label="주요 메뉴">
     <div class="tab-isl">
       <span class="tab-thumb"></span>
       <button class="tab-btn active" data-tab="library">
-        <span class="tab-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h4v16H3zM10 4v16M14 5l4-1 4 15-4 1z"/></svg></span><span>서재</span>
+        <span class="tab-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><rect class="solid" x="3" y="3" width="4" height="18" rx="1.4"/><path d="M10.5 4v16"/><rect class="solid" x="15" y="3.5" width="4.4" height="17" rx="1.4" transform="rotate(-14 17 12)"/></svg></span><span>서재</span>
       </button>
       <button class="tab-btn" data-tab="stats">
-        <span class="tab-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M4 20v-8h3v8zM11 20V4h3v16zM18 20V9h3v11z"/></svg></span><span>통계</span>
+        <span class="tab-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><rect class="solid" x="3" y="12" width="4" height="9" rx="1.6"/><rect class="solid" x="10" y="3" width="4" height="18" rx="1.6"/><rect class="solid" x="17" y="8" width="4" height="13" rx="1.6"/></svg></span><span>통계</span>
       </button>
       <button class="tab-btn" data-tab="goals">
-        <span class="tab-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l9-9m-4 0v4h4"/></svg></span><span>목표</span>
+        <span class="tab-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><circle class="solid" cx="12" cy="12" r="9.5"/><path class="cut" d="m7.5 12 3.1 3.2 6-6.4"/></svg></span><span>목표</span>
       </button>
       <button class="tab-btn" data-tab="notes">
-        <span class="tab-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3H19v18H5V3zm3 0v18M12 8h4m-4 4h3"/></svg></span><span>노트</span>
+        <span class="tab-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><rect class="solid" x="3" y="2.5" width="18" height="19" rx="5.6"/><path class="cut" d="M8 8h8M8 12h8M8 16h4.5"/></svg></span><span>노트</span>
       </button>
       <button class="tab-btn" data-tab="sayu">
-        <span class="tab-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12z"/></svg></span><span class="sayu-tab-label">KEEP<i class="sayu-new-dot" id="sayuTabDot" aria-label="새 글" hidden></i></span>
+        <span class="tab-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path class="solid" d="M20.9 14.1A9.2 9.2 0 0 1 9.9 3a9.2 9.2 0 1 0 11 11.1Z"/></svg></span><span class="sayu-tab-label">KEEP<i class="sayu-new-dot" id="sayuTabDot" aria-label="새 글" hidden></i></span>
       </button>
     </div>
   </nav>
@@ -30921,11 +30921,59 @@ function positionTabThumb() {
   const isl = document.querySelector('.tab-isl'); if (!isl) return;
   const th = isl.querySelector('.tab-thumb');
   const a = isl.querySelector('.tab-btn.active');
+  isl.querySelectorAll('.tab-btn').forEach(btn=>{if(btn===a)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current')});
   if (!th) return;
   if (!a || !a.offsetWidth) { th.style.width = '0'; return; }
-  th.style.left = a.offsetLeft + 'px';
-  th.style.width = a.offsetWidth + 'px';
+  const tabs=Array.from(isl.querySelectorAll('.tab-btn'));
+  const x=tabs.indexOf(a);
+  const prev=Number(th.dataset.x);
+  th.dataset.x=String(x);
+  th.style.width=(100/tabs.length)+'%';
+  th.style.transform='translateX('+(100*x)+'%)';
+  if(Number.isFinite(prev) && x!==prev && th.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+    th.style.setProperty('--light',x>prev?'76%':'24%');
+    if(th._bounce) th._bounce.cancel();
+    th._bounce=th.animate([{scale:'1 1'},{scale:'1.13 .93',offset:.34},{scale:'.97 1.03',offset:.73},{scale:'1 1'}],{duration:395,easing:'ease-out'});
+  }
 }
+(() => {
+ const row=document.querySelector('nav.tab-bar .tab-isl');
+ if(!row)return;
+ const light=e=>row.style.setProperty('--touch',(e.clientX-row.getBoundingClientRect().left+4)+'px');
+ row.addEventListener('pointerdown',light,{passive:true});
+ row.addEventListener('pointermove',e=>{if(e.buttons)light(e)},{passive:true});
+})();
+/* Scroll-sensitive dock */
+(() => {
+ const bar=document.querySelector('nav.tab-bar');
+ if(!bar)return;
+ const y=()=>Math.max(0,Math.min(window.scrollY,document.documentElement.scrollHeight-window.innerHeight));
+ let last=y(),travel=0,frame=0,mini=false;
+ function setMini(next){
+   travel=0;
+   if(mini===next)return;
+   mini=next;
+   bar.classList.toggle('is-mini',next);
+ }
+ function tick(){
+   frame=0;
+   const pos=y(),delta=pos-last;
+   last=pos;
+   if(pos<=8){setMini(false);return}
+   if(!delta)return;
+   if(delta*travel<0)travel=0;
+   travel+=delta;
+   if(!mini && travel>=24)setMini(true);
+   else if(mini && travel<=-12)setMini(false);
+ }
+ function reset(){last=y();setMini(false)}
+ window.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(tick)},{passive:true});
+ window.addEventListener('pageshow',reset);
+ window.addEventListener('orientationchange',reset);
+ bar.addEventListener('click',reset);
+ bar.addEventListener('keydown',reset);
+})();
+/* End scroll dock */
 window.addEventListener('load', positionTabThumb);
 window.addEventListener('resize', positionTabThumb);
 requestAnimationFrame(positionTabThumb);
@@ -61535,6 +61583,109 @@ body #noteBookSheet.note-book-sheet>.note-book-sheet-tools{padding:0 18px 13px;b
  #naSheet #naSave,#naSheet #naChangeBook{padding-inline:9px}
  #naSheet .nf-bookbar{gap:6px}
  #naSheet #nfBbTitle{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+}
+
+/* Floating navigation, independent of the top edge. */
+.main-wrap nav.tab-bar{
+ --dock-bg:var(--c-surface);--dock-ink:#455057;--dock-pick:#fff;--dock-active:var(--kb-green);
+ bottom:max(12px,env(safe-area-inset-bottom,0px));width:min(calc(100% - 36px),444px);
+ box-sizing:border-box;padding:4px;border-radius:999px;background:var(--dock-bg);
+ border:1px solid #ffffff91;box-shadow:0 6px 22px #14212a1c,0 1px 4px #14212a14,inset 0 1px 1px #ffffffa6,inset 0 -1px 2px #14212a12
+}
+html[data-theme="midnight"] .main-wrap nav.tab-bar{
+ --dock-bg:#36373c;--dock-ink:#e6e7eb;--dock-pick:#17181bd9;--dock-active:#fff;
+ border-color:#ffffff2b;box-shadow:0 5px 22px #0005,inset 0 1px 2px #fff3,inset 0 -1px 2px #fff2
+}
+.main-wrap nav.tab-bar .tab-isl{border-radius:999px;isolation:isolate}
+.main-wrap nav.tab-bar .tab-thumb{display:block;pointer-events:none;top:0;bottom:0;border-radius:999px;background:var(--dock-pick);box-shadow:0 1px 5px #10182614;transition:left .26s cubic-bezier(.2,.8,.25,1),width .2s}
+.main-wrap nav.tab-bar .tab-isl .tab-btn{min-width:0;flex:1 1 0;height:53px;border-radius:999px;padding:0;gap:3px;font-size:11px;line-height:13px;font-weight:550;color:var(--dock-ink)}
+.main-wrap nav.tab-bar .tab-isl .tab-btn.active{color:var(--dock-active);font-weight:750}
+.main-wrap nav.tab-bar .tab-icon,.main-wrap nav.tab-bar .tab-icon svg{width:24px;height:24px;display:block}
+.main-wrap nav.tab-bar .tab-btn.active .solid{fill:currentColor}
+.main-wrap nav.tab-bar .tab-btn.active .cut{stroke:var(--c-surface)}
+html[data-theme="midnight"] .main-wrap nav.tab-bar .tab-btn.active .cut{stroke:#191b20}
+.main-wrap nav.tab-bar .tab-btn:active .tab-icon{transform:scale(.92)}
+
+.main-wrap nav.tab-bar{
+ --shine:#ffffffb5;--edge:#ffffffea;--glint:#fff9;--pool:#fff9;
+ --lens:linear-gradient(155deg,#fffffffa,#ffffffa6 58%,#e3f6f1bf);
+ --rim:inset 0 1px 1px #fff,inset 0 -1px 2px #fff9,inset 1px 0 4px #ffffff80,inset -1px 0 4px #fff7;
+ --dock-ink:#303c42;--dock-active:#00594c;
+ border-color:#ffffff45;box-shadow:var(--rim),0 1px 3px #10252e22,0 7px 22px #14212a21;
+}
+html[data-theme="midnight"] .main-wrap nav.tab-bar{
+ --shine:#ffffff25;--edge:#ffffff78;--glint:#ffffff36;--pool:#ffffff16;
+ --lens:linear-gradient(150deg,#17181aec,#16171aa6 55%,#27292ac9);
+ --rim:inset 0 1px 1px #fff2,inset 0 -1px 2px #fff2,inset 1px 0 5px #fff1,inset -1px 0 5px #fff1;
+ --dock-ink:#f1f2f4;--dock-bg:#323337;
+ border-color:#ffffff1f;box-shadow:var(--rim),0 1px 3px #0006,0 8px 22px #0004;
+}
+@supports ((-webkit-backdrop-filter:blur(1px)) or (backdrop-filter:blur(1px))){
+ .main-wrap nav.tab-bar{background:color-mix(in srgb,var(--dock-bg) 51%,transparent);
+ -webkit-backdrop-filter:blur(11px) saturate(175%);backdrop-filter:blur(11px) saturate(175%)}
+}
+.main-wrap nav.tab-bar::before,.main-wrap nav.tab-bar::after,.main-wrap nav.tab-bar .tab-thumb::before{
+ content:"";display:block;position:absolute;pointer-events:none;border-radius:inherit;inset:0
+}
+.main-wrap nav.tab-bar::before{
+ background:radial-gradient(80% 23% at 20% 0%,var(--shine),transparent 90%),radial-gradient(55% 15% at 86% 100%,var(--shine),transparent),linear-gradient(112deg,var(--pool),transparent 33%,transparent 72%,var(--pool));
+}
+@supports ((mask-composite:exclude) or (-webkit-mask-composite:xor)){
+ .main-wrap nav.tab-bar::after,.main-wrap nav.tab-bar .tab-thumb::before{
+ inset:-1px;padding:1px;
+ background:linear-gradient(154deg,var(--edge),transparent 29%,var(--glint) 46%,transparent 65%,var(--edge));
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+ mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+ -webkit-mask-composite:xor;mask-composite:exclude
+ }
+}
+.main-wrap nav.tab-bar .tab-thumb{
+ background:var(--lens);box-shadow:var(--rim),0 1px 4px #14212a26;
+ transition:transform .36s cubic-bezier(.22,.88,.25,1.035);
+}
+.main-wrap nav.tab-bar .tab-thumb::after{
+ content:"";position:absolute;inset:0;border-radius:inherit;
+ background:radial-gradient(55% 30% at var(--light,30%) 0%,var(--shine),transparent);
+}
+.main-wrap nav.tab-bar .tab-isl::before{
+ position:absolute;content:"";inset:-4px;pointer-events:none;border-radius:inherit;
+ background:radial-gradient(74px 54px at var(--touch,50%) 20%,var(--glint),transparent);
+ opacity:0;transition:opacity .28s
+}
+.main-wrap nav.tab-bar .tab-isl:active::before{opacity:1;transition-duration:.06s}
+.main-wrap nav.tab-bar .tab-icon{transition:transform .15s ease-out}
+@media(prefers-reduced-transparency:reduce){
+ .main-wrap nav.tab-bar{background:var(--dock-bg);-webkit-backdrop-filter:none;backdrop-filter:none}
+ .main-wrap nav.tab-bar .tab-thumb{background:var(--dock-pick)}
+}
+@media(prefers-reduced-motion:reduce){
+ .main-wrap nav.tab-bar :is(.tab-icon,.tab-thumb,.tab-btn){transition:none}
+}
+
+/* Maintain five equal hit targets and a bottom anchor throughout the morph. */
+.main-wrap nav.tab-bar{
+ --morph:320ms cubic-bezier(.22,.76,.21,1);
+ width:calc(100% - 36px);max-width:444px;
+ transition:width var(--morph),max-width var(--morph),padding var(--morph)
+}
+.main-wrap nav.tab-bar.is-mini{width:76%;max-width:310px;min-width:min(230px,100%);padding:2px 4px}
+.main-wrap nav.tab-bar .tab-isl .tab-btn{
+ gap:0;transition:height var(--morph),color .2s
+}
+.main-wrap nav.tab-bar.is-mini .tab-isl .tab-btn{height:44px}
+.main-wrap nav.tab-bar .tab-btn>span:last-child{
+ height:16px;line-height:13px;padding-top:3px;box-sizing:border-box;
+ transition:height var(--morph),padding var(--morph),opacity .17s .1s,transform var(--morph)
+}
+.main-wrap nav.tab-bar.is-mini .tab-btn>span:last-child{
+ height:0;padding:0;opacity:0;transform:translateY(-4px);transition-delay:0s;pointer-events:none
+}
+.main-wrap nav.tab-bar .tab-icon{flex:none}
+.main-wrap nav.tab-bar.is-mini .tab-btn:has(.sayu-new-dot:not([hidden]))::after{
+ content:"";position:absolute;top:7px;left:calc(50% + 9px);width:6px;height:6px;border-radius:50%;background:#ff3b30
+}
+@media(prefers-reduced-motion:reduce){
+ .main-wrap nav.tab-bar,.main-wrap nav.tab-bar .tab-isl .tab-btn,.main-wrap nav.tab-bar .tab-btn>span:last-child{transition:none}
 }
 </style>
 </body>
