@@ -10,7 +10,7 @@
    try{raw=window[name]; raw.setItem(prefix+'probe','1');raw.removeItem(prefix+'probe')}catch{raw=null}
    const keys=()=>raw?Array.from({length:raw.length},(_,i)=>raw.key(i)).filter(k=>k?.startsWith(prefix)).map(k=>k.slice(prefix.length)):[...mem.keys()];
    return {get persistent(){return !!raw},get length(){return keys().length},key(i){return keys()[i]??null},
-    getItem(k){return raw?raw.getItem(prefix+k):mem.get(k)??null},setItem(k,v){if(raw)raw.setItem(prefix+k,String(v));else mem.set(k,String(v))},
+    getItem(k){return raw?raw.getItem(prefix+k):mem.get(k)??null},setItem(k,v){if(raw){try{raw.setItem(prefix+k,String(v));return}catch{try{for(const key of keys())mem.set(key,raw.getItem(prefix+key))}catch{}raw=null}}mem.set(k,String(v))},
     removeItem(k){if(raw)raw.removeItem(prefix+k);else mem.delete(k)},clear(){keys().forEach(k=>this.removeItem(k))}};
  }
  const db=storage('localStorage'),session=storage('sessionStorage');
@@ -23517,9 +23517,9 @@ html[data-theme="midnight"] .bd-head-minipct { background: rgba(255,255,255,.08)
 .bd-head.bd-head-mini .bd-head-minipct:not(:empty) { display: inline-block; }
 </style>
 <!-- html2canvas for ticket sharing -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <!-- SheetJS + 스타일 지원(xlsx-js-style) for Excel import/export -->
-<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <!-- Cloudflare Web Analytics -->
 
 </head>
@@ -24148,7 +24148,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
 :root{--kx-ice:color-mix(in srgb,#9bb9fa 32%,var(--c-surface));--kx-card:0 4px 20px #11273407;--kx-soft:color-mix(in srgb,var(--kb-tint) 45%,var(--c-surface));--kx-fade:linear-gradient(128deg,var(--kb-tint),var(--c-surface) 64%,var(--kb-peach))}
 #libLog,#libHall,#pane-stats,#pane-goals,#pane-notes,#pane-sayu{color:var(--kb-ink);font-variant-numeric:tabular-nums}
 .kx-row{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:16px 0}
-.kx-row h2,#annualHero .al-top .al-label,#pane-goals .br-panel .br-title,#pane-notes .notes-sum-title,#pane-sayu .sayu-title{font-family:inherit;font-size:26px;font-weight:800;line-height:1.24;letter-spacing:-.055em;color:var(--kb-ink);margin:0}
+.kx-row h2,#annualHero .al-top .al-label,#pane-goals .br-panel .br-title,#pane-notes .notes-sum-title{font-family:inherit;font-size:26px;font-weight:800;line-height:1.24;letter-spacing:-.055em;color:var(--kb-ink);margin:0}
 #pane-library .view-toggle-3{background:var(--c-surface);border:0;border-radius:30px;padding:4px;gap:3px;margin:0 auto 18px;box-shadow:var(--kx-card)}
 #pane-library .view-toggle-3 .vt-btn{border:0;font-weight:620;color:var(--kp-sub);height:39px;padding:0 3px;border-radius:25px;font-size:14px}
 #pane-library .view-toggle-3 .vt-btn.active{color:var(--c-surface);background:var(--kb-ink)}
@@ -24239,7 +24239,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
 #pane-stats .stats-hall-slim{border-radius:18px;color:var(--kb-green);background:var(--kb-tint);padding:15px}
 #pane-stats :is(.month-cal-nav,.pace-grid,.taste-insight,.weekday-insight,.rtype-item){border-radius:16px}
 #pane-goals .br-panel{padding:0;background:none;box-shadow:none;margin-bottom:16px}
-#pane-goals .br-sub,#pane-sayu .sayu-desc{color:var(--kp-sub);font-size:14px;margin-top:6px;letter-spacing:-.025em}
+#pane-goals .br-sub{color:var(--kp-sub);font-size:14px;margin-top:6px;letter-spacing:-.025em}
 #pane-goals .goal-tiles{gap:11px;margin-top:18px}
 #pane-goals .goal-tile,#pane-goals .goal-tile-add{border:0;border-radius:21px;box-shadow:var(--kx-card);background:var(--c-surface);color:var(--kb-ink)}
 #pane-goals .kx-goal{height:auto;display:flex;align-items:center;justify-content:center;gap:13px;flex-direction:column;padding:18px 5px;background:linear-gradient(155deg,var(--kb-tint),var(--c-surface) 86%);--tone:var(--kb-green)}
@@ -24306,9 +24306,6 @@ body.sayu-active #pane-sayu{ background:transparent; }
 .kx-write,.kx-blank button,#pane-sayu .swo-cta{font-family:inherit;background:var(--kb-ink);color:var(--c-surface);border:none;border-radius:25px;padding:12px 19px;font-weight:700;cursor:pointer}
 body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in srgb,var(--kb-tint) 54%,transparent),color-mix(in srgb,var(--c-canvas) 66%,transparent) 56%,color-mix(in srgb,var(--kb-peach) 42%,transparent)),var(--keep-bg)}
 #pane-sayu .sayu-head{align-items:center;margin:0 0 20px;padding:5px 0}
-#pane-sayu .sayu-head-txt{gap:0}
-#pane-sayu .sayu-title{font-size:30px;letter-spacing:-.06em}
-#pane-sayu .sayu-title:after{content:'';display:inline-block;background:var(--kb-green);width:13px;height:18px;margin-left:5px;clip-path:polygon(0 0,100% 0,100% 100%,50% 73%,0 100%)}
 #pane-sayu .sayu-profile-btn,#pane-sayu .sayu-search-clear{background:var(--c-surface);border:0;color:var(--kb-ink);box-shadow:var(--kx-card);width:42px;height:42px}
 #pane-sayu .sayu-profile-btn svg{stroke:currentColor}
 #pane-sayu .sayu-search-input{font-size:16px;border:1px solid var(--kp-line);background:var(--c-surface);color:var(--kb-ink);border-radius:15px}
@@ -24350,7 +24347,6 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
 #pane-goals .goal-tile-add{font-size:12px}
 #pane-notes .notes-stat-card{padding:15px}
 #pane-sayu .sayu-head-actions{gap:4px}
-#pane-sayu .sayu-desc{font-size:12px}
 #pane-notes .note-type-seg-btn,#pane-notes .note-fav-toggle{padding:0 8px;font-size:12px}
 }
 #libLog{scroll-margin-top:calc(75px + env(safe-area-inset-top))}
@@ -24398,13 +24394,13 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
 .kb-scale:before{content:'';position:absolute;inset:2px 0;background:linear-gradient(to right,var(--kb-green) var(--read),#89969a66 var(--read));mask:repeating-linear-gradient(90deg,#000 0 2px,transparent 2px 7px)}
 .kb-scale:after{content:'';position:absolute;left:var(--read);top:-2px;width:4px;height:28px;border-radius:4px;background:currentColor;transform:translateX(-2px)}
 .kb-count{font-size:14px;letter-spacing:0;font-weight:550;min-height:32px;margin:0 5px}
-.kb-count b,.kb-month button{color:var(--kb-green)}
+.kb-count b,.kb-month .kb-row button{color:var(--kb-green)}
 #nowHero .now-slim-actions{display:flex;justify-content:center;gap:10px;margin:12px 0 0}
 #nowHero .now-btn{flex:0 1 auto;border-radius:32px;padding:0 clamp(14px,5vw,30px);height:48px;font-size:15px;line-height:1.25;font-weight:700;background:var(--kb-ink);color:var(--c-surface)}
 #nowHero .now-btn.ghost{background:var(--c-surface);color:var(--kb-ink);box-shadow:0 1px 5px #1231}
 .kb-month{border-radius:22px;background:var(--c-surface);padding:8px 18px 15px;box-shadow:0 4px 20px #1231;margin-bottom:20px}
 .kb-month .kb-row{font-size:18px}
-.kb-month button{font-size:14px;font-weight:650;min-height:42px}
+.kb-month .kb-row button{font-size:14px;font-weight:650;min-height:42px}
 .kb-month .month-strip{background:none;margin:4px 0 0;border:none;padding:0;box-shadow:none}
 .kb-heading{margin:14px 0}
 #annualHero{background:linear-gradient(135deg,color-mix(in srgb,#89abff 38%,var(--c-surface)),var(--c-surface) 52%,var(--kb-tint));border:none;border-radius:24px;color:var(--kb-ink);padding:21px}
@@ -24517,7 +24513,7 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
 
       <!-- 활성 필터 바 -->
       <div class="log-filter-bar" id="logFilterBar" style="display:none;">
-        <span class="log-filter-lbl">FILTERED BY</span>
+        <span class="log-filter-lbl">선택한 태그</span>
         <span class="log-filter-chip" id="logFilterChip"></span>
         <button class="log-filter-clear" id="logFilterClear">전체 보기 <svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
@@ -24876,7 +24872,7 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
     <div class="sayu-head">
       <div class="sayu-head-txt">
         <div class="sayu-title">KEEP</div>
-        <div class="sayu-desc">함께 읽은 문장과 감상</div>
+        <div class="sayu-desc">당신과 나, 우리의 책 이야기</div>
       </div>
       <div class="sayu-head-actions">
       <button class="sayu-profile-btn" id="sayuSearchBtn" onclick="toggleSayuSearch()" aria-label="책으로 검색">
@@ -43880,6 +43876,50 @@ function renderBookDetail() {
           })() : ''}
           <div class="bd-social" id="bdSocial" hidden></div>
         </div>
+        <div class="bd-hero-meta" role="group" aria-label="도서 정보">
+            <div class="bd-meta-list">
+              ${b.publisher ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-publisher"></span><span class="bd-meta-lbl">출판사</span><span class="bd-meta-val">${esc(b.publisher)}</span></div>` : ''}
+              ${isWebnovel(b) && b.episodes
+                ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-pages"></span><span class="bd-meta-lbl">${getNovelUnitLabel(b)}</span><span class="bd-meta-val">${b.episodes}${getNovelUnitChar(b)}${isSerialNovel(b) ? ' <span style="color:#b89968;font-weight:700;margin-left:2px;">· 연재중</span>' : ''}</span></div>`
+                : (b.pages ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-pages"></span><span class="bd-meta-lbl">페이지</span><span class="bd-meta-val">${b.pages}p</span></div>` : '')}
+              ${isNonKo ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-lang"></span><span class="bd-meta-lbl">언어</span><span class="bd-meta-val">${esc(b.language.toUpperCase())}</span></div>` : ''}
+              ${hasPrice ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-price"></span><span class="bd-meta-lbl">정가</span><span class="bd-meta-val">${b.priceSales.toLocaleString('ko-KR')}원</span></div>` : ''}
+              ${renderAcqMetaRow(b)}
+              ${isWebnovel(b) && !done ? '' : '<div class="kd-meta-actions">'}
+              ${isWebnovel(b) ? '' : `<button type="button" class="bd-meta-row bd-meta-enrich" id="bdEnrichBtn" aria-label="책 정보 자동으로 채우기">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-4.35-4.35"/><circle cx="11" cy="11" r="7"/></svg>
+                <span>정보 검색</span>
+              </button>`}
+              ${(() => {
+                /* v3.1 — YES24 제휴 구매 칩 (링크프라이스). 웹소설 제외, 상품링크/ISBN 있는 책만 */
+                const bl = _kbBuyLink(b);
+                return bl ? `<span class="bd-buy-pair">
+                <a class="bd-meta-row bd-meta-enrich bd-buy-chip" href="${esc(bl)}" target="_blank" rel="noopener" aria-label="YES24에서 이 책 구매하기">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1.6"/><circle cx="19" cy="21" r="1.6"/><path d="M2.5 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22.5 7H6.1"/></svg>
+                  <span>구매</span>
+                </a>
+                <button type="button" class="bd-buy-info" onclick="showToast('YES24 제휴 링크입니다. 일반 링크와 구매 가격은 동일하며, 구매 시 keepbook에 소정의 수수료가 제공되어 운영에 사용됩니다.', 4200, true)" aria-label="제휴 링크 안내">i</button>
+                </span>` : '';
+              })()}
+              ${(() => {
+                /* v3.2.4 — 완독 책장 전시 칩: 이 책을 그 줄의 펼친 표지로 */
+                if (b.status !== 'done') return '';
+                const on = _shelfFronts().includes(b.id);
+                return `<button type="button" class="bd-meta-row bd-meta-enrich bd-front-chip ${on ? 'bd-front-on' : ''}" id="bdFrontBtn" onclick="_bdFrontToggle(${JSON.stringify(b.id)})" aria-label="${on ? '책장 표지 전시 해제하기' : '책장에 표지로 전시하기'}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5H2z"/><path d="M22 4h-6a3 3 0 0 0-3 3v13a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>
+                  <span>${on ? '전시 중' : '표지 전시'}</span>
+                </button>`;
+              })()}
+              ${isWebnovel(b) && !done ? '' : '</div>'}
+              ${hasAnyMeta ? (() => {
+                const yl = b.y24link || (b.isbn ? 'https://www.yes24.com/product/search?domain=BOOK&query=' + encodeURIComponent(String(b.isbn).replace(/[-\s]/g, '')) : '');
+                return yl
+                  ? `<a class="bd-meta-source" href="${esc(yl)}" target="_blank" rel="noopener">※ 도서 정보: <u>YES24</u> · Kakao · Google Books</a>`
+                  : `<div class="bd-meta-source">※ 도서 정보: YES24 · Kakao · Google Books</div>`;
+              })() : ''}
+
+            </div>
+          </div>
       </div>
       <!-- 상태 세그먼트 (히어로 내부) — 상태 4개 + 노트 뷰 토글 -->
       <div class="bd-hero-status">
@@ -43965,7 +44005,7 @@ function renderBookDetail() {
       ` : '')}
       <!-- v2.4 커버 무드 — 매체 토글 + 바로 읽기 (워시 경계 행, 시안 body 첫 행) -->
       <div class="bd-act-row">
-        ${reading ? "" : '<span class="kd-label">도서 정보</span>'}
+        ${reading ? "" : '<span class="kd-label">독서 형식</span>'}
         <span class="fmt-pill" id="bdFmtPill">
           ${isWebnovel(b) ? `
           <button type="button" class="active" data-fmt="webnovel" aria-label="웹소설" disabled style="cursor:default;">
@@ -43998,50 +44038,7 @@ function renderBookDetail() {
           </button>` : ''}
         </span>
       </div>
-<div class="kd-info"><div class="kd-label">도서 정보</div>
-          <div class="bd-hero-meta">
-            <div class="bd-meta-list">
-              ${b.publisher ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-publisher"></span><span class="bd-meta-lbl">출판사</span><span class="bd-meta-val">${esc(b.publisher)}</span></div>` : ''}
-              ${isWebnovel(b) && b.episodes
-                ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-pages"></span><span class="bd-meta-lbl">${getNovelUnitLabel(b)}</span><span class="bd-meta-val">${b.episodes}${getNovelUnitChar(b)}${isSerialNovel(b) ? ' <span style="color:#b89968;font-weight:700;margin-left:2px;">· 연재중</span>' : ''}</span></div>`
-                : (b.pages ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-pages"></span><span class="bd-meta-lbl">페이지</span><span class="bd-meta-val">${b.pages}p</span></div>` : '')}
-              ${isNonKo ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-lang"></span><span class="bd-meta-lbl">언어</span><span class="bd-meta-val">${esc(b.language.toUpperCase())}</span></div>` : ''}
-              ${hasPrice ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-price"></span><span class="bd-meta-lbl">정가</span><span class="bd-meta-val">${b.priceSales.toLocaleString('ko-KR')}원</span></div>` : ''}
-              ${renderAcqMetaRow(b)}
-              ${isWebnovel(b) ? '' : `<button type="button" class="bd-meta-row bd-meta-enrich" id="bdEnrichBtn" aria-label="책 정보 자동으로 채우기">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-4.35-4.35"/><circle cx="11" cy="11" r="7"/></svg>
-                <span>정보 검색</span>
-              </button>`}
-              ${(() => {
-                /* v3.1 — YES24 제휴 구매 칩 (링크프라이스). 웹소설 제외, 상품링크/ISBN 있는 책만 */
-                const bl = _kbBuyLink(b);
-                return bl ? `<span class="bd-buy-pair">
-                <a class="bd-meta-row bd-meta-enrich bd-buy-chip" href="${esc(bl)}" target="_blank" rel="noopener" aria-label="YES24에서 이 책 구매하기">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1.6"/><circle cx="19" cy="21" r="1.6"/><path d="M2.5 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22.5 7H6.1"/></svg>
-                  <span>구매</span>
-                </a>
-                <button type="button" class="bd-buy-info" onclick="showToast('YES24 제휴 링크입니다. 일반 링크와 구매 가격은 동일하며, 구매 시 keepbook에 소정의 수수료가 제공되어 운영에 사용됩니다.', 4200, true)" aria-label="제휴 링크 안내">i</button>
-                </span>` : '';
-              })()}
-              ${(() => {
-                /* v3.2.4 — 완독 책장 전시 칩: 이 책을 그 줄의 펼친 표지로 */
-                if (b.status !== 'done') return '';
-                const on = _shelfFronts().includes(b.id);
-                return `<button type="button" class="bd-meta-row bd-meta-enrich bd-front-chip ${on ? 'bd-front-on' : ''}" id="bdFrontBtn" onclick="_bdFrontToggle(${JSON.stringify(b.id)})" aria-label="${on ? '책장 표지 전시 해제하기' : '책장에 표지로 전시하기'}">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5H2z"/><path d="M22 4h-6a3 3 0 0 0-3 3v13a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>
-                  <span>${on ? '전시 중' : '표지 전시'}</span>
-                </button>`;
-              })()}
-              ${hasAnyMeta ? (() => {
-                const yl = b.y24link || (b.isbn ? 'https://www.yes24.com/product/search?domain=BOOK&query=' + encodeURIComponent(String(b.isbn).replace(/[-\s]/g, '')) : '');
-                return yl
-                  ? `<a class="bd-meta-source" href="${esc(yl)}" target="_blank" rel="noopener">※ 도서 정보: <u>YES24</u> · Kakao · Google Books</a>`
-                  : `<div class="bd-meta-source">※ 도서 정보: YES24 · Kakao · Google Books</div>`;
-              })() : ''}
 
-            </div>
-          </div>
-</div>
     </div>
 
     ${!wish && done ? (() => {
@@ -51441,7 +51438,7 @@ function renderNoteCard(n) {
   // v2.4 — 독후감 카드 승격(A안): pill 대신 워시 헤더(BOOK REPORT + 별점)
   const _rvStars = (isReview && book.rating) ? _nrvStarsHtml(book.rating) : '';  // 반올림 없이 반별 표시
   const labelHtml = isReview
-    ? `<div class="nrv-head"><span class="nrv-lbl">BOOK REPORT</span>${_rvStars}</div>`
+    ? `<div class="nrv-head"><span class="nrv-lbl">독후감</span>${_rvStars}</div>`
     : (isQuote
         ? `<span class="note-type-pill quote">인용구</span>`
         : `<span class="note-type-pill thought">내 생각</span>`);
@@ -61376,5 +61373,71 @@ function labReset(){
  LAB.session.clear();LAB.db.clear();try{indexedDB.deleteDatabase('keepbook-lab-26')}catch{}location.reload();
 }
 </script>
+<style id="mobile-adjustments">
+/* Mobile layout corrections */
+.keep-topblur{height:calc(76px + env(safe-area-inset-top,0px))!important}
+#appHeader.scrolled{background:var(--c-canvas);background:color-mix(in srgb,var(--c-canvas) 95%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);transition:none}
+#appHeader #labOp{align-self:center}
+#libLog #logFilterBar{gap:9px;padding:9px 12px 9px 16px;box-shadow:none;color:var(--kb-ink);margin-bottom:16px}
+#logFilterBar .log-filter-lbl{opacity:1;font-size:13px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+#logFilterBar #logFilterChip{min-width:0;overflow-wrap:anywhere;line-height:1.45}
+#logFilterChip>span{color:var(--kb-green)!important}
+#logFilterBar #logFilterClear{display:inline-flex;align-items:center;justify-content:center;flex:none;gap:4px;font-family:inherit;font-size:13px;font-weight:650;color:var(--kb-ink);background:var(--c-surface);padding:0 12px;min-height:36px;white-space:nowrap;border:none}
+#logFilterClear .ic{width:14px;height:14px}
+#logFilterBar #logFilterClear:active{opacity:.72}
+.kb-month .month-strip{grid-template-columns:minmax(0,1fr) minmax(0,1.16fr) minmax(0,1fr);gap:6px}
+.kb-month .strip-cell{padding:15px clamp(7px,2.5vw,12px);min-width:0}
+.kb-month .strip-cell .strip-k{font-size:12px;line-height:18px;white-space:nowrap}
+.kb-month .strip-cell .strip-v{font-size:clamp(18px,5.35vw,24px);font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.04em}
+.kb-month .strip-cell .strip-u{font-size:12px}
+.kb-month #msInfoBtn{width:18px;height:18px;min-height:18px;min-width:18px;box-sizing:border-box;top:15px;right:clamp(6px,2.3vw,12px);border-radius:50%;font:700 12px/1 system-ui;color:var(--kb-green);background:var(--kb-tint);border:none}
+#msInfoBtn:after{content:"";position:absolute;inset:-11px}
+#pane-stats #statsHallLink{margin:0 0 16px;font-family:inherit;font-size:14px;line-height:1.4;letter-spacing:-.02em}
+#pane-goals .br-panel{padding:19px 16px 16px;background:var(--c-surface);box-sizing:border-box}
+#pane-goals .br-head{padding:0;margin:0 0 16px}
+#pane-goals .br-head .br-sub{font-size:13px;line-height:1.5;word-break:keep-all}
+#pane-goals #goalTiles{margin:0;gap:10px}
+#pane-goals #goalTiles .goal-tile:not(.kx-goal){padding:12px 8px;background:var(--c-surface-2)}
+#pane-goals #goalTiles .goal-tile-sub{word-break:keep-all;line-height:1.45}
+
+#bdSheet .bd-hero-top .bd-hero-meta{margin:14px 0 0;align-items:center;min-width:0}
+#bdSheet .bd-hero-meta .bd-meta-list{justify-content:center;gap:6px;min-width:0}
+#bdSheet .bd-hero-meta .bd-meta-row{background:var(--c-surface);padding:6px 11px;min-height:32px;box-sizing:border-box}
+#bdSheet .bd-hero-meta .bd-meta-row.bd-front-on{background:var(--kb-green)}
+#bdSheet .bd-hero-meta .bd-meta-source{text-align:center;font-size:10.5px;margin:2px 0 0;padding:2px 0;line-height:1.55;overflow-wrap:anywhere}
+#bdSheet .kd-meta-actions{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px;width:100%}
+#bdSheet .kd-meta-actions:empty{display:none}
+#bdSheet .kd-meta-actions .bd-buy-pair{align-items:center;background:var(--c-surface);border-radius:24px}
+#bdSheet .kd-meta-actions .bd-buy-chip{padding-right:5px;background:none}
+#bdSheet .kd-meta-actions .bd-buy-info{position:relative;inset:auto;box-shadow:none;background:none;border:0;width:30px;height:32px;font-size:13px;color:var(--kb-green)}
+#bdSheet .kd-meta-actions .bd-buy-info::after{inset:7px 7px 7px 4px;border:1px solid currentColor;border-radius:50%;opacity:.35}
+#bdSheet .kd-meta-actions .bd-buy-info{padding-right:3px}
+#bdSheet #bdBody .kd-other .bd-act-row{margin:0 0 14px;padding:14px 17px;border-radius:21px;box-shadow:var(--kd-shadow)}
+#bdSheet #bdBody>.bdpc{margin:0 0 14px;border-radius:21px;padding:16px;background:var(--c-surface);border:0;box-shadow:var(--kd-shadow)}
+#pane-notes .note-card:is(.thought,.quote){padding-top:12px}
+#pane-notes .note-card:is(.thought,.quote) .note-type-pill{display:table;position:static;margin:0 24px 12px auto;line-height:16px;font-family:inherit;font-size:11px;font-weight:650;letter-spacing:-.02em;padding:3px 9px}
+#pane-notes .note-card:is(.thought,.quote) .note-fav-corner{display:grid;place-items:center;top:3px;right:5px;width:40px;height:40px;padding:0}
+#pane-notes .note-card.quote .note-quote-mark{margin:0 0 6px}
+
+#pane-notes .note-card.review{padding-top:0}
+#pane-notes .note-card.review .nrv-head{margin:0 -20px 9px;box-sizing:border-box;min-height:48px;padding:0 54px 0 20px;border-radius:22px 22px 0 0;gap:10px;flex-wrap:wrap}
+#pane-notes .nrv-lbl{font-family:inherit;font-size:11px;letter-spacing:.04em;font-weight:700;opacity:1;color:var(--kp-sub)}
+#pane-notes .nrv-stars{font-size:12px;white-space:nowrap}
+#pane-notes .note-card.review .note-fav-corner{top:4px;right:7px;display:grid;place-items:center;width:40px;height:40px;padding:0}
+#pane-notes .note-card.review .note-fav-corner:not(.fav-on){color:var(--kp-sub);opacity:1}
+#pane-sayu .sayu-head-txt{gap:6px;min-width:0}
+#pane-sayu .sayu-head .sayu-desc{font-size:12.5px;letter-spacing:normal;margin:0;word-break:keep-all;line-height:1.45}
+@media(max-width:360px){
+ .kb-month{padding-inline:12px}
+ .kb-month .month-strip{gap:3px}
+ .kb-month .strip-cell{padding-inline:5px}
+ .kb-month .strip-cell .strip-k{font-size:11px}
+ #pane-goals .br-panel{padding:16px 10px 10px}
+ #pane-goals .br-head{padding-inline:4px}
+ #pane-goals #goalTiles{gap:7px}
+ #pane-goals #goalTiles .goal-tile:not(.kx-goal){grid-column:1/-1}
+ #pane-goals .goal-tile-add{font-size:11px}
+}
+</style>
 </body>
 </html>
