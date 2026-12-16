@@ -97,6 +97,11 @@ function paint(root,b){
  const chars=Array.from(text);
  const latin=/^[A-Za-z0-9 .!?'&-]{1,20}$/.test(text);
  if(!latin) for(let i=chars.length-1;i>=0;i--) if(chars[i]===' ') chars[i]='\u2009'; /* v3.6.3 재적용 — 띄어쓰기를 얇은 공백으로 유지 */
+ if(!latin){ /* v4.0.1 — 세로쓰기에서 가로형 괄호가 그대로 서는 문제: 세로조판형으로 변환 ("죄와 벌 (상)" → ︵상︶) */
+  const VB={'(':'\uFE35',')':'\uFE36','\uFF08':'\uFE35','\uFF09':'\uFE36','[':'\uFE47',']':'\uFE48','{':'\uFE37','}':'\uFE38'};
+  for(let i=0;i<chars.length;i++) if(VB[chars[i]]) chars[i]=VB[chars[i]];
+  for(let i=chars.length-1;i>0;i--) if(chars[i]==='\uFE35'&&chars[i-1]==='\u2009') chars.splice(i-1,1);
+ }
  const two=!latin&&chars.length>9;
  const name=document.createElement('span'); name.className='kba-name';
  const avail=93-height;
@@ -55004,9 +55009,13 @@ function _shelfCoverSpine(book, el) {
   const title = document.createElement('span');
   const raw = String(book.title || '제목 미상').trim();
   const latin = /^[a-zA-Z0-9 .:!?-]{1,14}$/.test(raw);
-  const chars = Array.from(raw);
+  let chars = Array.from(raw);
+  if (!latin) {  // v4.0.1 — 세로쓰기 괄호를 세로조판형으로
+    const VB = { '(': '\uFE35', ')': '\uFE36', '\uFF08': '\uFE35', '\uFF09': '\uFE36', '[': '\uFE47', ']': '\uFE48', '{': '\uFE37', '}': '\uFE38' };
+    chars = chars.map(c => VB[c] || c);
+  }
   title.className = 'kbs-fallback-title kbs-cspine-title' + (latin ? ' latin' : '');
-  title.textContent = chars.length > 11 && !latin ? chars.slice(0, 10).join('') + '…' : raw;
+  title.textContent = chars.length > 11 && !latin ? chars.slice(0, 10).join('') + '…' : chars.join('');
   title.style.fontSize = (latin ? Math.min(4.5, 30 / Math.max(chars.length, 1)) :
     Math.min(3.5, 24 / Math.min(11, Math.max(chars.length, 1)))) + 'cqw';
   el.replaceChildren(bg, shade, title);
