@@ -24626,7 +24626,7 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
     <div class="rtype-card" id="rtypeCard">
       <div class="rtype-head">
         <div class="rtype-bar"></div>
-        <div class="rtype-ttl">독서 유형</div>
+        <div class="rtype-ttl">독서 유형</div><select id="rdDemo" aria-label="시간대 유형 예시 보기"><option value="-1">시간대 예시 보기</option><option value="0">새벽형 예시</option><option value="1">아침형 예시</option><option value="2">점심형 예시</option><option value="3">저녁형 예시</option><option value="4">올빼미형 예시</option><option value="5">올데이형 예시</option></select>
       </div>
       <div id="rtypeBody"></div>
     </div>
@@ -47714,16 +47714,52 @@ function computeReadingDnaBadges() {
   return [pace, genre, thick, multi];
 }
 
-function _renderRdnaGrid() {
-  const badges = computeReadingDnaBadges();
-  if (badges.every(x => x.off)) return '';
-  return '<div class="rtype-grid">' + badges.map(x =>
-    '<div class="rtype-bdg' + (x.off ? ' off' : '') + '">' +
-      '<div class="rtype-bdg-chip"><svg class="ic" aria-hidden="true"><use href="#' + x.icon + '"/></svg></div>' +
-      '<div><div class="rtype-bdg-ax">' + x.axis + '</div>' +
-      '<div class="rtype-bdg-nm">' + x.name + '</div>' +
-      '<div class="rtype-bdg-vl">' + x.value + '</div></div>' +
-    '</div>').join('');
+function kbHabitMark(id){
+ const marks={
+ run:'M3 8h7M1 12h6M4 16h3M15 2l-6 12h5l-1 8 9-13h-6l2-7Z',
+ steady:'M3 20h18M5 16v-3h3v3zM11 16V9h3v7zM17 16V4h3v12z',
+ slow:'M6 3h12M6 21h12M8 3v3q0 3 4 6-4 3-4 6v3h8v-3q0-3-4-6 4-3 4-6V3ZM10 18h4',
+ target:'M20 11a8 8 0 1 1-7-7M16 12a4 4 0 1 1-4-4M12 12l6-6m-1 1V4l3-2v3h3l-3 3h-3',
+ forks:'M3 5h4v15H3zM9 4h4v16H9zM14 6l4-1 4 14-4 1zM4 9h2M10 15h2M17 12l2-.5',
+ cup:'M4 9h13v5q0 5-6 5h-1q-6 0-6-5ZM17 10h2a3 3 0 0 1-2 6M3 21h16M8 6q-2-2 0-4M13 6q-2-2 0-4',
+ brick:'M19 4H6a2 2 0 0 0 0 4h13ZM5 10h13a2 2 0 0 1 0 4H5ZM20 16H5a2 2 0 0 0 0 4h15Z',
+ book:'M5 19V6q0-3 3-3h11v14H7a2 2 0 0 0 0 4h12M18 18v2M9 3v14M12 7h4',
+ feather:'M3 21 16 8M6 18Q4 4 21 3q0 7-4 10l-4 1 2 1q-3 3-9 3Z',
+ branch:'M12 21v-8M3 7v3q0 3 3 3h12q3 0 3-3V7M12 13V6M10 4a2 2 0 1 0 4 0 2 2 0 1 0-4 0M1 5h4v2H1zM19 5h4v2h-4z',
+ well:'M5 3h14v18l-7-5-7 5ZM9 9l2 2 4-4',
+ shuffle:'M3 6h3q3 0 6 6t6 6h3l-3-3m3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3l-3-3m3 3-3 3',
+ sprout:'M12 21v-7Q3 14 3 5q9 0 9 9Q12 4 21 4q0 10-9 10M7 21h10'
+ };
+ return '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" d="'+marks[id.slice(5)]+'"/></svg>'
+}
+function _renderRdnaGrid(){
+ const badges=computeReadingDnaBadges();
+ return '<div class="rd-habits">'+badges.map((x,i)=>`<div class="rd-item"><div class="rd-icon">${kbHabitMark(x.icon)}</div><div><small>${x.axis}</small><b>${x.name}</b><small>${x.off?['기간·쪽수','장르','쪽수','기간'][i]+' 기록 '+RDNA_MIN_BOOKS+'권부터':x.value.replace(/(\d)p$/,'$1쪽')}</small></div></div>`).join('')+'</div>';
+}
+function kbTimeArt(n){
+ const night=n===4;
+ const sky=['#f4bb9b','#b0d9d1','#8ccac7','#c88e88','#284865','#b5d4c6','#c3d7cd'][n];
+ const light=['#ffdd9e','#fff2bd','#ffe18a','#ffbd75','#ffdc8c','#fff1a9','#faf4cc'][n];
+ const y=[46,29,20,43,24,29,36][n];
+ return `<svg viewBox="0 0 132 100" aria-hidden="true" class="rd-scene">
+ <defs><clipPath id="kbSky"><path d="M28 83V50a43 43 0 0 1 86 0v33Z"/></clipPath></defs>
+ <g clip-path="url(#kbSky)"><path fill="${sky}" d="M25 3h92v84H25z"/>
+ ${night?'<path fill="#ffdf96" d="M85 16a12 12 0 1 0 10 17 14 14 0 0 1-10-17"/><path fill="#fff2cc" d="M57 16l1.5 5 4.5 1-4.5 1.5L57 28l-1-4.5-5-1.5 5-1zM46 31l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/><circle cx="70" cy="36" r="1" fill="white"/>':`<circle cx="79" cy="${y}" r="14" fill="${light}"/><path d="M26 36h36q-3-5-9-4-8-12-17 0Z" fill="#fff9e8" opacity=".8"/>`}
+ <path d="M23 49q18-13 46 2T120 38v45H23" fill="#fff2d1" opacity=".48"/>
+ <path d="M20 60Q55 59 77 48t50 5v32H20" fill="#528981"/>
+ <path d="M18 52q28-3 56 12t51-4v30H18" fill="#205356"/>
+ <path fill="#133d40" d="M97 68l6-15h-3l5-13 5 13h-3l6 15zM84 67l5-10h-3l5-11 5 11h-3l5 10z"/></g>
+ <ellipse cx="67" cy="87" rx="60" ry="5" fill="#172935" opacity=".13"/>
+ <path d="M13 83h49m-47-6h45" stroke="#13514c" stroke-width="7" stroke-linecap="round"/>
+ <path d="M16 83h46m-45-6h43" stroke="#ffe9ba" stroke-width="3"/>
+ <path fill="#d77a43" d="M12 67h42v7H12a3.5 3.5 0 0 1 0-7"/><path d="M16 70h36" stroke="#fff2ce" stroke-width="3"/>
+ <path d="M22 65V33q1-9 10-9h9" fill="none" stroke="#aa7136" stroke-width="3"/><path fill="#124e45" d="M12 67q1-6 10-6t10 6ZM29 37a13 13 0 0 1 26 0Z"/><path fill="#ffcf70" d="M37 37h10a5 5 0 0 1-10 0"/>
+ <path d="M28 38h28l10 29H17Z" fill="#ffdb86" opacity=".28"/>
+ <path d="M45 69l34 5 34-5 7 15-41 5-41-5Z" fill="#143535"/>
+ <path d="M46 65q18-5 33 7 14-12 34-7l4 16q-22-2-38 6-16-8-38-6Z" fill="#eed7aa"/>
+ <path d="M48 61q20 0 31 11 11-11 32-11l4 17q-20-1-36 8-16-9-36-8Z" fill="#fff9e7"/>
+ <path d="M79 72v14M52 67q12 0 21 6M51 71q12 0 21 6M86 73q8-6 20-6M87 77q8-6 20-6" fill="none" stroke="#c5b797" stroke-width="1.2"/>
+ <path d="M93 80l3 11 3-4 4 2-4-11Z" fill="#df7343"/></svg>`
 }
 
 /* ═══ v2.6 — KEEPSTSELLER: 멤버들이 많이 읽는 책 TOP 5 (통계 탭 · 하루 집계) ═══ */
@@ -47982,43 +48018,27 @@ function _kpvAdd() {
   }, 320);
 }
 
-function renderReadingTypeCard() {
-  const body = document.getElementById('rtypeBody');
-  if (!body) return;
-  const st = computeReadingTypeStats();
-  const dnaGrid = _renderRdnaGrid();   // v2.4 — 독서 DNA 보조 축(A안)
-
-  if (st.total < RTYPE_MIN_SESSIONS) {
-    body.innerHTML = '<div class="rtype-empty">독서 시각이 ' + RTYPE_MIN_SESSIONS + '회 이상 기록되면<br>나의 독서 유형이 나타나요</div>' + dnaGrid;
-    return;
-  }
-
-  const type = st.isAllday ? RTYPE_ALLDAY : RTYPE_BANDS[st.peak];
-  const pct = Math.round(st.share * 100);
-
-  const dist = RTYPE_BANDS.map((b, i) => {
-    const on = !st.isAllday && i === st.peak;
-    return '<div class="rtype-seg' + (on ? ' on' : '') + '" style="flex-grow:' + st.counts[i] + '"></div>';
-  }).join('');
-
-  const legend = RTYPE_BANDS.map((b, i) => {
-    const on = !st.isAllday && i === st.peak;
-    return '<span class="' + (on ? 'on' : '') + '">' + b.short + '</span>';
-  }).join('');
-
-  const foot = st.isAllday
-    ? '전체 <strong>' + st.total + '회</strong> 중 어느 시간대도 40%를 넘지 않아요. 하루 곳곳에서 읽는 <strong>올데이형</strong>이에요.'
-    : '전체 <strong>' + st.total + '회</strong> 중 <strong>' + RTYPE_BANDS[st.peak].short + '</strong> 시간대가 <strong>' + st.counts[st.peak] + '회(' + pct + '%)</strong>로 가장 많아요.';
-
-  body.innerHTML =
-    '<div class="rtype-hero">' +
-      '<div class="rtype-emoji">' + type.emoji + '</div>' +
-      '<div><div class="rtype-name">' + type.name + '</div>' +
-      '<div class="rtype-desc">' + type.desc + '</div></div>' +
-    '</div>' +
-    '<div class="rtype-dist">' + dist + '</div>' +
-    '<div class="rtype-legend">' + legend + '</div>' +
-    '<div class="rtype-foot">' + foot + '</div>' + dnaGrid;
+let kbTimeDemo=-1;
+function renderReadingTypeCard(){
+ const body=document.getElementById('rtypeBody');
+ if(!body)return;
+ let st=computeReadingTypeStats();
+ const opts=[...RTYPE_BANDS,RTYPE_ALLDAY];
+ if(kbTimeDemo>=0){
+   const counts=kbTimeDemo===5?[4,5,4,6,5]:[2,3,2,3,2];
+   if(kbTimeDemo<5)counts[kbTimeDemo]+=12;
+   const peak=counts.indexOf(Math.max(...counts));
+   st={counts,peak,total:24,share:counts[peak]/24,isAllday:kbTimeDemo===5};
+ }
+ const ready=st.total>=RTYPE_MIN_SESSIONS,n=!ready?6:st.isAllday?5:st.peak;
+ const title=ready?opts[n].name:'기록을 모으는 중';
+ const times=['05–08','08–12','12–17','17–22','22–05'];
+ const label=!ready?'독서 시작 시각을 '+(RTYPE_MIN_SESSIONS-st.total)+'회 더 기록하면 유형이 나타나요.':opts[n].desc;
+ const subtitle=!ready?'시작 기록 '+st.total+' / '+RTYPE_MIN_SESSIONS+'회':st.isAllday?'가장 높은 비중 '+Math.round(st.share*100)+'%':RTYPE_BANDS[n].short+' '+st.counts[n].toLocaleString()+'회 · '+Math.round(st.share*100)+'%';
+ const chart=ready?`<div class="rd-caption"><b>독서 시작 시간대</b><span>${kbTimeDemo>=0?'예시 · ':''}총 ${st.total.toLocaleString()}회</span></div><div class="rd-chart">${st.counts.map((c,i)=>`<div class="rd-col ${n===i?'rd-peak':''}" aria-label="${RTYPE_BANDS[i].short} ${c}회"><strong>${c.toLocaleString()}</strong><div class="rd-track"><i style="height:${100*c/st.counts[st.peak]}%"></i></div><b>${RTYPE_BANDS[i].short}</b><small>${times[i]}시</small></div>`).join('')}</div>`:'';
+ body.innerHTML=`<div class="rd-top rd-t${n}"><div><b>${title}</b><p>${label}</p><strong>${subtitle}</strong></div>${kbTimeArt(n)}</div>${chart}<div class="rd-caption"><b>독서 습관</b><span>완독한 책 기준</span></div>${_renderRdnaGrid()}`;
+ const picker=document.getElementById('rdDemo');
+ if(picker){picker.value=String(kbTimeDemo);picker.onchange=()=>{kbTimeDemo=Number(picker.value);renderReadingTypeCard()}}
 }
 
 /* ─── ③ 독서 페이스 ─── */
@@ -61611,5 +61631,53 @@ html[data-theme="midnight"] .main-wrap nav.tab-bar{
 #libLog .log-tag{padding-inline:4px}
 }
 </style>
-</body>
+<style>#pane-stats #rtypeCard{--rd-ink:var(--kb-ink);--rd-sub:var(--kp-sub);font-variant-numeric:tabular-nums;padding:14px 15px 16px;line-height:1.35;color:var(--rd-ink)}
+#rtypeCard .rtype-head{margin:0 0 10px;justify-content:space-between}
+#pane-stats #rtypeCard .rtype-ttl{font-size:17px;letter-spacing:-.04em}
+#rdDemo{font-weight:600;font-family:inherit;font-size:12px;color:var(--kb-green);border:0;background:var(--kb-tint);border-radius:20px;padding:6px 9px;max-width:54%}
+#rtypeBody .rd-top{background:#e4efe7;color:#153e39;display:flex;align-items:center;justify-content:space-between;padding-left:16px;border-radius:15px;overflow:hidden;min-height:103px;letter-spacing:-.03em}
+#rtypeBody .rd-t0{background:#f9e5d8;color:#713c2c}
+#rtypeBody .rd-t1{background:#f6eed2;color:#384c30}
+#rtypeBody .rd-t2{background:#dcf0eb;color:#114b47}
+#rtypeBody .rd-t3{background:#f4ded3;color:#6a3531}
+#rtypeBody .rd-t4{background:#172f43;color:#fff6e3}
+#rtypeBody .rd-t5{background:#e4ebf4;color:#233e57}
+.rd-top>div{padding:12px 0;flex:1}
+.rd-top b{font-size:21px;letter-spacing:-.05em}
+.rd-top p{margin:2px 0 8px;font-size:12px;word-break:keep-all;line-height:1.5}
+.rd-top strong{font-size:12px;font-weight:700}
+.rd-t4 strong{color:#ffda88}
+.rd-scene{width:40%;max-width:148px;margin-right:2px}
+.rd-caption{margin:15px 0 9px;display:flex;align-items:baseline;justify-content:space-between;letter-spacing:-.025em}
+.rd-caption b{font-size:14px}
+.rd-caption span,.rd-habits small,.rd-chart small{font-size:11px;color:var(--rd-sub)}
+.rd-chart{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));text-align:center;gap:4px;border-bottom:1px solid var(--kp-line);padding-bottom:12px}
+.rd-col{display:flex;flex-direction:column;align-items:center;gap:2px}
+.rd-chart .rd-track{height:39px;display:flex;align-items:flex-end;width:46%;max-width:32px;background:color-mix(in srgb,var(--kb-green) 5%,transparent);border-radius:5px 5px 1px 1px;overflow:hidden;margin:1px 0 3px}
+.rd-track i{display:block;width:100%;background:color-mix(in srgb,var(--kb-green) 38%,var(--c-surface));border-radius:5px 5px 1px 1px}
+.rd-chart strong,.rd-chart b{font-size:12px;font-weight:600}
+.rd-peak b,.rd-peak strong{color:var(--kb-green);font-weight:850}
+.rd-peak i{background:var(--kb-green)}
+.rd-chart small{font-size:10px}
+.rd-habits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.rd-item{display:flex;align-items:center;gap:8px;padding:10px 8px;background:color-mix(in srgb,var(--kb-ink) 4%,transparent);border-radius:12px;letter-spacing:-.025em;overflow-wrap:anywhere;word-break:keep-all}
+.rd-item b,.rd-item small{display:block}
+.rd-item b{font-size:14px;margin:1px 0 2px}
+.rd-icon{display:grid;place-items:center;flex:none;width:33px;height:36px;color:#125e54;background:#d4eae0;border-radius:6px 6px 12px 6px}
+.rd-item:nth-child(2) .rd-icon{background:#fae6bf;color:#945219}
+.rd-item:nth-child(3) .rd-icon{background:#e0e8f6;color:#365682}
+.rd-item:nth-child(4) .rd-icon{background:#f4ded8;color:#984b3a}
+html[data-theme=midnight] #rtypeBody .rd-top{background:#203947;color:#faf2dc}
+@media(max-width:365px){
+#pane-stats #rtypeCard{padding-inline:10px}
+.rd-item{padding:8px 5px;gap:5px}
+.rd-icon{width:27px;height:31px}
+.rd-icon svg{width:19px}
+.rd-item b{font-size:13px}
+.rd-item small{font-size:10px}
+#rtypeBody .rd-top{padding-left:11px}
+.rd-top b{font-size:18px}
+.rd-scene{width:36%}
+}
+</style></body>
 </html>
