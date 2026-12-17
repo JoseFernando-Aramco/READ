@@ -5877,6 +5877,7 @@ html[data-theme="midnight"] #libShelf {
 }
 #libShelf .kbs-book.kbs-vol::after { content: none; }
 #libShelf .kbs-book.kbs-vol .kb-volume { width: 100%; height: 100%; }
+#libShelf .kbs-book.kbs-real .kb-volume[data-view="spine"] .kb-face > img { object-fit:fill; }
 #libShelf .kbs-book.kbs-vol .kb-label { font-size: 10.5px; }
 /* 작은 책등은 효과 완화 (지시서 권고) */
 #libShelf .kbs-book.kbs-vol .kb-volume[data-view="spine"] { --kb-grain: .12; }
@@ -23554,8 +23555,8 @@ html{--sheet:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAmwAAAEsCAIAAADxR
 html:not([data-theme]){--paper-tone:#f5fbff75;--panel-tone:#ffffffbc}
 html:not([data-theme]) body{background-image:linear-gradient(var(--paper-tone),var(--paper-tone)),var(--sheet);background-size:362px 175px}
 html:not([data-theme]) :is(.kb-month,.view-toggle-3,.stat-card-v2,.rtype-card,.rent-stat-card,.kst-card,.br-panel,.note-search,.goal-tile,.bdpc,.ct-sheet,.ms-sheet-section){background-image:linear-gradient(var(--panel-tone),var(--panel-tone)),var(--sheet);background-size:362px 175px}
-html:not([data-theme]) #nowHero .kb-wash.main{opacity:.12}
-html:not([data-theme]) #nowHero .kb-wash.accent{opacity:.17}
+html:not([data-theme]) #nowHero .kb-wash.main{opacity:.33}
+html:not([data-theme]) #nowHero .kb-wash.accent{opacity:.45}
 html[data-theme=midnight] body{background-image:var(--sheet);background-size:362px 175px;background-blend-mode:multiply}
 html[data-theme=midnight] body{background-blend-mode:multiply}
 </style></head>
@@ -24411,11 +24412,11 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
 .kb-arrows button{height:42px;width:38px;font-size:26px;line-height:1}
 .kb-stage{position:relative;display:grid;place-items:center;padding:12px 0 22px}
 #nowHero .kb-stage{touch-action:pan-y pinch-zoom}
-#nowHero .kb-wash{position:absolute;inset:-50px -20px -76px;pointer-events:none;z-index:-1;opacity:.26;background-color:transparent;transition:background-color .62s cubic-bezier(.28,.02,.18,1);-webkit-mask-image:var(--pool);mask-image:var(--pool)}
+#nowHero .kb-wash{position:absolute;inset:-50px -20px -76px;pointer-events:none;z-index:-1;opacity:.33;background-color:transparent;transition:background-color .62s cubic-bezier(.28,.02,.18,1);-webkit-mask-image:var(--pool);mask-image:var(--pool)}
 #nowHero .kb-wash.main{--pool:radial-gradient(ellipse 69% 55% at 27% 46%,#000 0%,#000b 37%,transparent 100%)}
-#nowHero .kb-wash.accent{--pool:radial-gradient(ellipse 64% 55% at 77% 53%,#000 0%,#000b 37%,transparent 100%);opacity:.34}
-[data-theme=midnight] #nowHero .kb-wash.main{opacity:.24}
-[data-theme=midnight] #nowHero .kb-wash.accent{opacity:.21}
+#nowHero .kb-wash.accent{--pool:radial-gradient(ellipse 64% 55% at 77% 53%,#000 0%,#000b 37%,transparent 100%);opacity:.45}
+[data-theme=midnight] #nowHero .kb-wash.main{opacity:.32}
+[data-theme=midnight] #nowHero .kb-wash.accent{opacity:.30}
 @media(prefers-reduced-motion:reduce){#nowHero .kb-wash{transition:none}}
 
 #nowHero .kb-cover{height:clamp(155px,26svh,260px);aspect-ratio:.69;position:relative;overflow:hidden;display:block;border-radius:3px 6px 6px 3px;color:#202e38;background:linear-gradient(154deg,transparent 72%,#224354 72.3%),linear-gradient(21deg,#537778 26%,transparent 26.3%),radial-gradient(circle at 61% 64%,#d8724a 18%,transparent 18.5%),linear-gradient(#f4eedc,#ecd4b6);box-shadow:2px 16px 24px -9px #12263260,1px 3px 5px #17283130}
@@ -55654,11 +55655,12 @@ function shelfGeometry({ front, width, height, pages, seed = 0 }) {
   const h = 39 + Math.abs(seed % 4);
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const measured = width > 0 && height > 0;
-  // 책등은 입력 쪽수 기준. 쪽수 미상일 때만 이미지 비율 사용.
+  // 실제 책등은 이미지 폭을 기본으로 삼고 얇은 책은 입력한 쪽수로 상한을 둔다.
   const p = Number(pages);
+  const estimate = p > 0 ? clamp(2.5 + p * .02, 3.7, 14) : 7.7;
   const w = front ? (measured ? clamp(h * width / height, 2.5, h * .8) : h * .68)
-    : p > 0 ? clamp(2.5 + p * .02, 3.7, 14)
-    : measured ? clamp(h * width / height, 2.5, 14) : 7.7;
+    : measured ? clamp(h * width / height, 2.5, p > 0 ? estimate : 14)
+    : estimate;
   return { h, w };
 }
 function shelfSeed(book) {
@@ -55823,7 +55825,7 @@ function _shelfLoadSpine(book, el, gen) {
     const g = shelfGeometry({ front: el.classList.contains('kbs-front'), width: w, height: h, pages: book.pages, seed: shelfSeed(book) });
     el.style.setProperty('--kbs-width', g.w + 'cqw');
     const restore = () => {  // 표시 단계 실패(간헐 네트워크) — 자동 디자인으로 복원
-      try { el.classList.remove('kbs-real', 'kbs-vol'); const g2 = shelfGeometry({ front: el.classList.contains('kbs-front'), pages: book.pages, seed: shelfSeed(book), width: 0, height: 0 }); el.style.setProperty('--kbs-width', g2.w + 'cqw'); shelfFallback(book, el, _shelfHue(book)); } catch (e) {}
+      try { el.classList.remove('kbs-real', 'kbs-vol'); shelfFallback(book, el, _shelfHue(book)); } catch (e) {}
     };
     const vol = kbVolume({
       title: book.title, spine: true, ratio: g.w / g.h,
