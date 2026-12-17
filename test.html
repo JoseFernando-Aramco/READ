@@ -39194,33 +39194,17 @@ function renderHallOfFame() {
   const lifeBooks = BOOKS.filter(b => b.isLifeBook)
                     .sort((a, b) => (b.rating || 0) - (a.rating || 0));
 
-  const crest=`<svg class="hf-art" aria-hidden="true" viewBox="0 0 180 160" fill="none">
-<defs>
- <linearGradient id="hf-metal" x1="0" x2=".85" y2=".9"><stop stop-color="#b77a34"/><stop offset=".29" stop-color="#ffe6a6"/><stop offset=".5" stop-color="#fff3c9"/><stop offset=".76" stop-color="#d79e50"/><stop offset="1" stop-color="#ffdc91"/></linearGradient>
- <linearGradient id="hf-page"><stop stop-color="#fff6cf"/><stop offset=".58" stop-color="#ffe6af"/><stop offset="1" stop-color="#b87937"/></linearGradient>
- <radialGradient id="hf-glow"><stop stop-color="#ffd077" stop-opacity=".54"/><stop offset="1" stop-color="#ffd077" stop-opacity="0"/></radialGradient>
- <path id="hf-flare" d="M0 -12 Q1 -1 9 0 Q1 1 0 12 Q-1 1 -9 0 Q-1 -1 0 -12" fill="#ffebb2"/>
- <g id="hf-branch" fill="url(#hf-metal)">
-  <path d="M83 139Q10 122 31 58" stroke="#edc886" stroke-width="1.1" fill="none"/>
-  <path d="M31 61Q28 50 42 40Q41 52 31 61M28 79Q16 70 19 54Q29 66 28 79M28 81Q27 69 40 61Q38 75 28 81M31 98Q15 90 12 75Q27 82 31 98M32 98Q26 87 39 76Q40 90 32 98M41 114Q25 112 17 98Q34 100 41 114M42 114Q33 105 42 94Q47 105 42 114M56 127Q38 129 29 117Q44 116 56 127M56 126Q45 121 49 106Q59 117 56 126M76 137Q61 143 46 132Q62 129 76 137M76 136Q61 134 60 119Q73 125 76 136"/>
- </g>
- <g id="hf-leaf"><path d="M90 93Q70 78 44 81L44 111Q66 108 90 120Z" fill="url(#hf-metal)"/><path d="M90 90Q69 76 46 77V108Q68 106 90 118Z" fill="#97602c" stroke="#f7d88e"/><path d="M90 90Q71 76 48 75V105Q72 106 90 117Z" fill="#f9da9c"/><path d="M90 90Q73 71 52 69V102Q71 103 90 117Z" fill="url(#hf-page)"/><path d="M90 90Q77 71 60 64V97Q76 101 90 117Z" fill="url(#hf-page)" stroke="#ffedbd" stroke-width=".8"/></g>
-</defs>
-<circle cx="90" cy="69" r="65" fill="url(#hf-glow)"/>
-<g stroke="#edca83" stroke-width=".65" opacity=".58"><circle cx="90" cy="75" r="55"/><circle cx="90" cy="75" r="51" stroke-dasharray="1 4"/><path d="M90 10V34M62 19L79 44M118 19L101 44M50 34L72 51M130 34L108 51M47 56L67 58M133 56L113 58M68 73L75 67M112 73L105 67"/></g>
-<use href="#hf-branch"/><use href="#hf-branch" transform="translate(180 0) scale(-1 1)"/>
-<use href="#hf-leaf"/><use href="#hf-leaf" transform="translate(180 0) scale(-1 1)"/>
-<path d="M113 106L113 125L118 121L123 123V104Z" fill="#cb833d" stroke="#ffdd9c" stroke-width=".7"/>
-<path d="M90 26L96 49L116 55L96 62L90 84L84 62L64 55L84 49Z" fill="url(#hf-metal)"/>
-<path d="M90 26V55L84 49ZM116 55H90L96 62ZM90 84V55L84 62ZM64 55H90L84 49Z" fill="#fff6d9"/>
-<use href="#hf-flare" transform="translate(53 44) scale(.65)"/><use href="#hf-flare" transform="translate(129 33) scale(.84)"/><use href="#hf-flare" transform="translate(121 64) scale(.48)"/><use href="#hf-flare" transform="translate(90 140) scale(.65)"/>
-<g fill="#ffedb0"><circle cx="72" cy="25" r="1.5"/><circle cx="114" cy="42" r="1.5"/><circle cx="155" cy="39" r="1.2"/><circle cx="20" cy="35" r="1.4"/><circle cx="49" cy="62" r="1.3"/></g>
-</svg>
-`;
+  const medallion=`<svg viewBox="0 0 152 94" aria-hidden="true" class="ex-medal" fill="currentColor">
+  <defs><g id="ex-leaves">
+  <path d="M56 83C28 77 12 51 27 21" stroke="currentColor" stroke-width="1.2" fill="none"/>
+  <path d="M26 24Q26 14 38 9Q35 19 26 24M22 35Q14 26 20 15Q25 26 22 35M22 37Q24 25 34 23Q31 34 22 37M21 50Q11 45 11 32Q21 39 21 50M22 50Q21 40 31 35Q30 46 22 50M27 65Q15 62 12 51Q24 55 27 65M28 64Q23 53 32 46Q34 56 28 64M39 76Q27 77 20 68Q33 68 39 76M39 76Q30 69 35 58Q42 65 39 76M55 83Q43 88 33 80Q47 78 55 83M55 83Q44 82 43 70Q53 74 55 83"/>
+  </g></defs>
+  <use href="#ex-leaves"/><use href="#ex-leaves" transform="translate(152 0) scale(-1 1)"/>
+  <path d="M76 0Q77 9 85 10Q77 11 76 20Q75 11 67 10Q75 9 76 0"/><circle cx="57" cy="12" r="1.3"/><circle cx="95" cy="12" r="1.3"/></svg>`;
   if (!lifeBooks.length) {
     container.innerHTML = `
       <div class="hall-empty">
-        <div class="hall-empty-icon">${crest}</div>
+        <div class="hall-empty-icon">${medallion}</div>
         <div class="hall-empty-ttl">아직 명예의 전당에 등록된 책이 없어요</div>
         <div class="hall-empty-sub">
           완독한 책의 상세 화면에서 <strong>인생책 별표</strong>를 눌러 보세요.
@@ -39251,39 +39235,28 @@ function renderHallOfFame() {
     </button>`;
   };
 
-  container.innerHTML = `
-    <!-- 헤더 히어로 -->
-    <div class="hall-hero">
-${crest}
-      <div class="hall-hero-head">
-        <div class="hall-hero-lbl">HALL OF FAME</div>
-      </div>
-      <div class="hall-hero-title">명예의 전당</div>
-      <div class="hall-hero-sub">
-        <span>인생책 <strong>${lifeBooks.length}권</strong></span>
-        ${avgRating > 0 ? `<span>· 평균 <strong>${avgRating.toFixed(1)}</strong></span>` : ''}
-      </div>
-    </div>
+  const total=lifeBooks.length;
+  const average=avgRating>0?'평균 '+avgRating.toFixed(1):'';
+  const current=ratingKeys.includes(container.dataset.exRating)?container.dataset.exRating:'all';
+  const covers=lifeBooks.filter(b=>b.coverUrl).slice(0,3);
+  const hero=`<header class="ex-feature"><div><small>HALL OF FAME</small><h2>나의 인생책</h2><span>${total}권 ${average?' · '+average:''}</span></div><div class="ex-fan">${covers.map((b,i)=>`<img src="${esc(b.coverUrl)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`).join('')||medallion}</div></header>`;
+  const tile=b=>galleryItem(b).replace('</button>',`<span class="ex-score">${+b.rating>0?'<i>★</i> '+Number(b.rating).toFixed(1):'미평가'}</span></button>`);
+  const group=books=>`<div class="kx-gallery">${books.map(tile).join('')}</div>`;
+  const filters=`<div class="ex-bar"><div class="ex-options" role="group" aria-label="별점 필터">${['all',...ratingKeys].map(key=>`<button type="button" data-ex-rate="${key}" aria-pressed="${current===key}">${key==='all'?'전체':+key?'★ '+Number(key).toFixed(1):'미평가'}</button>`).join('')}</div><span>${current==='all'?total+'권':byRating[current].length+'권'}</span></div>`;
+  container.innerHTML=`<div class="ex-view ex-C">${hero}${filters+group(current==='all'?lifeBooks:byRating[current])}</div>`;
+  const options=container.querySelector('.ex-options');
+  if(options){
+    options.scrollLeft=+container.dataset.exOffset||0;
+    options.onclick=e=>{
+      const btn=e.target.closest('button[data-ex-rate]');
+      if(!btn)return;
+      container.dataset.exRating=btn.dataset.exRate;
+      container.dataset.exOffset=options.scrollLeft;
+      renderHallOfFame();
+      container.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+    };
+  }
 
-    <!-- 별점별 섹션 -->
-    ${ratingKeys.map(rating => {
-      const books = byRating[rating];
-      const r = Number(rating);
-      const stars=r>0?`<span class="hf-stars" aria-hidden="true">${Array.from({length:5},(_,i)=>'<i style="--part:'+Math.min(100,Math.max(0,(r-i)*100))+'%"></i>').join('')}</span>${r.toFixed(1)}`:'미평가';
-      return `
-        <div class="hall-section">
-          <div class="hall-section-head">
-            <div class="hall-stars">${stars}</div>
-            <div class="hall-section-count">${books.length}권</div>
-          </div>
-          <div class="kx-gallery">
-            ${books.map(galleryItem).join('')}
-          </div>
-        </div>`;
-    }).join('')}
-  `;
-
-  // 책 상세 클릭 위임 (기존 libCards와 동일하게)
   container.querySelectorAll('.kx-book').forEach(el => {
     el.addEventListener('click', () => {
       const id = parseInt(el.dataset.bookId, 10);
@@ -61912,6 +61885,38 @@ body .av-sheet .av-sheet-head{background:transparent!important}
 #libHall .kx-book>b{font-size:11.5px}
 #libHall .kx-print b{font-size:10px}
 }
+
+#libHall{--ex-metal:color-mix(in srgb,#bf8d48 80%,var(--kb-green));--ex-haze:color-mix(in srgb,var(--kb-green) 8%,var(--c-surface))}
+[data-theme=midnight] #libHall{--ex-metal:#e2bb84}
+#libHall .ex-view{color:var(--kb-ink);letter-spacing:-.025em}
+.ex-view h2{font-size:24px;letter-spacing:-.065em;font-weight:780;margin:0}
+.ex-medal{width:100%;height:100%;color:var(--ex-metal)}
+.ex-feature small{display:block;font:600 9px Georgia,serif;letter-spacing:.24em;margin-top:6px;color:var(--ex-metal)}
+.ex-bar,.ex-feature{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ex-bar{border-top:1px solid var(--kp-line);padding:10px 0 15px}
+.ex-options{display:flex;overflow:auto;gap:1px;scrollbar-width:none;min-width:0}
+.ex-options::-webkit-scrollbar{display:none}
+.ex-options button{font:inherit;font-size:12px;font-weight:650;letter-spacing:-.025em;white-space:nowrap;cursor:pointer;background:none;border:0;color:var(--kp-sub);padding:8px 10px;border-radius:24px}
+.ex-options button[aria-pressed=true]{background:var(--kb-ink);color:var(--c-surface)}
+.ex-bar>span,.ex-feature span{font-size:12px;color:var(--kp-sub);white-space:nowrap}
+.ex-score{display:block;font-size:11px;color:var(--kp-sub);margin-top:4px;font-weight:600}
+.ex-score i{color:var(--ex-metal);font-style:normal}
+#libHall .kx-round{float:right;font-size:9px;padding:2px 4px}
+#libHall .kx-book>small{font-size:10.5px}
+#libHall .kx-gallery{row-gap:21px}
+.ex-feature{background:linear-gradient(115deg,var(--ex-haze),var(--c-surface));padding:18px 6%;border-radius:17px;min-height:140px;position:relative;overflow:hidden}
+.ex-feature h2{margin:6px 0 9px;font-size:clamp(19px,5.7vw,25px)}
+.ex-feature small{margin:0;font-size:9px}
+.ex-fan{width:44%;height:112px;position:relative;display:grid;place-items:center}
+.ex-fan img{position:absolute;width:48%;max-height:91%;object-fit:contain;filter:drop-shadow(1px 5px 6px #0004);border-radius:2px}
+.ex-fan img:nth-child(2){transform:translate(-50%,7%) rotate(-14deg) scale(.86)}
+.ex-fan img:nth-child(3){transform:translate(50%,7%) rotate(14deg) scale(.86)}
+.ex-fan img:first-child{z-index:2;transform:rotate(3deg)}
+.ex-fan img:first-child:nth-last-child(2){transform:translate(25%) rotate(8deg)}
+.ex-C .ex-bar{border:0;padding-top:15px}
+@media(max-width:360px){.ex-options button{padding:8px 7px;font-size:11px}.ex-bar>span,.ex-feature span{font-size:11px}.ex-feature{padding:10px 5%;min-height:120px}#libHall .kx-round{font-size:8px;padding:2px}}
+
+#libHall .hall-empty-icon{background:transparent;margin:0 auto 6px;width:120px;height:80px}
 </style><script>;(()=>{
  const el=id=>document.getElementById(id),pane=el('pane-stats'),nav=el('stNav'),slot=el('stSlot'),blocks=[...pane.querySelectorAll('.st-block')];
  function toggle(id,fn){const btns=[...el(id).children];btns.forEach((btn,i)=>btn.onclick=()=>{btns.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));fn(i)})}
