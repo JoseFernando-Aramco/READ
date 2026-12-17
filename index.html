@@ -23399,6 +23399,25 @@ html[data-theme="midnight"] .bd-head-minipct { background: rgba(255,255,255,.08)
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <!-- Cloudflare Web Analytics -->
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "8d71de34e7ba4435b6019de0d5ee05da"}'></script>
+<style>#kbGenreActions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px;color:var(--c-text-2);font-size:12px}
+#kbGenreActions .kg-retry{width:100%;min-height:44px;margin-top:10px;border:none;border-radius:15px;background:var(--c-surface-2);color:var(--c-text);font:inherit;font-size:13px;font-weight:700}
+#kbGenreActions .kg-retry:disabled{opacity:.7}
+#kbResult{--kg:#076454;box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(356px,calc(100vw - 36px));max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain;padding:26px 20px 10px;border:0;border-radius:28px;color:var(--c-text);background:var(--c-surface);box-shadow:0 16px 65px #061c2929;text-align:center;word-break:keep-all;z-index:99999}
+#kbResult::backdrop{background:rgba(7,18,28,.39);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+body:has(#kbResult[open]){overflow:hidden}
+#kbResult .kg-mark{display:grid;place-items:center;background:#d9f1eb;color:var(--kg);width:54px;height:54px;margin:0 auto 15px;border-radius:19px}
+#kbResult h2{margin:0;font:inherit;font-weight:800;font-size:clamp(19px,5.5vw,22px);letter-spacing:-.05em}
+#kbResult p{font-size:14px;margin:10px 0 19px;color:var(--c-text-2);line-height:1.6}
+#kbResult .kg-hint{font-size:12px;margin:15px 0 18px}
+#kbResult button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:44px;font-weight:600}
+#kbResult .kg-counts{display:grid;grid-template-columns:1fr 1fr;padding:16px 0;border-radius:19px;background:var(--c-surface-2)}
+#kbResult .kg-counts button{font-size:13px;opacity:1}
+#kbResult .kg-counts button+button{border-left:1px solid var(--c-border-2)}
+#kbResult strong{display:block;font-weight:800;font-size:29px;letter-spacing:-.04em;margin-top:4px;line-height:1.2}
+#kbResult small{font-size:15px;margin-left:3px}
+#kbResult .kg-view{display:block;width:100%;min-height:49px;border-radius:28px;font-size:15px;background:var(--kg);color:white}
+#kbResult .kg-close{font-size:14px;width:100%;margin-top:3px;color:var(--c-text-2)}
+</style>
 </head>
 <body>
 
@@ -24245,7 +24264,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
         </div>
         <div class="donut-legend" id="genreLegend"></div>
       </div>
-      <div id="kbGenreActions" style="display:flex;justify-content:flex-end;gap:16px;flex-wrap:wrap;color:var(--c-muted);font-size:12px"></div>
+      <div id="kbGenreActions"></div>
 
       <div class="stat-card-v2-divider"></div>
 
@@ -35585,6 +35604,88 @@ function kbGenreCounts(books){
   return counts;
 }
 function kbUndoable(b){return b.kbRecovered && b.kbAuto?.some(t=>b.tags?.includes(t))}
+// One persistent, device-local run. Results are reconstructed from committed book data.
+const kbNoticeKey='genreNotice.v2', kbRunKey='genreRun.v2';
+let kbRun=STORE.get(kbRunKey,null), kbNoticeTimer, kbPaused=false;
+function kbStartRun(books,manual){
+  const run={ids:books.map(b=>b.id),manual};
+  if(!STORE.set(kbRunKey,run))return false;
+  kbRun=run;
+  return true;
+}
+function kbInitNotice(){
+  if(kbRun||STORE.get(kbNoticeKey,false))return;
+  const existing=BOOKS.filter(b=>!_isDemoBook(b)&&(kbNeeds(b)||kbUndoable(b)));
+  if(existing.length)kbStartRun(existing,false);
+  else STORE.set(kbNoticeKey,true);
+}
+function kbRunResults(){
+  const ids=new Set(kbRun?.ids||[]);
+  const yes=[],no=[];
+  for(const b of BOOKS){
+    if(!ids.has(b.id))continue;
+    if(kbUndoable(b)&&kbPrimary(b))yes.push(b);
+    else if(kbNeeds(b))no.push(b);
+  }
+  return {yes,no};
+}
+function kbFinishRun(){
+  if(!kbRun)return;
+  if(!kbRun.manual)STORE.set(kbNoticeKey,true);
+  kbRun=null;
+  STORE.set(kbRunKey,null);
+  kbGenreActions();
+}
+function kbShowResult(){
+  clearTimeout(kbNoticeTimer);
+  if(!kbRun||kbStale||document.hidden||kbBusy||kbPaused||document.querySelector('#kbResult'))return;
+  if(document.querySelector('dialog[open], [class*="backdrop"].open, [class*="backdrop"].is-open, #ddSheet.open, .sheet.open, [aria-modal="true"]:not([hidden]).open')||
+     document.activeElement?.matches('input,textarea,[contenteditable="true"]')){
+    kbNoticeTimer=setTimeout(kbShowResult,1200);return;
+  }
+  const {yes,no}=kbRunResults();
+  if(!yes.length&&!no.length){kbFinishRun();return}
+  const d=document.createElement('dialog');
+  d.id='kbResult';d.setAttribute('aria-labelledby','kbResultTitle');
+  d.innerHTML=`
+    <div class="kg-mark"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6h5v20H4zM13 6v20M17 8l5-1 5 18-5 1z"/><path d="M24 4h5m-2.5-2.5v5"/></svg></div>
+    <h2 id="kbResultTitle">${kbRun.manual?'장르 분류 결과':yes.length?'서재에 장르를 채웠어요':'장르 자동 분류가 생겼어요'}</h2>
+    <p>${kbRun.manual?'서재 전체에서 장르가 비어 있던 책을 확인했어요.':'이제 책을 등록할 때 서점 분류를 바탕으로<br>장르 태그가 자동으로 붙어요.'}</p>
+    <div class="kg-counts"><button type="button" data-group="yes" ${yes.length?'':'disabled'}>자동 분류<strong>${yes.length}<small>권</small></strong></button>
+    <button type="button" data-group="no" ${no.length?'':'disabled'}>미분류<strong>${no.length}<small>권</small></strong></button></div>
+    <p class="kg-hint">${no.length?'미분류 도서는 책 상세에서 직접 설정할 수 있어요.<br>':''}직접 붙인 태그와 독서 기록은 그대로예요.</p>
+    <button type="button" class="kg-view">${yes.length?'분류 결과 확인하기':'미분류 도서 보기'}</button>
+    <button type="button" class="kg-close">닫기</button>`;
+  document.body.append(d);
+  const dismiss=()=>{kbFinishRun();if(d.open)d.close();d.remove()};
+  d.oncancel=e=>{e.preventDefault();dismiss()};
+  d.querySelector('.kg-close').onclick=dismiss;
+  function view(which){
+    const result=kbRunResults();
+    const books=which?result[which]:[...result.yes,...result.no];
+    dismiss();
+    openDrillDown((which==='no'?'미분류':which==='yes'?'자동 분류':'장르 분류 결과')+' · '+books.length+'권','서재 전체',books,b=>esc(kbPrimary(b)||'미분류'));
+  }
+  d.querySelectorAll('[data-group]').forEach(btn=>btn.onclick=()=>view(btn.dataset.group));
+  d.querySelector('.kg-view').onclick=()=>view(null);
+  if(d.showModal)d.showModal();else d.setAttribute('open','');
+}
+function kbRetryGenres(){
+  if(kbStale)return showToast('다른 창에서 서재가 바뀌었어요. 새로고침해 주세요.');
+  if(kbBusy)return showToast('장르를 분류하고 있어요.');
+  if(kbRun&&!kbPaused){kbShowResult();return}
+  const list=BOOKS.filter(kbNeeds);
+  if(!list.length)return showToast('자동 분류할 책이 없어요.');
+  if(!navigator.onLine)return showToast('인터넷 연결 후 다시 시도해 주세요.');
+  const wait=STORE.get('genreResume',0)-Date.now();
+  if(wait>0&&list.some(b=>shelfKey(b)&&!kbMap(b).length))return showToast(Math.ceil(wait/60000)+'분 후 다시 시도해 주세요.');
+  if(!kbRun){
+    if(!kbStartRun(list,true))return;
+    STORE.set('genreMiss.v1',{});
+  }
+  kbSchedule(0);
+}
+
 function kbGenreActions(){
   const row=document.getElementById('kbGenreActions');
   if (!row) return;
@@ -35598,12 +35699,18 @@ function kbGenreActions(){
     el.onclick=fn; row.append(el);
   }
   if(missing.length) action('미분류 '+missing.length+'권 ›',()=>openDrillDown('미분류 · '+missing.length+'권','BOOKS',missing,()=> ''));
-  if(undo.length) action('자동 분류 '+undo.length+'권 되돌리기',()=>{
+  if(undo.length&&!kbBusy) action('자동 분류 '+undo.length+'권 되돌리기',()=>{
     const current=BOOKS.filter(kbUndoable);
     if (!current.length || !confirm('서재 전체에서 자동 보완한 '+current.length+'권의 장르만 삭제할까요? 직접 추가한 태그는 유지됩니다.')) return;
     const edits=current.map(b=>[b,{tags:b.tags.filter(t=>!b.kbAuto.includes(t)||b.artUserTags?.includes(t)),kbAuto:[],kbRecovered:false,kbGenreOff:true}]);
     if(kbCommit(edits)){kbRefresh();showToast('자동 분류를 되돌렸어요')}
   });
+  const retry=document.createElement('button');
+  retry.type='button';retry.className='kg-retry';
+  retry.disabled=kbBusy;
+  retry.textContent=kbBusy?'장르를 분류하고 있어요…':(kbRun&&kbPaused?'장르 자동 분류 이어서 실행':'장르 자동 분류 다시 실행');
+  retry.onclick=kbRetryGenres;
+  row.append(retry);
 }
 function kbRefresh(){
   for (const fn of [renderGenreDonut,renderTasteInsight,renderReadingTypeCard,renderCategoryStats,renderTagRadar,_scheduleLogRender,renderLibraryCards,refreshTagSummary]){
@@ -35645,7 +35752,8 @@ async function kbLookup(key){
 }
 async function kbRecover(){
   if(kbBusy||kbStale||document.hidden)return;
-  kbBusy=true;kbAgain=false;
+  kbBusy=true;kbAgain=false;kbPaused=false;
+  let finished=false;
   let added=0,delay=0,dirty=false;
   const jobs=new Map(), edits=[], pending=[];
   const active=BOOKS.slice();
@@ -35680,12 +35788,14 @@ async function kbRecover(){
     }
     if(!flush())return;
     if(dirty){kbRefresh();dirty=false}
+    if(!jobs.size){finished=true;return}
+    kbGenreActions();
     if(navigator.onLine===false)return;
     const resume=Number(STORE.get('genreResume',0))-Date.now();
     if(resume>0){delay=resume;return}
     let batch=0;
     for(const [key,books] of jobs){
-      if(!valid()||!navigator.onLine)break;
+      if(!valid()||!navigator.onLine){kbPaused=true;break}
       if(!books.some(b=>kbNeeds(b)&&shelfKey(b)===key&&BOOKS.includes(b)))continue;
       const result=await kbLookup(key);
       if(result.retry){
@@ -35709,11 +35819,17 @@ async function kbRecover(){
       }
       if(batch<jobs.size)await new Promise(r=>setTimeout(r,5000+Math.random()*750));
     }
-    if(pending.length)flush();
+    if(pending.length&&!flush())return;
+    finished=!delay&&!kbPaused&&valid();
   }finally{
     kbBusy=false;
     if(dirty)kbRefresh();
-    if(added)showActionToast(added+'권의 장르를 채웠어요','목록',()=>openDrillDown('자동 분류','BOOKS',BOOKS.filter(kbUndoable),b=>kbPrimary(b)||''),6500);
+    kbPaused=!finished;
+    kbGenreActions();
+    if(kbRun){
+      if(finished&&!kbAgain)kbShowResult();
+      else if(kbRun.manual&&!finished&&!document.hidden)showToast('분류를 잠시 멈췄어요. 연결이나 요청 제한을 확인한 뒤 이어서 진행합니다.');
+    }else if(added)showActionToast(added+'권의 장르를 채웠어요','목록',()=>openDrillDown('자동 분류','BOOKS',BOOKS.filter(kbUndoable),b=>esc(kbPrimary(b)||'')),6500);
     if(delay||kbAgain)kbSchedule(delay||1400);
   }
 }
@@ -36822,6 +36938,7 @@ const _DEMO_BOOK_SIG = { 1: '데미안', 2: '1984', 3: '넛지', 4: '코스모�
 function _isDemoBook(b) {
   return !!(b && _DEMO_BOOK_SIG[b.id] && _DEMO_BOOK_SIG[b.id] === b.title);
 }
+kbInitNotice();
 function _demoBooksPresent() {
   return BOOKS.some(_isDemoBook);
 }
