@@ -44258,14 +44258,14 @@ function renderBookDetail() {
               ${isNonKo ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-lang"></span><span class="bd-meta-lbl">언어</span><span class="bd-meta-val">${esc(b.language.toUpperCase())}</span></div>` : ''}
               ${hasPrice ? `<div class="bd-meta-row"><span class="bd-meta-dot bd-meta-dot-price"></span><span class="bd-meta-lbl">정가</span><span class="bd-meta-val">${b.priceSales.toLocaleString('ko-KR')}원</span></div>` : ''}
               ${renderAcqMetaRow(b)}
-              ${isWebnovel(b) && !done ? '' : '<div class="kd-meta-actions">'}
+              <div class="kd-meta-actions">
               ${isWebnovel(b) ? '' : `<button type="button" class="bd-meta-row bd-meta-enrich" id="bdEnrichBtn" aria-label="책 정보 자동으로 채우기">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-4.35-4.35"/><circle cx="11" cy="11" r="7"/></svg>
                 <span>정보 검색</span>
               </button>`}
               ${(() => {
-                /* v3.1 — YES24 제휴 구매 칩 (링크프라이스). 웹소설 제외, 상품링크/ISBN 있는 책만 */
-                const bl = _kbBuyLink(b);
+                /* 책 상세의 YES24 구매는 모든 화면 구성에서 항상 표시한다. */
+                const bl = _kbBuyLink(b, true);
                 return bl ? `<span class="bd-buy-pair">
                 <a class="bd-meta-row bd-meta-enrich bd-buy-chip" href="${esc(bl)}" target="_blank" rel="noopener" aria-label="YES24에서 이 책 구매하기">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1.6"/><circle cx="19" cy="21" r="1.6"/><path d="M2.5 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22.5 7H6.1"/></svg>
@@ -44283,7 +44283,7 @@ function renderBookDetail() {
                   <span>${on ? '전시 중' : '표지 전시'}</span>
                 </button>`;
               })()}
-              ${isWebnovel(b) && !done ? '' : '</div>'}
+              </div>
               ${hasAnyMeta ? (() => {
                 const yl = b.y24link || (b.isbn ? 'https://www.yes24.com/product/search?domain=BOOK&query=' + encodeURIComponent(String(b.isbn).replace(/[-\s]/g, '')) : '');
                 return yl
@@ -56531,10 +56531,14 @@ function _shelfHue(b) {
 
 /* ═══ v3.1 — YES24 제휴 구매 링크 (링크프라이스 딥링크) ═══ */
 const _KB_AFF_Y24 = 'https://linkmoa.kr/click.php?m=yes24&a=A100711953&l=9999&l_cd1=3&l_cd2=0&tu=';
-function _kbBuyLink(b) {
-  if (!b || isWebnovel(b)) return '';
-  const target = b.y24link
-    || (b.isbn ? 'https://www.yes24.com/product/search?domain=BOOK&query=' + encodeURIComponent(String(b.isbn).replace(/[-\s]/g, '')) : '');
+function _kbBuyLink(b, detail=false) {
+  if (!b || (!detail && isWebnovel(b))) return '';
+  const isbn = String(b.isbn || '').replace(/[-\s]/g,'');
+  const title = detail ? String(b.title || '').trim() : '';
+  const query = isbn || title;
+  const target = String(b.y24link || '').trim() ||
+    (query ? 'https://www.yes24.com/product/search?domain=' + (isbn ? 'BOOK' : 'ALL') + '&query=' + encodeURIComponent(query)
+           : detail ? 'https://www.yes24.com/' : '');
   return target ? _KB_AFF_Y24 + encodeURIComponent(target) : '';
 }
 
@@ -62222,13 +62226,13 @@ html:not(.kj-sans) .kj-quote{font:600 16px/1.78 "Iowan Old Style","AppleMyungjo"
 const classic=false,store=labLocal,key='read.layout.v1',tk='read.bcTimerBtn',dlg=document.getElementById('kc'),list=dlg.querySelector('#kc-list'),msg=dlg.querySelector('#kc-msg');
 const groups=[
  ['서재',['log','리딩로그'],['hall','명예의 전당'],['timer','타이머 시작'],['pace','독서 페이서','#nowPace'],['month','이번 달 독서','.kb-month,.month-strip'],['due','곧 반납할 책','#rentStatCard']],
- ['책 상세',['stars','완독 별점','.bd-done-stars'],['buy','구매 링크','#bdBody .bd-buy-pair'],['own','소유 기록','#bdBody .bd-meta-row:has(.bd-meta-dot-acq)'],['review','독후감 카드','#bdBody .bd-section:has(#bdReviewCard)'],['session','타이머 세션','#bdBody .bd-section:has(#bdTmSessToggle,#bdTmSessAdd)']],
+ ['책 상세',['stars','완독 별점','.bd-done-stars'],['own','소유 기록','#bdBody .bd-meta-row:has(.bd-meta-dot-acq)'],['review','독후감 카드','#bdBody .bd-section:has(#bdReviewCard)'],['session','타이머 세션','#bdBody .bd-section:has(#bdTmSessToggle,#bdTmSessAdd)']],
  classic?['통계',['habit','독서 유형','#rtypeCard'],['discover','취향 추천','#tasteInsight']]:['통계',['activity','월간 활동','#kbActivity'],['habit','독서 습관','#st2,#stNav button:nth-child(2)'],['taste','독서 취향','#st3,#stNav button:nth-child(3)'],['discover','새로운 발견','#st4,#stNav button:nth-child(4)']],
  ['목표',['monthly','이번 달 완독','#goalMonthly'],...classic?[]:[['plan','나의 완독 계획','#hgPlan'],['week','주간 · 연속 독서','#hgHabits'],['mine','나만의 목표','#hgMine']],['calendar','독서 캘린더','#pane-goals .heatmap-card'],['records','내 기록','#pane-goals .achv-card']],
  ['노트',['quote','오늘 다시 만난 문장','#noteDaily,#kjDaily'],['njCarousel','책 표지 목록','#noteBookCarousel'],['njCover','노트별 책 표지','#noteList .kj-head .note-meta-cover'],['njSerif','인용문 명조체'],['njComments','코멘트 기본 펼침']]
 ];
 const fields=groups.flatMap(g=>g.slice(1)),names=['서재','통계','목표','노트','KEEP'],all=[0,1,2,3,4],valid=fields.map(f=>f[0]).concat(TAB_ORDER.slice(1));
-const presets=[['goals','sayu','timer','pace','month','due','buy','own','session','discover','habit','quote','njCarousel','njComments'],['sayu','buy','own','njCarousel','njComments'],[]];
+const presets=[['goals','sayu','timer','pace','month','due','own','session','discover','habit','quote','njCarousel','njComments'],['sayu','own','njCarousel','njComments'],[]];
 const css=document.createElement('style');document.head.append(css);
 let draft,theme,original,page,book,shown=0;
 function read(){
