@@ -24671,7 +24671,7 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
     </div>
 
     <!-- v1.0.1 — 분류별 정리 (장르 + 논픽션 랭킹, 상위 5 + 더보기) -->
-    <div class="stat-card-v2">
+    <div id="tpCat" class="stat-card-v2">
       <div class="stat-card-v2-head">
         <div class="stat-card-v2-bar"></div>
         <div class="stat-card-v2-ttl">분류별 정리</div>
@@ -24682,7 +24682,7 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
     </div>
 
     <!-- ═══ V2 시안 B: 취향 카드 (장르 + 별점) ═══ -->
-    <div class="stat-card-v2">
+    <div id="tpTaste" class="stat-card-v2">
       <div class="stat-card-v2-head">
         <div class="stat-card-v2-bar"></div>
         <div class="stat-card-v2-ttl">취향</div>
@@ -24697,7 +24697,7 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
         <div class="donut" id="genreDonut">
           <div class="donut-center">
             <div class="donut-center-num" id="genreDonutNum">—</div>
-            <div class="donut-center-lbl">books</div>
+            <div class="donut-center-lbl">분류된 책</div>
           </div>
         </div>
         <div class="donut-legend" id="genreLegend"></div>
@@ -24714,8 +24714,11 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
       <div class="rating-hist" id="ratingHist"></div>
     </div>
 
+    <!-- ═══ 취향 인사이트 (균형 + 추천) ═══ -->
+    <div class="taste-insight" id="tasteInsight"></div>
+
     <!-- ═══ V2 시안 B: 페이스 카드 (4 셀 통합) ═══ -->
-    <div class="stat-card-v2 stat-card-v2-pace">
+    <div id="tpPace" class="stat-card-v2 stat-card-v2-pace">
       <div class="stat-card-v2-head">
         <div class="stat-card-v2-bar"></div>
         <div class="stat-card-v2-ttl">페이스</div>
@@ -24723,9 +24726,6 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
       </div>
       <div class="pace-grid" id="paceGrid"></div>
     </div>
-
-    <!-- ═══ 취향 인사이트 (균형 + 추천) ═══ -->
-    <div class="taste-insight" id="tasteInsight"></div>
 
     <!-- ═══ v1.6.0 — 하차 통계 (책갈피 책 분석) ═══ -->
     <!-- 하차 책이 0권이면 JS에서 display:none 처리 -->
@@ -48096,77 +48096,30 @@ function renderPaceCard() {
     sub.textContent = parts.join(' · ');
   }
 
-  // ─── 셀 1: 권당 일수 ───
-  const cell1 = s?.hasDayBased
-    ? `
-      <div class="pace-cell-v2">
-        <div class="pace-cell-v2-k">권당 일수</div>
-        <div class="pace-cell-v2-v">${s.avgDays.toFixed(1)}<span class="u">일</span></div>
-        <div class="pace-cell-v2-s">하루 ${Math.round(s.avgPagesPerDay)}p 페이스</div>
-      </div>`
-    : `
-      <div class="pace-cell-v2 empty">
-        <div class="pace-cell-v2-k">권당 일수</div>
-        <div class="pace-cell-v2-s">완독하면 표시</div>
-      </div>`;
-
-  // ─── 셀 2: 최단 · 최장 ───
-  const cell2 = s?.hasDayBased
-    ? `
-      <div class="pace-cell-v2">
-        <div class="pace-cell-v2-k">최단 · 최장</div>
-        <div class="pace-cell-v2-v">${s.fastest.days}<span class="u">·</span>${s.slowest.days}<span class="u">일</span></div>
-        <div class="pace-cell-v2-s">${esc(s.fastest.book.title)} · ${esc(s.slowest.book.title)}</div>
-      </div>`
-    : `
-      <div class="pace-cell-v2 empty">
-        <div class="pace-cell-v2-k">최단 · 최장</div>
-        <div class="pace-cell-v2-s">완독하면 표시</div>
-      </div>`;
-
-  // ─── 셀 3: 총 독서시간 ───
-  let cell3;
-  if (s?.totalTimerMinutes > 0) {
-    const hours = Math.floor(s.totalTimerMinutes / 60);
-    const mins = s.totalTimerMinutes % 60;
-    const timeStr = hours > 0
-      ? `${hours}<span class="u">시</span> ${mins}<span class="u">분</span>`
-      : `${mins}<span class="u">분</span>`;
-    const sessionAvg = Math.round(s.avgMinutesPerSession);
-    cell3 = `
-      <div class="pace-cell-v2">
-        <div class="pace-cell-v2-k">총 독서시간</div>
-        <div class="pace-cell-v2-v">${timeStr}</div>
-        <div class="pace-cell-v2-s">${s.timerSessions.length}회 · 평균 ${sessionAvg}분</div>
-      </div>`;
-  } else {
-    cell3 = `
-      <div class="pace-cell-v2 empty">
-        <div class="pace-cell-v2-k">총 독서시간</div>
-        <div class="pace-cell-v2-s">타이머 사용시 집계</div>
-      </div>`;
+  const icons=[
+    'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M9 15l2 2 4-4',
+    'M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M10 2h4M12 6V2M12 14l3-4M18 8l2-2',
+    'M3 18a10 10 0 1 1 18 0H3ZM12 15l5-6M7 12l-1-1m6-4v1',
+    'M3 5q5-1 9 2 4-3 9-2v14q-5-1-9 2-4-3-9-2zM12 7v14'
+  ];
+  const metric=(i,k,v,h)=>'<div class="tp-box"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+k+'</span><b>'+v+'</b><small>'+h+'</small></div>';
+  const unit=(v,u)=>v+'<em>'+u+'</em>';
+  const t=s?.totalTimerMinutes||0, day=s?.hasDayBased, hrs=Math.floor(t/60);
+  const time=(hrs?unit(hrs,'시간 '):'')+(t%60?unit(t%60,'분'):'');
+  grid.innerHTML=
+    metric(0,'한 권 평균',day?unit(s.avgDays.toFixed(1),'일'):'—',day?'하루 '+Math.round(s.avgPagesPerDay)+'쪽':'완독 기간 기록 필요')+
+    metric(1,'총 독서 시간',t?time:'—',t?'한 번에 평균 '+Math.round(s.avgMinutesPerSession)+'분':'타이머 기록 필요')+
+    metric(3,'최근 7일',t?unit(Math.round(s.dailyAvgRecent),'분'):'—','하루 평균 독서 시간')+
+    metric(2,'읽는 속도',s?.pagesPerMinute>0?unit(s.pagesPerMinute.toFixed(1),'쪽'):'—','타이머 기준 · 분당');
+  if(day){
+    for(const [label,e] of [['최단',s.fastest],['최장',s.slowest]]){
+      const row=document.createElement('button');
+      row.type='button'; row.className='tp-book';
+      row.innerHTML='<small>'+label+'</small><span>'+esc(e.book.title||'제목 없음')+'</span><b>'+e.days+'일</b><i>›</i>';
+      row.onclick=()=>openBookDetail(e.book.id);
+      grid.append(row);
+    }
   }
-
-  // ─── 셀 4: 분당 페이지 ───
-  let cell4;
-  if (s?.pagesPerMinute > 0) {
-    const ppm = s.pagesPerMinute.toFixed(1);
-    const dailyAvg = Math.round(s.dailyAvgRecent);
-    cell4 = `
-      <div class="pace-cell-v2">
-        <div class="pace-cell-v2-k">분당 페이지</div>
-        <div class="pace-cell-v2-v">${ppm}<span class="u">p</span></div>
-        <div class="pace-cell-v2-s">${dailyAvg > 0 ? `최근 7일 ${dailyAvg}분` : '7일 평균 —'}</div>
-      </div>`;
-  } else {
-    cell4 = `
-      <div class="pace-cell-v2 empty">
-        <div class="pace-cell-v2-k">분당 페이지</div>
-        <div class="pace-cell-v2-s">타이머 사용시 집계</div>
-      </div>`;
-  }
-
-  grid.innerHTML = cell1 + cell2 + cell3 + cell4;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -50190,7 +50143,7 @@ function renderCategoryStats() {
 
 /* 보기 모드 — 켜진 그룹만, 고유 책수 막대 */
 function renderCatStatsView(container) {
-  const editBtn = `<button type="button" class="cat-stat-edit-btn" data-action="cat-stat-edit">✎ 분류 편집</button>`;
+  const editBtn = `<button type="button" class="cat-stat-edit-btn" data-action="cat-stat-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6m5 0h5M4 17h3m5 0h8M15 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M12 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/></svg>분류 편집</button>`;
 
   // 켜진 분류 그룹별 고유 책 수 (중복 제거), 많은 순 정렬
   const withCounts = CAT_GROUPS
@@ -50244,10 +50197,10 @@ function renderCatStatsView(container) {
     const customBadge = g.custom ? `<span class="cat-grp-badge">내 분류</span>` : '';
     return `
       <button type="button" class="cat-stat-row" data-action="cat-grp-open" data-grp="${esc(g.id)}">
-        <span class="cat-stat-rank">#${rank}</span>
+        <span class="cat-stat-rank">${rank}</span>
         <span class="cat-stat-cover ${cover ? '' : 'cat-stat-cover-fallback'}">${coverImg}${fallback}</span>
-        <span class="cat-stat-name">${esc(g.name)}${customBadge}</span>
-        <span class="cat-stat-cnt">${x.c}</span>
+        <span class="cat-stat-name">${esc(g.name)}${customBadge}<i><u style="width:${100*x.c/withCounts[0].c}%"></u></i></span>
+        <span class="cat-stat-cnt">${x.c}권</span>
         <span class="cat-stat-arrow">›</span>
       </button>`;
   }).join('');
@@ -50834,7 +50787,7 @@ function renderTasteInsight() {
     html += `<div class="taste-insight-sub">완독한 책의 대표 장르 분포예요</div>`;
     html += `<div class="balance-card">`;
     dist.slice(0, 6).forEach((d, i) => {
-      const color = TASTE_TAG_COLORS[i % TASTE_TAG_COLORS.length];
+      const color = 'var(--kb-green)';
       html += `
         <div class="balance-bar-row">
           <div class="balance-bar-label">#${esc(d.tag)}</div>
@@ -50882,14 +50835,7 @@ function renderGenreDonut() {
   const counts=kbGenreCounts(kbStatsBooks());
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
 
-  const COLORS = [
-    'var(--c-terra-700)',
-    'var(--c-sage-700)',
-    'var(--c-plum-700)',
-    'var(--c-gold-500)',
-    '#64748b', // 기타
-  ];
-
+  const COLORS = [100,76,55,37,21].map(n=>'color-mix(in srgb,var(--kb-green) '+n+'%,var(--c-surface))');
   const top = sorted.slice(0, 4);
   const rest = sorted.slice(4);
   const restSum = rest.reduce((s, [, v]) => s + v, 0);
@@ -50901,7 +50847,7 @@ function renderGenreDonut() {
 
   // 도넛 conic-gradient
   const donut = document.getElementById('genreDonut');
-  document.getElementById('genreDonutNum').textContent = bookCount;
+  document.getElementById('genreDonutNum').textContent = slices.length?total:0;
   if (!slices.length) {
     donut.style.background = 'var(--c-border)';
   } else {
@@ -50920,7 +50866,7 @@ function renderGenreDonut() {
   const legend = document.getElementById('genreLegend');
   kbGenreActions();
   const desc=document.querySelector('#genreHead .stat-card-v2-v');
-  if(desc)desc.textContent='분류 '+Object.keys(counts).length+'개 · '+(slices.length?total:0)+'/'+bookCount+'권';
+  if(desc)desc.textContent='독서 중·완독 '+bookCount+'권 · '+Object.keys(counts).length+'개 장르';
   if (!slices.length) {
     legend.innerHTML = '<div style="color:var(--c-muted);font-size:11px;padding:8px">분류된 장르가 아직 없어요</div>';
     return;
@@ -50932,10 +50878,10 @@ function renderGenreDonut() {
     const isEtc = name === '기타';
     const dataAttr = isEtc ? 'data-dd-tag-etc="1"' : `data-dd-tag="${esc(name)}"`;
     return `
-      <div class="legend-row" ${dataAttr}>
+      <div class="legend-row" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" ${dataAttr}>
         <div class="legend-dot" style="background:${COLORS[i] || '#64748b'}"></div>
-        <div class="legend-k">${icon}${esc(name)}</div>
-        <div class="legend-v">${count}<span class="pct">${pct}%</span></div>
+        <div class="legend-k">${esc(name)}</div>
+        <div class="legend-v">${count}권<span class="pct">${pct}%</span></div>
       </div>`;
   }).join('');
 
@@ -51070,11 +51016,7 @@ function renderRatingStatCard() {
   const max = Math.max(1, ...buckets);
   const avg = total ? allRatings.reduce((s, r) => s + r, 0) / total : 0;
 
-  // 최빈값
-  let modeCount = -1, modeIdx = 3;
-  buckets.forEach((c, i) => { if (c > modeCount) { modeCount = c; modeIdx = i; } });
-  const mode = modeIdx + 1;
-
+  const mode = buckets.map((n,i)=>n===max?i+1:0).filter(Boolean).join('·');
   // Head (V2 row 구조)
   const head = document.getElementById('ratingHead');
   const v = head?.querySelector('.stat-card-v2-v');
@@ -51091,25 +51033,10 @@ function renderRatingStatCard() {
     hist.innerHTML = `<div class="rating-empty">완독 후 별점을 매긴 책이 쌓이면 분포가 보여요</div>`;
     return;
   }
-  const starStr = ['★','★★','★★★','★★★★','★★★★★'];
-  const shades = ['var(--c-text)', 'var(--c-text-2)', '#A8A8AC', '#C8C8CC', '#DDDDE0'];
-  // 5 → 1 순서, count > 0 인 것만
-  const segs = [4,3,2,1,0]
-    .map(i => ({ idx: i, count: buckets[i], stars: starStr[i] }))
-    .filter(s => s.count > 0);
-
-  const segments = segs.map((s, k) =>
-    `<div class="rating-stack-seg" data-dd-rating="${s.idx + 1}" style="flex:${s.count};background:${shades[k] || '#E0E0E3'}" title="${s.stars} · ${s.count}회"></div>`
-  ).join('');
-
-  const labels = segs.map(s =>
-    `<span>${s.stars} · ${s.count}회</span>`
-  ).join('');
-
-  hist.innerHTML = `
-    <div class="rating-stack">${segments}</div>
-    <div class="rating-stack-labels">${labels}</div>
-  `;
+  hist.innerHTML=[4,3,2,1,0].map(i=>{
+    const n=buckets[i];
+    return '<button type="button" class="tp-rating" '+(n?'data-dd-rating="'+(i+1)+'"':'disabled')+'><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg>'+(i+1)+'점</span><i><u style="width:'+100*n/max+'%"></u></i><b>'+n+'회</b></button>';
+  }).join('');
 }
 
 /* ─── 탭 전환 시 통계 리렌더 훅 ─── */
@@ -61747,6 +61674,77 @@ html[data-theme=basic] .main-wrap nav.tab-bar{--dock-ink:#525b65;--lens:linear-g
 #themeGrid .theme-card[data-theme-id=basic] .theme-name{font-size:16px;margin:0}
 #themeGrid .theme-card[data-theme-id=basic] .theme-name:after{content:'기본';font-size:10px;background:#edf2f6;color:#425e7a;padding:2px 6px;border-radius:8px}
 #themeGrid .theme-card[data-theme-id=basic].active:after{background:#fff;color:#425e7a;box-shadow:0 1px 5px #18263e30;top:6px;right:6px}
+#pane-stats :is(#tpCat,#tpTaste,#tpPace,#tasteInsight){--tp-bg:color-mix(in srgb,var(--kb-ink) 4.5%,var(--c-surface));color:var(--kb-ink);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#pane-stats :is(#tpCat,#tpTaste,#tpPace) .stat-card-v2-head{margin:0 0 12px;min-height:26px;align-items:center}
+#tpCat{position:relative}
+#tpCat .cat-stat-toolbar{position:absolute;right:14px;top:12px;margin:0}
+#tpCat .cat-stat-edit-btn,#tpCat .cat-stat-more{background:var(--kx-soft);color:var(--kb-green);border:none;border-radius:18px;padding:7px 12px;font-size:12px;font-weight:650;display:flex;gap:4px;align-items:center;justify-content:center}
+#tpCat .cat-stat-edit-btn svg,#tpPace svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tpCat .cat-stat-row{gap:10px;padding:7px 0;border:0}
+#tpCat .cat-stat-row:hover{background:var(--tp-bg)}
+#tpCat .cat-stat-rank{width:16px;text-align:center;font-size:12px;color:var(--kp-sub)}
+#tpCat .cat-stat-cover{width:27px;height:39px;flex:none;border-radius:2px 4px 4px 2px;box-shadow:0 1px 3px #0002;background:var(--tp-bg)}
+#tpCat .cat-stat-cover img,#tasteInsight .taste-rec-cover img{object-fit:contain;width:100%;height:100%}
+#tpCat .cat-stat-name{font-size:13px;color:var(--kb-ink);font-weight:650}
+#tpCat .cat-stat-name i,.tp-rating i{display:block;height:5px;background:var(--kp-line);border-radius:5px;overflow:hidden}
+#tpCat .cat-stat-name i{margin-top:6px}
+#tpCat .cat-stat-name u,.tp-rating u{display:block;height:100%;border-radius:inherit;background:var(--kb-green)}
+#tpCat .cat-stat-row+.cat-stat-row u{opacity:.63}
+#tpCat .cat-stat-cnt{color:var(--kb-green);font-size:13px;min-width:38px;text-align:right}
+#tpCat .cat-stat-arrow{color:var(--kp-sub);font-size:18px}
+#tpCat .cat-stat-more{margin:10px 0 0;width:100%;border-radius:10px}
+#tpCat .cat-grp-dot,#tpCat .cat-toggle.is-on{background:var(--kb-green)!important}
+#tpTaste .stat-card-v2-row{align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:4px}
+#tpTaste .stat-card-v2-k{font-size:14px;color:var(--kb-ink);font-weight:700}
+#tpTaste .stat-card-v2-v,#paceCardSub{color:var(--kp-sub);font-size:11px}
+#tpTaste .donut-wrap{display:flex;align-items:center;gap:6%;margin:4px 0 12px;padding:0}
+#genreDonut{width:36%;height:auto;aspect-ratio:1;flex:none}
+#genreDonut:after{inset:13%}
+#genreDonutNum{font-size:24px;color:var(--kb-ink)}
+#genreDonut .donut-center-lbl{font-size:10px;letter-spacing:0;color:var(--kp-sub)}
+#genreLegend{gap:0;min-width:0}
+#genreLegend .legend-row{display:flex;align-items:center;gap:6px;min-height:28px;padding:0;font-size:12px}
+#genreLegend .legend-k{min-width:0;overflow-wrap:anywhere;color:var(--kb-ink)}
+#genreLegend .legend-v{display:flex;align-items:center;color:var(--kb-ink);font-size:12px}
+#genreLegend .pct{width:33px;text-align:right;font-size:11px;color:var(--kp-sub)}
+#tpTaste .stat-card-v2-divider{margin:13px 0;background:var(--kp-line)}
+#ratingHist{gap:0}
+.tp-rating{display:grid;align-items:center;grid-template-columns:44px 1fr 46px;gap:6px;min-height:28px;border:0;background:none;padding:0;color:var(--kb-ink);font-weight:600;font-family:inherit;font-size:12px;cursor:pointer}
+.tp-rating:disabled{color:var(--kp-sub);cursor:default}
+.tp-rating span{display:flex;align-items:center;gap:5px}
+.tp-rating svg{width:14px;fill:var(--kb-green)}
+.tp-rating:disabled svg{fill:var(--kp-line)}
+.tp-rating b{text-align:right}
+.tp-rating i{height:7px}
+#pane-stats #tasteInsight:not(:empty){padding:15px;background:var(--c-surface);box-shadow:var(--kp-shade);border-radius:20px;margin:0 0 15px}
+#tasteInsight:empty{display:none}
+#tasteInsight .taste-insight-h{color:var(--kb-ink);font-size:16px}
+#tasteInsight .taste-insight-sub{font-size:11px;color:var(--kp-sub)}
+#tasteInsight .balance-card{border:0;padding:5px 0;background:none}
+#tasteInsight .balance-bar-track{background:var(--kp-line);height:6px}
+#tasteInsight .balance-bar-label,#tasteInsight .balance-bar-pct{color:var(--kp-sub);font-size:12px}
+#tasteInsight .balance-comment{padding:10px;border:0;background:var(--kx-soft);border-radius:12px;color:var(--kb-green);font-size:12px;line-height:1.55}
+#tasteInsight .taste-rec-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;padding:0}
+#tasteInsight .taste-rec-card{width:auto;padding:0;border:0;text-align:left;background:none;min-width:0}
+#tasteInsight .taste-rec-cover{background:var(--tp-bg);padding:6px;height:100px;border-radius:10px}
+#tasteInsight .taste-rec-badge{display:none}
+#tasteInsight .taste-rec-reason{background:var(--kx-soft);color:var(--kb-green);white-space:normal;overflow-wrap:anywhere}
+#tpPace .stat-card-v2-head{flex-wrap:wrap;gap:4px}
+#tpPace #paceGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:none;gap:7px;padding:0;border:none}
+.tp-box{padding:12px;background:var(--tp-bg);border-radius:14px;overflow-wrap:anywhere}
+.tp-box>span{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--kb-green);font-weight:650}
+.tp-box b{display:block;font-size:21px;margin:6px 0 2px;letter-spacing:-.04em}
+.tp-box em{font-style:normal;font-size:12px;margin-left:2px}
+.tp-box small,.tp-book small{font-size:11px;color:var(--kp-sub)}
+.tp-book{display:flex;align-items:center;gap:9px;background:none;border:0;grid-column:1/-1;text-align:left;font-family:inherit;font-size:13px;color:var(--kb-ink);padding:5px 1px;cursor:pointer}
+.tp-book small{background:var(--kx-soft);color:var(--kb-green);border-radius:6px;padding:4px 7px;font-weight:650}
+.tp-book span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp-book i{font-style:normal;color:var(--kp-sub);font-size:17px}
+@media(max-width:360px){#tpTaste .donut-wrap{gap:4%}#genreDonut .donut-center-lbl{font-size:9px}.tp-box{padding:9px}.tp-box b{font-size:18px}#genreLegend .legend-row{font-size:11px;gap:4px}}
+#tasteInsight .featured .taste-rec-cover{box-shadow:inset 0 0 0 1px var(--kb-green)}
+#tasteInsight .featured .taste-rec-title:before{content:'★ ';color:var(--kb-green)}
+#tpTaste #ratingHead .stat-card-v2-v{overflow-wrap:anywhere;white-space:normal}
+#tpTaste .tp-rating:disabled{opacity:1}
 </style>
 </body>
 </html>
