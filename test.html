@@ -24812,17 +24812,17 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
     <div class="notes-summary-head" id="notesSummaryHead"></div>
 
     <!-- v2.4 — 오늘 다시 만난 문장 (JS 렌더) -->
-    <div class="note-daily" id="noteDaily" style="display:none"></div>
-
-    <!-- 검색 -->
-    <div class="note-search">
+<div id="kjTools">    <div class="note-search">
       <span style="color:var(--c-muted);display:inline-flex;align-items:center"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></span>
-      <input type="text" id="noteSearchInput" aria-label="독서 노트 검색" placeholder="문장·생각·독후감·책 검색…"/>
+      <input type="text" id="noteSearchInput" aria-label="독서 노트 검색" placeholder="노트 검색"/>
     </div>
 
+<button id="kjBook" type="button">책별 보기　⌄</button></div>
     <!-- 필터 행 — JS 렌더 (세그먼트 + 즐겨찾기 + 정렬) -->
     <div class="note-filter-row" id="noteFilterRow"></div>
 
+<div id="kjOptions"><button id="kjSelected" hidden></button><button id="kjDaily" aria-expanded="false">다시 만난 문장　›</button></div>
+<div class="note-daily" id="noteDaily" style="display:none" hidden></div>
     <!-- 책별 carousel — JS 렌더 -->
     <div class="note-book-carousel" id="noteBookCarousel" style="display:none"></div>
 
@@ -51168,7 +51168,7 @@ function getFilteredNotes() {
     const q = NOTE_FILTER.search.toLowerCase();
     result = result.filter(n => {
       const book = BOOKS.find(b => b.id === n.bookId);
-      return n.body.toLowerCase().includes(q) ||
+      return String(n.body||'').toLowerCase().includes(q) || String(n.thought||'').toLowerCase().includes(q) || (Array.isArray(n.comments)&&n.comments.some(c=>String(c.body||'').toLowerCase().includes(q))) ||
              (book && book.title.toLowerCase().includes(q)) ||
              (book && book.author.toLowerCase().includes(q));
     });
@@ -51222,6 +51222,7 @@ function _cmtAdd(noteId, body) {
   note.comments.push({ id: 'c' + Date.now() + Math.random().toString(36).slice(2, 6), body: body, createdAt: new Date().toISOString() });
   STORE.set('notes', NOTES);
   showToast('코멘트를 남겼어요');
+  window.kjCommentState?.set(noteId,true);
   _cmtRerender(noteId);
 }
 function _cmtDelete(noteId, cmtId) {
@@ -51298,7 +51299,7 @@ function _bdNotesLocSort(notes) {
   return withLoc.concat(noLoc);
 }
 
-function renderNoteCard(n) {
+function renderNoteCard(n,archive=false) {
   const book = BOOKS.find(b => b.id === n.bookId);
   if (!book) return '';
   const palette = esc(book.palette || 'demian');
@@ -51336,6 +51337,35 @@ function renderNoteCard(n) {
     ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
     : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
 
+  if(archive===true){
+    const type=isReview?'독후감':isQuote?'인용구':'내 생각';
+    const cm=Array.isArray(n.comments)?n.comments:[];
+    const expanded=window.kjCommentState?.get(n.id)??document.documentElement.classList.contains('kj-comments');
+    const search=NOTE_FILTER.search?.toLowerCase();
+    const found=search&&cm.some(c=>String(c.body).toLowerCase().includes(search));
+    return `<article class="note-card kj-card palette-${palette}" data-no-swipe data-note-id="${n.id}">
+    <div class="kj-head">
+      <div class="note-meta-cover palette-${palette}${coverHasImg?' has-img':''}">${_noteCoverImgHtml(book)}</div>
+      <div class="kj-id"><b>${esc(book.title)}</b><div><span>${type}${pageStr}</span>${_rvStars}<time>${_noteDateStr(n.createdAt)}</time></div></div>
+      <button class="kj-star" data-action="note-fav" data-note-id="${n.id}" aria-label="즐겨찾기" aria-pressed="${!!n.favorite}">${favIcon}</button>
+      <button class="kj-dots" aria-label="노트 메뉴" aria-expanded="false" data-kj="more"><svg width="21" height="18" viewBox="0 0 21 18" fill="currentColor"><circle cx="4" cy="9" r="1.65"/><circle cx="10.5" cy="9" r="1.65"/><circle cx="17" cy="9" r="1.65"/></svg></button>
+    </div>
+    <div class="kj-actions" hidden>
+    <button data-note-id="${n.id}">편집</button>
+    <button data-action="note-cmt-open" data-note-id="${n.id}">코멘트</button>
+    <button data-action="note-sayu-share" data-note-id="${n.id}" ${noteShared?'disabled':''}>${noteShared?'✓ KEEP':'+ KEEP'}</button>
+    <button data-action="note-share" data-note-id="${n.id}">공유</button>
+    </div>
+          ${(n.type === 'review' && (n.round || 1) > 1) ? `<div style="margin:-2px 0 5px"><span class="note-round-badge">${n.round}회독 감상</span></div>` : ''}
+      ${(n._groupCount > 1) ? `<button type="button" class="note-group-badge" data-note-group="${esc(n.body.trim())}">같은 독후감 ${n._groupCount}권 · 펼치기</button>` : ''}
+
+    <div class="kj-prose${isQuote?' kj-quote':''}">${esc(bodyText)}</div>
+    <button class="kj-expand" aria-expanded="false" data-kj="expand" hidden>더보기 ﹀</button>
+    ${isQuote&&n.thought?`<div class="kj-thought"><b>내 생각</b>${esc(n.thought)}</div>`:''}
+    ${cm.length?`<details class="kj-thread" ${expanded||found?'open':''}><summary>코멘트 ${cm.length}개</summary><div class="note-comments">${n.comments.map(c => `<div class="note-cmt"><div class="note-cmt-body">${esc(c.body)}</div><div class="note-cmt-meta"><span>${esc(_cmtDateLabel(c.createdAt))}</span><button type="button" class="note-cmt-del" data-action="note-cmt-del" data-note-id="${n.id}" data-cmt-id="${esc(String(c.id))}" aria-label="코멘트 삭제">&times;</button></div></div>`).join('')}</div></details>`:''}
+    <button type="button" class="note-cmt-act" data-action="note-cmt-open" data-note-id="${n.id}">+ 코멘트</button>
+    </article>`;
+  }
   return `
     <div class="note-card ${esc(n.type)} palette-${palette}" data-note-id="${n.id}" data-no-swipe>
       ${labelHtml}
@@ -51422,7 +51452,7 @@ function renderNoteSummaryHead() {
     <div class="notes-stat-card">
       <div class="nsc-top">
         <div>
-          <div><span class="notes-sum-title">독서 노트</span> <span class="notes-sum-count">${total}개 · ${bookCnt}권</span></div>
+          <div><span class="notes-sum-title">독서 노트</span> <span class="notes-sum-count">${total}</span><button id="kjStats" aria-label="기록 요약" aria-expanded="${document.getElementById('pane-notes').classList.contains('kj-stats-open')}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M4 16V10 M10 16V4 M16 16V8"/></svg></button></div>
           <div class="nsc-sub">${_subCopy}</div>
         </div>
         <div class="note-sort-wrap">
@@ -51465,12 +51495,12 @@ function renderNoteFilterRow() {
     return;
   }
   const segHtml = typeKinds <= 1 ? '' : `
-      <button class="note-type-seg-btn ${!NOTE_FILTER.type ? 'active' : ''}" data-type="" type="button">전체 ${total}</button>
-      ${reviewCnt ? `<button class="note-type-seg-btn ${NOTE_FILTER.type === 'review' ? 'active' : ''}" data-type="review" type="button">독후감 ${reviewCnt}</button>` : ''}
-      ${thoughtCnt ? `<button class="note-type-seg-btn ${NOTE_FILTER.type === 'thought' ? 'active' : ''}" data-type="thought" type="button">내 생각 ${thoughtCnt}</button>` : ''}
-      ${quoteCnt ? `<button class="note-type-seg-btn ${NOTE_FILTER.type === 'quote' ? 'active' : ''}" data-type="quote" type="button">인용구 ${quoteCnt}</button>` : ''}`;
+      <button class="note-type-seg-btn ${!NOTE_FILTER.type ? 'active' : ''}" data-type="" type="button">전체</button>
+      ${reviewCnt ? `<button class="note-type-seg-btn ${NOTE_FILTER.type === 'review' ? 'active' : ''}" data-type="review" type="button">독후감</button>` : ''}
+      ${thoughtCnt ? `<button class="note-type-seg-btn ${NOTE_FILTER.type === 'thought' ? 'active' : ''}" data-type="thought" type="button">내 생각</button>` : ''}
+      ${quoteCnt ? `<button class="note-type-seg-btn ${NOTE_FILTER.type === 'quote' ? 'active' : ''}" data-type="quote" type="button">인용구</button>` : ''}`;
   row.innerHTML = `${segHtml}
-    ${favCnt ? `<button class="note-fav-toggle ${NOTE_FILTER.favorite ? 'active' : ''}" id="noteFavToggle" type="button"><svg class="star-icn" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>${favCnt}</button>` : ''}
+    ${favCnt ? `<button class="note-fav-toggle ${NOTE_FILTER.favorite ? 'active' : ''}" id="noteFavToggle" aria-label="즐겨찾기만 보기" aria-pressed="${!!NOTE_FILTER.favorite}" type="button"><svg class="star-icn" width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></button>` : ''}
   `;
 }
 
@@ -51569,9 +51599,69 @@ function renderNoteDaily() {
 }
 
 /* ─── 메인 렌더 ─── */
+function kjUpdateTop(){
+ const el=id=>document.getElementById(id);
+ el('kjOptions').querySelector('.kj-month')?.remove();
+ const selected=BOOKS.find(b=>b.id===NOTE_FILTER.bookId);
+ el('kjBook').hidden=!NOTES.length;
+ el('kjSelected').hidden=!NOTE_FILTER.bookId;
+ el('kjSelected').textContent=(selected?.title||'선택한 책')+'　×';
+ el('kjDaily').hidden=!el('noteDaily').querySelector('.nd-card');
+ el('noteDaily').hidden=el('kjDaily').getAttribute('aria-expanded')!=='true';
+ el('kjTools').hidden=!NOTES.length;
+ el('kjOptions').hidden=!NOTES.length;
+ if(!NOTES.some(n=>n.favorite))NOTE_FILTER.favorite=false;
+ if(NOTE_FILTER.type&&!NOTES.some(n=>n.type===NOTE_FILTER.type))NOTE_FILTER.type=null;
+}
+function kjMeasure(){
+ document.querySelectorAll('#noteList .kj-prose').forEach(el=>{
+  const btn=el.nextElementSibling;
+  btn.hidden=!el.classList.contains('unfold')&&el.scrollHeight<=el.clientHeight+1;
+ })
+}
+function kjWire(){
+ const pane=document.querySelector('#pane-notes'),list=document.getElementById('noteList');
+ window.kjCommentState=new Map();
+ document.getElementById('kjBook').onclick=()=>openNoteBookSheet();
+ document.getElementById('kjSelected').onclick=()=>{NOTE_FILTER.bookId=null;renderNotesTab()};
+ document.getElementById('notesSummaryHead').addEventListener('click',e=>{
+  const stats=e.target.closest('#kjStats');if(!stats)return;
+  const open=pane.classList.toggle('kj-stats-open');
+  stats.setAttribute('aria-expanded',open)
+ });
+ document.getElementById('kjDaily').onclick=e=>{
+  const node=document.getElementById('noteDaily');
+  node.hidden=!node.hidden;e.currentTarget.setAttribute('aria-expanded',!node.hidden);
+ };
+ list.addEventListener('toggle',e=>{
+  if(e.target.matches('.kj-thread'))window.kjCommentState.set(Number(e.target.closest('.kj-card').dataset.noteId),e.target.open)
+ },true);
+ list.addEventListener('click',e=>{
+  const card=e.target.closest('.kj-card');if(!card)return;
+  const key=e.target.closest('[data-kj]')?.dataset.kj;
+  const menu=card.querySelector('.kj-actions'),dots=card.querySelector('.kj-dots');
+  if(key==='more'){
+   e.stopPropagation();
+   list.querySelectorAll('.kj-actions:not([hidden])').forEach(m=>{if(m!==menu){m.hidden=true;m.parentNode.querySelector('.kj-dots').setAttribute('aria-expanded','false')}});
+   menu.hidden=!menu.hidden;dots.setAttribute('aria-expanded',!menu.hidden);return
+  }
+  if(key==='expand'){
+   e.stopPropagation();const btn=card.querySelector('.kj-expand');
+   const open=btn.previousElementSibling.classList.toggle('unfold');
+   btn.textContent=open?'접기 ︿':'더보기 ﹀';btn.setAttribute('aria-expanded',open);
+   if(!open&&card.getBoundingClientRect().top<0)card.scrollIntoView({block:'center'});return
+  }
+  if(e.target.closest('.kj-thread')&&!e.target.closest('[data-action]')){e.stopPropagation();return}
+  if(e.target.closest('.kj-actions')){menu.hidden=true;dots.setAttribute('aria-expanded','false')}
+ },true);
+ new ResizeObserver(kjMeasure).observe(list);
+ document.fonts.ready.then(kjMeasure)
+}
+kjWire();
 function renderNotesTab() {
   renderNoteSummaryHead();
   renderNoteDaily();
+  kjUpdateTop();
   renderNoteFilterRow();
   renderNoteCarousel();
   const list = document.getElementById('noteList');
@@ -51652,7 +51742,7 @@ function renderNotesTab() {
             </div>`;
         }
       }
-      html += renderNoteCard(n);
+      html += renderNoteCard(n,true);
     });
   } else if (sort === 'recent' || sort === 'oldest') {
     // 월별 그룹 헤더
@@ -51668,11 +51758,11 @@ function renderNotesTab() {
         const label = `${d.getFullYear()}년 ${d.getMonth() + 1}월${isThis ? ' · 이번 달' : ''}`;
         html += `<div class="note-group-head"><span class="${isThis ? 'group-emph' : ''}">${esc(label)}</span></div>`;
       }
-      html += renderNoteCard(n);
+      html += renderNoteCard(n,true);
     });
   } else {
     // page 정렬은 그룹 없이
-    html = visibleNotes.map(renderNoteCard).join('');
+    html = visibleNotes.map(n=>renderNoteCard(n,true)).join('');
   }
 
   // 더보기 버튼
@@ -51684,6 +51774,12 @@ function renderNotesTab() {
   }
 
   list.innerHTML = html;
+  const heading=list.firstElementChild;
+  if(heading?.matches('.note-group-head:not(.note-group-head-book)')&&!NOTE_FILTER.bookId&&document.querySelector('#noteDaily').hidden&&document.querySelector('#noteBookCarousel').offsetHeight===0){
+   const label=document.createElement('span');label.className='kj-month';label.textContent=heading.textContent.replace(' · 이번 달','');
+   document.getElementById('kjOptions').prepend(label);heading.remove()
+  }
+  requestAnimationFrame(kjMeasure);
 }
 
 /* ─── 필터 행 이벤트 위임 ─── */
@@ -51815,6 +51911,7 @@ document.getElementById('noteBookCarousel').addEventListener('click', (e) => {
 /* ─── 노트 카드 클릭 (편집·즐겨찾기·공유·더보기) ─── */
 function _noteCardClickHandler(e) {
   // v1.5.x — 노트 탭 더보기
+  if(e.target.closest('.note-group-badge'))return;
   const noteMoreBtn = e.target.closest('[data-action="note-more"]');
   if (noteMoreBtn) {
     e.stopPropagation();
@@ -62034,6 +62131,85 @@ html body [data-kb-off]{display:none!important}
 @media(max-height:700px){#kc{height:98dvh}.kc-stage{display:none}.kc-model{padding:8px;margin-bottom:7px}.kc-dock{margin:0}}
 @media(max-height:420px){.kc-model{display:none}}
 </style>
+<style>
+#pane-notes{--nj:var(--c-text);--nj2:color-mix(in srgb,var(--nj) 68%,var(--c-surface));--nj3:color-mix(in srgb,var(--nj) 12%,var(--c-surface));--nj4:color-mix(in srgb,var(--nj) 5%,var(--c-surface));--nja:var(--kb-green,var(--nj));padding:14px 17px 125px;letter-spacing:-.035em;background:linear-gradient(var(--c-canvas),color-mix(in srgb,var(--nj) 3%,var(--c-canvas)) 260px);min-height:95svh}
+#pane-notes [hidden],#pane-notes .nsc-sub,#pane-notes:not(.kj-stats-open) .notes-stat-strip{display:none!important}
+#pane-notes #notesSummaryHead,#pane-notes .notes-stat-card,#pane-notes .nsc-top{padding:0;margin:0;box-shadow:none;background:none;border:none;overflow:visible}
+#pane-notes .nsc-top{align-items:center}
+#pane-notes .notes-sum-title{font-size:22px;font-weight:800;letter-spacing:-1px}
+#pane-notes .notes-sum-count{color:var(--nja);font-size:16px;margin-left:4px}
+#pane-notes #noteSortToggle{min-height:38px;padding:0 3px;background:none;border:0;box-shadow:none;color:var(--nj2);font-size:13px}
+#pane-notes .notes-stat-strip{margin:8px 0 3px;background:var(--nj4)}
+#kjTools,#kjOptions,#noteList .kj-head,#noteList .kj-id>div,#noteList .kj-actions{display:flex;align-items:center}
+#kjTools{gap:8px;margin:12px 0 9px}
+#kjTools .note-search{flex:1;margin:0;min-width:0;padding-inline:12px}
+#kjTools #noteSearchInput{min-width:0;width:100%}
+#kjTools .note-search,#kjBook{height:44px;border:1px solid var(--nj3);border-radius:14px;background:var(--c-surface);box-sizing:border-box}
+#kjBook{padding:0 14px;color:var(--nj);font:inherit;font-size:13px;font-weight:650}
+#pane-notes #noteFilterRow{margin:0;gap:3px;align-items:center}
+#noteFilterRow .note-type-seg-btn,#noteFilterRow #noteFavToggle{min-height:36px;font-size:13px;padding:0 11px;white-space:nowrap}
+#noteFilterRow #noteFavToggle{margin-left:auto;min-width:36px}
+#noteFilterRow .star-icn{width:17px;height:17px}
+#kjOptions{gap:12px;margin:7px 1px 0;justify-content:flex-end;flex-wrap:wrap}
+#kjOptions button,#noteList :is(.kj-dots,.kj-star,.kj-expand,.kj-actions button){border:0;background:none;font:inherit;font-size:12px;letter-spacing:-.03em;font-weight:550;cursor:pointer;color:var(--nj2);padding:0}
+#kjOptions button{min-height:32px}
+#kjOptions #kjSelected{margin-right:auto;max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;border-radius:10px;background:var(--nj4);padding:0 10px}
+#kjOptions button[aria-expanded=true],#kjOptions #kjSelected{color:var(--nja);font-weight:750}
+#pane-notes #noteList{gap:14px;margin-top:3px}
+#noteList .note-group-head{margin:10px 1px -3px;font-size:14px;font-weight:720;color:var(--nj)}
+#noteList .note-group-head:first-child{margin-top:1px}
+#noteList .kj-card{position:relative;display:block;margin:0;border:1px solid var(--nj3);background:var(--c-surface);box-shadow:0 2px 4px #17233405;border-radius:18px;padding:16px 17px 17px;color:var(--nj);text-align:left;scroll-margin-top:100px}
+#noteList .kj-head{gap:0;margin:0 -8px 12px 0}
+#noteList .note-meta-cover{width:28px;height:41px;flex:0 0 28px;border-radius:2px 4px 4px 2px;margin-right:11px}
+#noteList .kj-id{flex:1;min-width:0}
+.kj-id b{display:block;font-size:14px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#noteList .kj-id>div{font-size:12px;color:var(--nj2);gap:2px 8px;line-height:1.5;flex-wrap:wrap;margin-top:2px}
+#noteList .kj-id time{font-size:11px}
+#noteList .kj-id .nrv-stars{font-size:11px}
+#noteList :is(.kj-dots,.kj-star){display:grid;place-items:center;width:38px;height:42px;flex:none}
+#noteList .kj-star svg{width:17px;height:17px}
+#noteList .kj-star[aria-pressed=true]{color:#dfaa3d}
+#noteList .kj-actions{margin:0 0 14px;background:var(--nj4);border-radius:12px}
+#noteList .kj-actions button{flex:1;min-height:42px;color:var(--nj);font-size:13px}
+#noteList .kj-actions button:disabled{opacity:.5}
+.kj-prose,.kj-thought{font-size:15px;line-height:1.74;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;text-align:left;letter-spacing:-.027em}
+.kj-prose:not(.unfold){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+html:not(.kj-sans) .kj-quote{font:600 16px/1.78 "Iowan Old Style","AppleMyungjo","Nanum Myeongjo","Noto Serif CJK KR","Batang",serif;letter-spacing:-.042em}
+.kj-thought{padding-left:13px;border-left:2px solid color-mix(in srgb,var(--nja) 40%,var(--c-surface));font-size:14px;margin-top:14px;color:color-mix(in srgb,var(--nj) 83%,var(--c-surface))}
+.kj-thought b{display:block;font-size:12px;color:var(--nja);margin-bottom:3px}
+#noteList .kj-expand,.kj-thread summary{display:block;cursor:pointer;color:var(--nja);font-size:12px;font-weight:650;margin:8px 0 -6px;padding:6px 0;line-height:1.6;list-style:none}
+.kj-thread summary::-webkit-details-marker{display:none}
+.kj-thread summary::after{content:'　›'}
+.kj-thread[open] summary::after{content:'　⌃'}
+#noteList .note-comments{margin-top:12px}
+#noteList .note-cmt{background:var(--nj4);padding:11px;border-radius:12px}
+#noteList .note-cmt-body{font-size:14px;line-height:1.65}
+#noteList .note-cmt-form{margin-top:12px}
+#noteList .note-cmt-input{font-size:16px}
+#noteList .note-cmt-act{visibility:hidden}
+#noteList .cmt-open .note-cmt-act{visibility:visible}
+@media(max-width:365px){#pane-notes{padding-inline:12px}#pane-notes #noteFilterRow button{padding-inline:7px}#noteList .kj-card{padding:14px}#noteList :is(.kj-dots,.kj-star){width:33px}}
+#pane-notes .notes-sum-count{display:inline;margin:0 0 0 3px}
+#kjStats{border:0;background:none;color:var(--nj2);font:inherit;padding:0 0 0 7px;vertical-align:middle;min-height:38px}
+#kjStats svg{width:16px;height:16px}
+#kjStats[aria-expanded=true]{color:var(--nja)}
+#kjOptions .kj-month{margin-right:auto;color:var(--nj);font-weight:720;font-size:14px}
+#kjOptions:has(.kj-month){margin:13px 1px 6px}
+#kjOptions #kjDaily{font-size:12px;color:var(--nja)}
+#pane-notes #noteFilterRow .note-type-seg-btn:not(.active),#pane-notes #noteFilterRow .note-fav-toggle:not(.active){background:none;border:0;box-shadow:none;color:var(--nj2)}
+#pane-notes #noteFilterRow .note-fav-toggle:not(.active) svg{fill:none;stroke:currentColor}
+#pane-notes #noteFilterRow .note-fav-toggle.active svg{fill:var(--c-surface)}
+#pane-notes #noteFilterRow button{box-shadow:none;font-size:13px}
+#pane-notes .note-group-head .group-emph{color:var(--nj)}
+#pane-notes .note-sort-wrap{z-index:15}
+#pane-notes #kjOptions:empty{display:none}
+#pane-notes .kj-card .kj-prose{cursor:pointer}
+#noteList .kj-thread summary{width:fit-content}
+#noteList .kj-actions button:active{color:var(--nja)}
+#noteList .kj-id time{font-size:12px}
+@media(max-width:340px){#pane-notes #noteFilterRow button{font-size:12px;padding:0 6px}#kjBook{padding:0 9px}}
+#noteList .kj-card:not(.cmt-open) .note-cmt-act{display:none}
+</style>
 <dialog id="kc" aria-label="킵북 꾸미기">
 <div class="kc-head"><button aria-label="닫기" data-do="cancel">×</button><strong tabindex="-1" autofocus style="outline:none">킵북 꾸미기</strong><button data-do="reset">초기화</button></div>
 <div class="kc-model" aria-label="화면 미리보기"></div>
@@ -62049,21 +62225,24 @@ const groups=[
  ['책 상세',['stars','완독 별점','.bd-done-stars'],['buy','구매 링크','#bdBody .bd-buy-pair'],['own','소유 기록','#bdBody .bd-meta-row:has(.bd-meta-dot-acq)'],['review','독후감 카드','#bdBody .bd-section:has(#bdReviewCard)'],['session','타이머 세션','#bdBody .bd-section:has(#bdTmSessToggle,#bdTmSessAdd)']],
  classic?['통계',['habit','독서 유형','#rtypeCard'],['discover','취향 추천','#tasteInsight']]:['통계',['activity','월간 활동','#kbActivity'],['habit','독서 습관','#st2,#stNav button:nth-child(2)'],['taste','독서 취향','#st3,#stNav button:nth-child(3)'],['discover','새로운 발견','#st4,#stNav button:nth-child(4)']],
  ['목표',['monthly','이번 달 완독','#goalMonthly'],...classic?[]:[['plan','나의 완독 계획','#hgPlan'],['week','주간 · 연속 독서','#hgHabits'],['mine','나만의 목표','#hgMine']],['calendar','독서 캘린더','#pane-goals .heatmap-card'],['records','내 기록','#pane-goals .achv-card']],
- ['노트',['quote','오늘 다시 만난 문장','#noteDaily']]
+ ['노트',['quote','오늘 다시 만난 문장','#noteDaily,#kjDaily'],['njCarousel','책 표지 목록','#noteBookCarousel'],['njCover','노트별 책 표지','#noteList .kj-head .note-meta-cover'],['njSerif','인용문 명조체'],['njComments','코멘트 기본 펼침']]
 ];
 const fields=groups.flatMap(g=>g.slice(1)),names=['서재','통계','목표','노트','KEEP'],all=[0,1,2,3,4],valid=fields.map(f=>f[0]).concat(TAB_ORDER.slice(1));
-const presets=[['goals','sayu','timer','pace','month','due','buy','own','session','discover','habit','quote'],['sayu','buy','own'],[]];
+const presets=[['goals','sayu','timer','pace','month','due','buy','own','session','discover','habit','quote','njCarousel','njComments'],['sayu','buy','own','njCarousel','njComments'],[]];
 const css=document.createElement('style');document.head.append(css);
 let draft,theme,original,page,book,shown=0;
 function read(){
  let v={};try{v=JSON.parse(store.getItem(key))||{}}catch{}
  const order=[...new Set([...(Array.isArray(v.order)?v.order:[]),...all].filter(i=>all.includes(i)))];
  const off=new Set(valid.filter(x=>Array.isArray(v.off)&&v.off.includes(x)));
+ if(!v.journal){off.add('njCarousel');off.add('njComments')}
  try{if(store.getItem(tk)==='hide')off.add('timer');else off.delete('timer')}catch{}
  return {order,off};
 }
 const visible=d=>d.order.filter(i=>!d.off.has(TAB_ORDER[i]));
 function apply(d){
+ document.documentElement.classList.toggle('kj-sans',d.off.has('njSerif'));
+ document.documentElement.classList.toggle('kj-comments',!d.off.has('njComments'));
  kbVisible=visible(d);
  for(const [i,b] of tabBtns.entries()){
   for(const node of [b,panes[i]]){node.style.order=kbVisible.indexOf(i);node.toggleAttribute('data-kb-off',!kbVisible.includes(i))}
@@ -62079,7 +62258,7 @@ function apply(d){
  setTrackX(-kbVisible.indexOf(currentTabIdx)*paneWidth(),{instant:true});
  requestAnimationFrame(()=>{track.classList.remove('is-dragging');positionTabThumb()});
 }
-apply(read());
+apply(read());renderNotesTab();if(document.documentElement.classList.contains('kj-comments'))document.querySelectorAll('.kj-thread').forEach(x=>x.open=true);
 function toggle(k,label){return '<button role="switch" class="kc-switch" aria-checked="'+!draft.off.has(k)+'" data-flip="'+k+'">'+label+'<i></i></button>'}
 function preview(){
  const t=THEMES.find(t=>t.id===theme)||THEMES[0],v=visible(draft),model=dlg.querySelector('.kc-model');
@@ -62109,13 +62288,19 @@ document.getElementById('customOpen').onclick=()=>{
 function finish(save){
  stop(false);
  if(save){
-  try{store.setItem(key,JSON.stringify({order:draft.order,off:[...draft.off]}));if(draft.off.has('timer'))store.setItem(tk,'hide');else store.removeItem(tk);applyTheme(theme)}
+  try{store.setItem(key,JSON.stringify({journal:1,order:draft.order,off:[...draft.off]}));if(draft.off.has('timer'))store.setItem(tk,'hide');else store.removeItem(tk);applyTheme(theme)}
   catch{msg.textContent='저장 공간을 확인해 주세요.';return}
  }else applyTheme(original,false);
  dlg.close();unlockBodyScroll();
  if(save){
   const st=document.getElementById('bcTimerState');if(st)st.textContent=draft.off.has('timer')?'숨김':'표시';
-  apply(draft);renderLibraryCards();window.dispatchEvent(new Event('resize'));showToast('꾸미기 설정을 저장했어요');
+  const prev=document.documentElement.classList.contains('kj-comments');
+  apply(draft);renderLibraryCards();
+  if(prev!==document.documentElement.classList.contains('kj-comments')){
+    window.kjCommentState?.clear();
+    document.querySelectorAll('.kj-thread').forEach(x=>x.open=!prev);
+  }
+  renderNotesTab();requestAnimationFrame(kjMeasure);window.dispatchEvent(new Event('resize'));showToast('꾸미기 설정을 저장했어요');
  }else snapToTab(currentTabIdx)
 }
 let drag=null,frame=0;
@@ -62184,7 +62369,7 @@ dlg.onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  if(drag)return;const d=b.dataset;if(d.grip==null)msg.textContent='';
  if(d.do==='cancel'||d.do==='save')return finish(d.do==='save');
- if(d.do==='reset'){theme=THEMES[0].id;draft={order:all.slice(),off:new Set()};shown=0;applyTheme(theme,false);msg.textContent='처음 구성으로 돌아갑니다. 저장해야 적용돼요.'}
+ if(d.do==='reset'){theme=THEMES[0].id;draft={order:all.slice(),off:new Set(['njCarousel','njComments'])};shown=0;applyTheme(theme,false);msg.textContent='처음 구성으로 돌아갑니다. 저장해야 적용돼요.'}
  if(d.page!=null){page=+d.page;shown=0;return render(true)}
  if(d.tone!=null){theme=THEMES[+d.tone].id;applyTheme(theme,false)}
  if(d.pick!=null){draft={order:all.slice(),off:new Set(presets[+d.pick].filter(k=>valid.includes(k)))};shown=0}
