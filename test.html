@@ -24651,36 +24651,22 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
     </div>
 
     <!-- ═══ V2 시안 B: 활동 카드 (이번달 캘린더 + 월별 + 요일별) ═══ -->
-    <div class="stat-card-v2">
-      <div class="stat-card-v2-head">
-        <div class="stat-card-v2-bar"></div>
-        <div class="stat-card-v2-ttl">활동</div>
-      </div>
-
-      <!-- 이번달 캘린더 -->
-      <div class="stat-card-v2-row month-cal-nav-row">
-        <div class="month-cal-nav">
-          <button class="month-cal-nav-btn" type="button" onclick="monthCalNav(-1)" aria-label="이전 달">‹</button>
+    <div class="stat-card-v2" id="kbActivity">
+ <div class="ka-row"><div class="stat-card-v2-ttl">활동</div><div class="ka-nav">
+ <button class="month-cal-nav-btn" type="button" onclick="monthCalNav(-1)" aria-label="이전 달">‹</button>
           <button class="month-cal-label-btn" type="button" onclick="monthCalReset()" id="monthCalLabel" aria-label="이번달로 돌아가기">—</button>
           <button class="month-cal-nav-btn" type="button" id="monthCalNextBtn" onclick="monthCalNav(1)" aria-label="다음 달">›</button>
         </div>
-        <span class="stat-card-v2-v" id="monthCalSub">—</span>
-      </div>
-      <div class="month-cal" id="monthCal"></div>
-
-      <!-- 이번 달 누적 통계 (페이지 + 시간) — 타이머 세션 기반 -->
-      <div class="month-cal-footer" id="monthCalFooter"></div>
-
-
-      <div class="stat-card-v2-divider"></div>
-
-      <!-- 요일별 -->
-      <div class="stat-card-v2-row">
-        <span class="stat-card-v2-k">요일</span>
-        <span class="stat-card-v2-v" id="weekdayCardSub">—</span>
-      </div>
-      <div class="weekday-chart" id="weekdayChart"></div>
-      <div class="weekday-insight" id="weekdayInsight"></div>
+        </div>
+ <div id="monthCalFooter" aria-live="polite"></div>
+ <div id="monthCal"></div>
+ <div class="ka-key"><span id="monthCalSub"></span>적게<i></i><i></i><i></i>많이</div>
+ <div class="ka-row ka-break"><b>요일별 독서 <small>전체 기간</small></b>
+ <div class="ka-tabs" role="group" aria-label="요일별 집계 기준">
+ <button type="button" onclick="renderWeekdayChart('days')">독서일</button>
+ <button type="button" onclick="renderWeekdayChart('pages')">쪽수</button></div></div>
+ <div id="weekdayChart"></div><div aria-live="polite" id="weekdayInsight"></div>
+ <details class="ka-help"><summary>집계 기준</summary>달력 색은 해당 월의 하루 독서량을 비교한 값입니다. 완독일에는 표지나 진한 색을 표시합니다. 월간 쪽수와 시간은 타이머 기록만 합산합니다. 타이머가 없는 책은 달력과 요일별 통계에 독서 기간을 기준으로 추정한 값이 포함됩니다. 요일별 통계에서 추정 독서일은 책마다 따로 더합니다.</details>
     </div>
 
     <!-- v1.0.1 — 분류별 정리 (장르 + 논픽션 랭킹, 상위 5 + 더보기) -->
@@ -47531,26 +47517,18 @@ function computeWeekdayStats() {
   return { days: daysPerWeekday, pages: pagesPerWeekday };
 }
 
-function renderWeekdayChart() {
-  const s = computeWeekdayStats();
-  const labels = ['일', '월', '화', '수', '목', '금', '토']; // getDay 순서
-  const max = Math.max(1, ...s.days);
-  const peakIdx = s.days.indexOf(max);
 
-  const chartEl = document.getElementById('weekdayChart');
-  chartEl.innerHTML = labels.map((lbl, i) => {
-    const h = Math.max(4, (s.days[i] / max) * 88);
-    const isWeekend = i === 0 || i === 6;
-    const isPeak = i === peakIdx && max > 0;
-    return `
-      <div class="weekday-col">
-        <div class="weekday-bar ${isPeak ? 'peak' : ''}" style="height:${h}px">
-          ${s.days[i] > 0 ? `<div class="weekday-bar-val">${Math.round(s.pages[i])}p</div>` : ''}
-        </div>
-        <div class="weekday-label ${isWeekend ? 'weekend' : ''}">${lbl}</div>
-      </div>`;
-  }).join('');
-
+let kbWeekMode='days';
+function renderWeekdayChart(mode) {
+ if(mode==='days'||mode==='pages') kbWeekMode=mode;
+ const s=computeWeekdayStats(), pages=kbWeekMode==='pages', values=s[kbWeekMode].map(x=>Math.max(0,Math.round(x)||0));
+ const peak=Math.max(...values), labels='일월화수목금토'.split(''), unit=pages?'쪽':'일';
+ document.querySelectorAll('#kbActivity .ka-tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===Number(pages))));
+ const chart=document.getElementById('weekdayChart'), info=document.getElementById('weekdayInsight');
+ chart.innerHTML=labels.map((l,i)=>{
+  const n=values[i], h=n?Math.max(2,54*n/peak):0;
+  return '<div class="ka-col '+(peak&&n===peak?'ka-best':'')+'"><strong style="font-size:'+(String(n).length>5?9:11)+'px">'+n+'</strong><div><i style="height:'+h+'px"></i></div>'+l+'</div>';
+ }).join('');
   // 인사이트 문구
   const weekendDays = s.days[0] + s.days[6];
   const weekdayDays = s.days.slice(1, 6).reduce((a, b) => a + b, 0);
@@ -47559,25 +47537,9 @@ function renderWeekdayChart() {
   const weekendAvg = weekendDays ? Math.round(weekendPages / weekendDays) : 0;
   const weekdayAvg = weekdayDays ? Math.round(weekdayPages / weekdayDays) : 0;
 
-  const insightEl = document.getElementById('weekdayInsight');
-  if (max === 0) {
-    insightEl.innerHTML = '완독한 책이 쌓이면 요일별 패턴이 보여요';
-  } else {
-    const compareLine = weekendAvg && weekdayAvg
-      ? `주말 하루 <strong>${weekendAvg}p</strong> · 평일 <strong>${weekdayAvg}p</strong>`
-      : `독서 습관이 자리 잡고 있어요`;
-    insightEl.innerHTML = `
-      <div style="margin-bottom:4px">가장 많이 읽는 요일: <strong>${labels[peakIdx]}요일</strong></div>
-      <div>${compareLine}</div>`;
-  }
 
-  // V2 row 우측 부제 (간단 요약)
-  const sub = document.getElementById('weekdayCardSub');
-  if (sub) {
-    sub.textContent = max === 0
-      ? '기록 없음'
-      : `최다 ${labels[peakIdx]}요일 ${Math.round(s.pages[peakIdx])}p`;
-  }
+ const best=labels.filter((l,i)=>values[i]===peak);
+ info.innerHTML=peak?'<div><span>'+(best.length===7?'모든 요일 동일':best.length===1?best[0]+'요일 최다':'공동 최다 '+best.length+'개 요일')+'</span><b>'+peak.toLocaleString('ko-KR')+unit+'</b></div><div><span>독서일 평균</span>평일 <b>'+(weekdayDays?weekdayAvg+'쪽':'—')+'</b> · 주말 <b>'+(weekendDays?weekendAvg+'쪽':'—')+'</b></div>':'<span>'+(pages?'읽은 쪽수':'독서일')+' 기록이 없습니다.</span>';
 }
 
 /* v2.x — 독서 유형(시간대) 분류: 세션 start(HH:MM) 기준 주시간대 판정
@@ -49677,9 +49639,7 @@ function renderMonthCal() {
 
   // 라벨 갱신
   if (lbl) {
-    lbl.textContent = isViewingThisMonth
-      ? `이번달 · ${month + 1}월`
-      : (year === todayY ? `${month + 1}월` : `${year}.${month + 1}`);
+    lbl.textContent = year+'년 '+(month+1)+'월';
   }
 
   // 다음 버튼 비활성화 (이번달이거나 미래면)
@@ -49758,16 +49718,7 @@ function renderMonthCal() {
     if (a.pages > maxPages) maxPages = a.pages;
   });
 
-  if (sub) {
-    if (activeDays === 0) {
-      sub.textContent = '기록 없음';
-    } else {
-      const parts = [`${activeDays}일 독서`];
-      if (finishedTotal > 0) parts.push(`완독 ${finishedTotal}권`);
-      sub.textContent = parts.join(' · ');
-    }
-  }
-
+  if(sub) sub.textContent=activeDays?'날짜를 눌러 기록 보기':'이달의 독서 기록이 없습니다';
   // 그리드
   const dowLabels = ['일','월','화','수','목','금','토'];
   let html = '<div class="month-cal-grid">';
@@ -49814,8 +49765,7 @@ function renderMonthCal() {
     if (hasCover) {
       const cvUrl = esc(coverBook.coverUrl);
       const fbTitle = esc(coverBook.title || '');
-      inner =
-        `<div class="mc-cv">` +
+      inner = '<span class="ka-num">'+d+'</span>' + `<div class="mc-cv">` +
           `<img src="${cvUrl}" alt="" referrerpolicy="no-referrer" draggable="false" loading="lazy" ` +
             `onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">` +
           `<div class="mc-cv-fb" style="display:none">${fbTitle}</div>` +
@@ -49829,7 +49779,7 @@ function renderMonthCal() {
   cal.innerHTML = html;
 
   // 푸터: 이번 달 누적 (페이지 + 시간) — 타이머 세션 기반
-  _renderMonthCalFooter(year, month);
+  _renderMonthCalFooter(year, month, activeDays, finishedTotal);
 }
 
 /* ─── 캘린더 푸터 렌더: 이번 달 누적 페이지 + 시간 (타이머 세션 기반) ─── */
@@ -50021,7 +49971,7 @@ function _fmtSessionTime(min) {
   return h + 'h ' + m + 'm';
 }
 
-function _renderMonthCalFooter(year, month) {
+function _renderMonthCalFooter(year, month, activeDays, finishedTotal) {
   const el = document.getElementById('monthCalFooter');
   if (!el) return;
 
@@ -50034,35 +49984,14 @@ function _renderMonthCalFooter(year, month) {
   const sum = _sumSessionStats(sessions);
   const hasData = sessions.length > 0;
 
-  const pageVal = hasData
-    ? `${sum.pages}<span class="unit">p</span>`
-    : `<span class="empty">—</span>`;
-  const timeVal = hasData
-    ? _fmtSessionTime(sum.minutes).replace(/(\d+)(h|m)/g, '$1<span class="unit">$2</span>')
-    : `<span class="empty">—</span>`;
 
-  let html = `
-    <div class="month-cal-footer-grid">
-      <div class="month-cal-footer-col">
-        <div class="month-cal-footer-lbl">누적 페이지</div>
-        <div class="month-cal-footer-val ${hasData ? '' : 'empty'}">${pageVal}</div>
-      </div>
-      <div class="month-cal-footer-div"></div>
-      <div class="month-cal-footer-col">
-        <div class="month-cal-footer-lbl">누적 시간</div>
-        <div class="month-cal-footer-val ${hasData ? '' : 'empty'}">${timeVal}</div>
-      </div>
-    </div>`;
-
-  if (!hasData) {
-    html += `
-      <div class="timer-hint-box">
-        <span class="th-ic"><svg aria-hidden="true" viewBox="0 0 24 24" style="width:14px;height:14px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;"><use href="#i-play"/></svg></span>
-        <div><b>시네마 모드 타이머</b>로 읽으면 시간·페이지가 자동으로 기록돼요. 책 카드의 ▶ 버튼을 눌러 시작하세요.</div>
-      </div>`;
-  }
-
-  el.innerHTML = html;
+ const metrics=[
+ ['독서일',activeDays,'일'],['완독',finishedTotal,'권'],
+ ['읽은 쪽',hasData?sum.pages.toLocaleString('ko-KR'):'—',hasData?'쪽':''],
+ ['독서 시간',hasData?Math.floor(sum.minutes/60)+':'+String(Math.floor(sum.minutes%60)).padStart(2,'0'):'—','']
+ ];
+ const icons=['M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18M9 15l2 2 4-4','M5 20V5q0-2 2-2h12v14H8q-3 0-3 2.5T8 22h11M9 10l2 2 4-5','M12 7Q7 4 2 5v14q5-1 10 2 5-3 10-2V5q-5-1-10 2v14','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2'];
+ el.innerHTML=metrics.map(([label,value,unit],i)=>'<div><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[i]+'"/></svg>'+label+'</span><b style="font-size:'+(String(value).length>5?13:16)+'px">'+value+'<small>'+unit+'</small></b></div>').join('');
 }
 
 /* ─── 전체 렌더 ─── */
@@ -61679,5 +61608,45 @@ html[data-theme=midnight] #rtypeBody .rd-top{background:#203947;color:#faf2dc}
 .rd-top b{font-size:18px}
 .rd-scene{width:36%}
 }
-</style></body>
+</style><style>#kbActivity{--a:var(--kb-green);--i:var(--kb-ink);--s:var(--kp-sub);--p:color-mix(in srgb,var(--i) 5%,transparent);--m:color-mix(in srgb,var(--kb-tint) 52%,var(--a));color:var(--i);font-variant-numeric:tabular-nums}
+#kbActivity .ka-row,.ka-tabs,.ka-nav,.ka-key,#weekdayInsight{display:flex;align-items:center;justify-content:space-between;gap:4px}
+#kbActivity button{border:0;background:none;color:var(--i);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:0 6px;height:32px;width:auto;min-width:30px;margin:0}
+#kbActivity .month-cal-nav-btn{font-size:22px;font-weight:400;background:var(--p);border-radius:50%;width:32px}
+#kbActivity button:disabled{opacity:.32}
+#monthCalFooter{display:grid;grid-template-columns:1fr .86fr 1.16fr 1.12fr;margin:10px 0 12px;padding:11px 2px;background:color-mix(in srgb,var(--kb-tint) 58%,transparent);border-radius:14px;text-align:center}
+#monthCalFooter>div+div{border-left:1px solid var(--kp-line)}
+#monthCalFooter span{display:flex;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--s);font-weight:600;margin-bottom:4px}
+#monthCalFooter svg{width:14px;height:14px;stroke:var(--a);stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#monthCalFooter small{font-size:11px;margin-left:1px}
+#kbActivity .month-cal-grid,#weekdayChart{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+#kbActivity .month-cal-dow{color:var(--s);opacity:1;font-weight:600}
+#kbActivity .month-cal-cell:not(.empty){aspect-ratio:1.1;background:var(--p);border-radius:7px;color:var(--s);font-size:12px}
+#kbActivity .month-cal-cell.lvl-1,.ka-key i:first-of-type{background:var(--kb-tint);color:var(--i)}
+#kbActivity .month-cal-cell.lvl-2,.ka-key i:nth-of-type(2){background:var(--m);color:#092d29}
+#kbActivity .month-cal-cell:is(.lvl-3,.lvl-4),.ka-key i:last-of-type{background:var(--a);color:var(--c-surface)}
+#kbActivity .month-cal-cell.empty{aspect-ratio:1.1}
+#kbActivity .month-cal-cell.today{outline:2px solid #d18a34;outline-offset:-2px}
+#kbActivity .month-cal-cell.today:after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 2px #d18a34;border-radius:inherit}
+.ka-num{position:absolute;bottom:1px;left:1px;background:#122732df;color:white;border-radius:6px;padding:2px 4px;font-size:10px;z-index:1}
+.ka-key,.ka-help{font-size:10.5px;color:var(--s);margin-top:9px;line-height:1.6}
+.ka-key span{margin-right:auto}
+.ka-key i{width:10px;height:10px;border-radius:3px}
+.ka-break{margin:12px 0 10px;padding-top:12px;border-top:1px solid var(--kp-line);font-size:14px}
+.ka-break small{font-size:10px;font-weight:500;color:var(--s);margin-left:3px}
+.ka-tabs{background:var(--p);padding:2px;border-radius:18px;gap:0}
+#kbActivity .ka-tabs button{font-size:11px;height:27px;padding:0 11px;border-radius:15px}
+#kbActivity button[aria-pressed=true]{background:var(--a);color:var(--c-surface)}
+.ka-col{text-align:center;font-size:11px;font-weight:600}
+.ka-col>div{height:54px;display:flex;align-items:end;background:var(--p);margin:4px auto;width:65%;border-radius:6px 6px 2px 2px}
+.ka-col i{background:var(--m);width:100%;border-radius:inherit}
+.ka-best{color:var(--a)}
+.ka-best i{background:var(--a)}
+#weekdayInsight{justify-content:space-around;flex-wrap:wrap;background:var(--p);margin-top:11px;padding:9px 3px;text-align:center;border-radius:11px;font-size:12px}
+#weekdayInsight span{display:block;color:var(--s);font-size:11px;margin-bottom:3px}
+#weekdayInsight b{color:var(--a)}
+.ka-help summary{cursor:pointer}
+@media(max-width:359px){#monthCalFooter span{font-size:10px}#monthCalFooter svg{width:11px}#kbActivity .ka-tabs button{padding:0 8px}}
+[data-theme=midnight] #kbActivity .month-cal-cell.lvl-2{color:#031713;background:#72b9ad}[data-theme=midnight] #kbActivity .ka-key i:nth-of-type(2){background:#72b9ad}
+</style>
+</body>
 </html>
