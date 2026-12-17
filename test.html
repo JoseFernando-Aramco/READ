@@ -39653,17 +39653,11 @@ function renderLibraryCards() {
   const home = activeCat==='reading' && !_libEdit.active;
   const heroHtml = home && readingRaw.length ? renderNowHero(readingRaw) : '';
   const monthStripHtml = home ? `<section class="kb-month"><div class="kb-row"><span class="km-label">이번 달 독서<button id="msInfoBtn" type="button" aria-label="이번 달 요약 설명 보기"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9.5v4M10 6.3v.1"/></svg></button></span><button type="button" data-action="kb-shelf" class="km-link">내 책장<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></button></div>${renderMonthStrip()}</section>` : '';
-  // v1.x — 대여 반납 알림 바 (D-3 이내 책이 있을 때만 노출)
-  const returnAlertHtml = (typeof renderReturnAlertBar === 'function')
-    ? renderReturnAlertBar()
-    : '';
-
   // 편집 모드 하단 액션바 — body에 직접 마운트 (paneTrack의 transform 때문에 fixed가 깨지는 문제 회피)
   // 렌더 후 _libMountEditBar()로 body에 append
 
   container.innerHTML = `
     ${heroHtml}
-    ${returnAlertHtml}
     ${!home ? `<div class="kb-row kb-heading">${{done:'완독 책장',wish:'위시리스트',dropped:'하차한 책',reading:'독서 중'}[activeCat]}${!_libEdit.active?'<button data-action="kb-home">읽는 책　›</button>':''}</div>` : ""}
     ${monthStripHtml}
     ${tabsHtml}
@@ -48167,18 +48161,11 @@ function ddayStatus(targetDateStr, todayStr) {
   return { days, label: `D-${days}`, severity: 'normal' };
 }
 
-/* 대여 알림 바에 노출할 책들 (D-3 이내 + 연체) */
+/* 기기 현지 날짜 기준, 반납 전날과 당일만 알림 */
 function getReturnAlertBooks() {
-  if (!Array.isArray(BOOKS)) return [];
-  const today = _todayStr();
-  return BOOKS
-    .filter(b => b.acquisition === 'rent' && b.acqReturnDate && b.status !== 'done' && b.status !== 'dropped')
-    .map(b => ({ book: b, dday: ddayStatus(b.acqReturnDate, today) }))
-    .filter(x => x.dday && x.dday.days >= 0 && x.dday.days <= 3)  // v1.x — 0~3일만, 연체 제외
-    .sort((a, b) => a.dday.days - b.dday.days);
+  return getActiveRentBooks().filter(({dday}) => dday.days === 0 || dday.days === 1);
 }
 
-/* 대여 중인 모든 책 (통계 탭 카드용 — D-N 무관) */
 function getActiveRentBooks() {
   if (!Array.isArray(BOOKS)) return [];
   const today = _todayStr();
@@ -48201,37 +48188,6 @@ function renderRentDdayBadge(b) {
   if (dday.days < 0) return '';  // v1.x — 연체는 미노출
   return `<div class="bc-rent-dday sev-${dday.severity}" aria-label="반납 ${dday.label}">${dday.label}</div>`;
 }
-
-/* v1.x — 서재 상단 대여 반납 알림 바 HTML
-   B 시안: "🔔 반납 임박 · 사피엔스 (D-2) · +N권"
-   클릭 시 통계 탭으로 이동 */
-function renderReturnAlertBar() {
-  const items = getReturnAlertBooks();
-  if (items.length === 0) return '';
-  const first = items[0];
-  const ddayLabel = first.dday.label;
-  const restCount = items.length - 1;
-  const restSuffix = restCount > 0 ? ` · +${restCount}권` : '';
-  return `
-    <div class="return-alert-bar" onclick="window._goToRentStatCard && window._goToRentStatCard()">
-      <span class="return-alert-bar-icon"><svg aria-hidden="true" viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;"><use href="#i-bell"/></svg></span>
-      <span class="return-alert-bar-text">반납 임박 · <strong>${esc(first.book.title)} (${ddayLabel})</strong>${restSuffix}</span>
-      <span class="return-alert-bar-chevron">›</span>
-    </div>`;
-}
-
-/* 알림 바 클릭 → 통계 탭 이동 + 카드로 스크롤
-   v1.x — switchTab은 인덱스 인자 (0=서재, 1=통계, 2=목표, 3=노트) */
-window._goToRentStatCard = function() {
-  try {
-    if (typeof switchTab === 'function') switchTab(1);  // 통계 탭 인덱스
-    // 탭 전환 시 scrollTop이 0으로 가니까, 그 다음 카드로 스크롤
-    setTimeout(() => {
-      const el = document.getElementById('rentStatCard');
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 400);  // switchTab 애니메이션 + scrollTo 완료 후
-  } catch(e){}
-};
 
 /* v1.x — 책 상세 메타 row "소유" HTML
    - acquisition 없으면 "기록하기" 버튼
@@ -50012,24 +49968,39 @@ function renderAllStats() {
   try { renderGoalsPane();        } catch(e) { console.error('[goals]', e); }
 }
 
-/* v1.x — 곧 반납할 책 카드 (통계 탭, B 시안)
-   - 대여 중인 책 1권 이상이면 노출, 0권이면 카드 자체 숨김
-   - severity 정렬: overdue → urgent → warning → normal */
+/* 자정, 앱 복귀 및 페이지 복원 시 알림만 갱신합니다. */
+(function bindRentDateRefresh(){
+  let last = _todayStr(), timer;
+  function refresh(){
+    clearTimeout(timer);
+    const now = new Date(), today = _todayStr();
+    const next = new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+    timer = setTimeout(refresh, Math.max(1000,next-now+100));
+    if (today === last) return;
+    last = today;
+    renderRentStatCard();
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+  window.addEventListener('pageshow',refresh);
+  refresh();
+})();
 function renderRentStatCard() {
   const card = document.getElementById('rentStatCard');
   const list = document.getElementById('rentStatList');
   const sub = document.getElementById('rentStatSub');
   if (!card || !list) return;
   
-  const items = getActiveRentBooks();
+  const items = getReturnAlertBooks();
   
   if (items.length === 0) {
+    list.replaceChildren();
+    if (sub) sub.textContent='';
     card.style.display = 'none';
     return;
   }
   
   card.style.display = '';
-  if (sub) sub.textContent = `대여 중 ${items.length}권`;
+  if (sub) sub.textContent = `오늘·내일 ${items.length}권`;
   
   const PALETTE_DARK_LOCAL = (typeof PALETTE_DARK !== 'undefined') ? PALETTE_DARK : {};
   
@@ -61856,6 +61827,33 @@ html[data-theme=basic] .main-wrap nav.tab-bar{--dock-ink:#525b65;--lens:linear-g
 .hg-shelf img{filter:blur(4px) saturate(.82);opacity:.88}
 .hg-shelf button:after{border-top:2px double #ffffffa6}
 .hg-days i{font-size:12px;font-weight:600}
+
+/* Paint the wash once, across the grip and title, inside the sheet radius.
+   Panels with a scrollable body keep their existing scroll container. */
+:root body :is(#acqSheet,.acq-sheet,.pcsh-sheet,.bas-sheet,.settings-sheet,.dd-sheet,.tm-sheet,.na-sheet,.grp-sheet,.gra-sheet,.te-sheet,.av-sheet,.note-book-sheet,.lib-search-sheet,.qn-sheet){
+ background:linear-gradient(to bottom,transparent 0,var(--kp-base) 100px),var(--kp-wash);
+ background-clip:padding-box;
+}
+body .acq-sheet .acq-sheet-head,body .pcsh-sheet .pcsh-head,body .bas-sheet .bas-head,
+body .settings-sheet .settings-head,body .dd-sheet .dd-head,body .tm-sheet .tm-head,
+body .na-sheet .na-head,body .grp-sheet .grp-head,body .gra-sheet .gra-head,
+body .te-sheet .te-head,body .qn-sheet .qn-head{background:transparent!important}
+body .acq-sheet,body .grp-sheet,body .gra-sheet{overflow:hidden;isolation:isolate}
+body .acq-sheet .acq-sheet-body{min-height:0;overscroll-behavior:contain}
+body .acq-sheet .acq-hist-sub{overflow-wrap:anywhere;line-height:1.5;color:var(--kp-sub)}
+body .acq-sheet .acq-hist-row{padding:11px 0}
+body .acq-sheet .acq-hist-btn{width:32px;height:32px;color:var(--kp-sub)}
+body .acq-sheet .acq-hist-act{gap:6px}
+body .acq-sheet .acq-sheet-handle{margin:10px auto 0}
+body .acq-sheet .acq-sheet-head{padding:12px 20px 8px}
+body .acq-sheet .acq-sheet-footer{flex-shrink:0}
+body .manual-sheet{border-radius:0!important;overflow:hidden}
+body .manual-sheet .manual-frame{min-height:0}
+body .te-sheet,body .qn-sheet{max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain}
+body :is(.acq-hist-row,.note-book-sheet-row,.gra-row){border-radius:0!important}
+@media(max-width:359px){#goalCal .heatmap-month-label:last-child[style*="span 2"]{justify-self:end}}
+@media(max-width:600px){html{scrollbar-gutter:auto}}
+body .av-sheet .av-sheet-head{background:transparent!important}
 </style><script>;(()=>{
  const el=id=>document.getElementById(id),pane=el('pane-stats'),nav=el('stNav'),slot=el('stSlot'),blocks=[...pane.querySelectorAll('.st-block')];
  function toggle(id,fn){const btns=[...el(id).children];btns.forEach((btn,i)=>btn.onclick=()=>{btns.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));fn(i)})}
