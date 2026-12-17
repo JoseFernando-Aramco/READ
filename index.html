@@ -3014,30 +3014,7 @@ body:has(.lib-edit-bar) /* v2.2.x — 예시 서재 안내 (신규 유저 혼란
   min-width: 0;
 }
 /* v1.9.1 — 책 데이터 미완성 표시 (페이지·표지·가격·ISBN 중 누락 있을 때) */
-.book-card-incomplete-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--c-warning, #d97706);
-  margin-left: 4px;
-  position: relative;
-  vertical-align: middle;
-  flex-shrink: 0;
-}
-.book-card-incomplete-dot::before {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  border-radius: 50%;
-  background: var(--c-warning, #d97706);
-  opacity: 0;
-  animation: book-card-incomplete-pulse 2s ease-out infinite;
-}
-@keyframes book-card-incomplete-pulse {
-  0%   { transform: scale(0.8); opacity: 0.5; }
-  100% { transform: scale(2.4); opacity: 0; }
-}
+.book-card-missing { font-size:10px; color:var(--c-label); font-weight:500; margin-top:2px; }
 .book-card-meta {
   font-family: inherit;
   font-style: normal;
@@ -31299,6 +31276,7 @@ async function _fetchBookByIsbnForScan(isbn) {
       const item = (data.items && data.items[0]) || null;
       if (item) {
         const info = item.volumeInfo || {};
+        if (!kbGoogleEdition(isbn, info)) return null;
         return {
           title: info.title || '',
           author: Array.isArray(info.authors) ? info.authors.join(' · ') : '',
@@ -32214,6 +32192,7 @@ async function _fetchPagesByIsbn(isbn) {
     const data = await res.json();
     const items = data.items || [];
     for (const it of items) {
+      if (!kbGoogleEdition(clean,it.volumeInfo)) continue;
       const p = it?.volumeInfo?.pageCount;
       if (typeof p === 'number' && p > 0) return p;
     }
@@ -32476,7 +32455,7 @@ async function _backfillNewBook(newBookId, originalItem) {
         b.priceSource = 'worker';
         touched = true;
       }
-      if ((!b.pages || b.pages === 0) && typeof wb.pages === 'number' && wb.pages > 0) {
+      if ((!b.pages || b.pages === 0) && kbPageMatch(originalItem,wb) && typeof wb.pages === 'number' && wb.pages > 0) {
         b.pages = wb.pages;
         touched = true;
       }
@@ -32524,7 +32503,7 @@ async function _backfillNewBook(newBookId, originalItem) {
   }
   if (needPages()) {
     try {
-      const r = await _enrichBookItem(enrichBook, 'pages');
+      const r = shelfKey(originalItem) && await _enrichBookItem(enrichBook, 'pages');
       const b = find();
       if (b && (!b.pages || b.pages === 0) && r && r.value) {
         b.pages = r.value;
@@ -32537,6 +32516,7 @@ async function _backfillNewBook(newBookId, originalItem) {
 async function selectBook(normalizedBook) {
   // v1.10.0 — 즉시 confirm 화면 표시 + 백그라운드 정확한 메타데이터 보강
   BA.selected = { ...normalizedBook };
+  BA.pagesEdited = false;
   BA.pagesFromApi = !!normalizedBook.pages;
   BA.tagsSelected = [];
   BA.genreOff=false;
@@ -32565,14 +32545,11 @@ async function _enrichSelectedBookInBackground(originalBook) {
     const el = document.getElementById('enrichProgress');
     if (el) el.hidden = true;
   };
-  const isStale = () => !BA.selected ||
-    BA.selected.title !== originalBook.title ||
-    (BA.selected.isbn || '') !== (originalBook.isbn || '');
-
-  // 필요한 항목 (누락된 것만 보강)
+  const selectedAtStart = BA.selected;
+  const isStale = () => !BA.selected || BA.selected !== selectedAtStart;
   const needCover = () => !BA.selected.cover && !BA.selected.coverUrl;
   const needPrice = () => BA.selected.priceSales == null;
-  const needPages = () => !BA.selected.pages || BA.selected.pages === 0;
+  const needPages = () => !BA.pagesEdited && !BA.selected.pages;
 
   if (!needCover() && !needPrice() && !needPages()) {
     return;  // 이미 완벽 — 진행 표시 X
@@ -32610,7 +32587,7 @@ async function _enrichSelectedBookInBackground(originalBook) {
           }
           touched = true;
         }
-        if (needPages() && typeof workerBook.pages === 'number' && workerBook.pages > 0) {
+        if (needPages() && kbPageMatch(originalBook,workerBook) && typeof workerBook.pages === 'number' && workerBook.pages > 0) {
           BA.selected.pages = workerBook.pages;
           BA.pagesFromApi = true;
           touched = true;
@@ -32664,9 +32641,9 @@ async function _enrichSelectedBookInBackground(originalBook) {
       setProgress('조회 중…');
       try {
         enrichBook.isbn = BA.selected.isbn;
-        const r = await _enrichBookItem(enrichBook, 'pages');
+        const r = shelfKey(originalBook) && await _enrichBookItem(enrichBook, 'pages');
         if (isStale()) { hideProgress(); return; }
-        if (r && r.value) {
+        if (r && r.value && needPages()) {
           BA.selected.pages = r.value;
           BA.pagesFromApi = true;
           touched = true;
@@ -32679,6 +32656,7 @@ async function _enrichSelectedBookInBackground(originalBook) {
 
   // 미리보기 + input 필드 갱신
   if (touched) renderConfirm();
+  if (needPages() && document.getElementById('pagesHint')) document.getElementById('pagesHint').textContent='쪽수를 확인하지 못했어요. 가지고 계신 책의 쪽수를 입력해 주세요.';
 
   // 완료 표시
   const filled = [];
@@ -33010,6 +32988,8 @@ function renderConfirm() {
     pagesInput.placeholder = isWebnov ? '회차당 평균 분량 등 (선택)' : '예: 248';
     // 확정 시 BA.selected.pages 동기화를 위한 input 이벤트
     pagesInput.oninput = (e) => {
+      BA.pagesEdited = true;
+      if (pagesHint && !isWebnov) pagesHint.textContent = '직접 입력한 쪽수를 우선 사용해요';
       const v = parseInt(e.target.value, 10);
       if (!isNaN(v) && v > 0) BA.selected.pages = v;
       else if (e.target.value.trim() === '') BA.selected.pages = 0;
@@ -33037,7 +33017,9 @@ function renderConfirm() {
     }
   }
   if (pagesHint && !isWebnov) {
-    if (BA.pagesFromApi) {
+    if (BA.pagesEdited && BA.selected === b) {
+      pagesHint.textContent = '직접 입력한 쪽수를 우선 사용해요';
+    } else if (BA.pagesFromApi) {
       pagesHint.className = 'pages-hint';
       pagesHint.textContent = '검색 결과에서 가져온 값이에요. 실제와 다르면 수정하세요';
     } else if (b.isbn) {
@@ -34265,6 +34247,7 @@ function closeTitleEdit() {
     closeTitleEdit();
     if (BD.book && BD.book.id === b.id && typeof renderBookDetail === 'function') renderBookDetail();
     if (typeof renderLibraryCards === 'function') renderLibraryCards();
+    if (document.getElementById('libShelf')?.getClientRects().length) renderFinishedShelf();
     showToast('책 정보를 수정했어요');
   });
 })();
@@ -36771,17 +36754,13 @@ function _attachCoverLazyObserver(root) {
 
 /* 북 카드 하나 (커버 + 제목 + 메타) */
 /* v1.9.1 — 책 데이터 미완성 검사 (페이지·표지·가격·ISBN 중 하나라도 누락) */
-function isBookIncomplete(b) {
-  if (!b) return false;
-  // v1.10.1 — 웹소설은 페이지·표지·가격·ISBN 없는 게 정상 (회차 기반·직접 입력)
-  if (b.format === 'webnovel') return false;
-  // v1.10.1 — 직접 입력 책은 사용자가 의도적으로 비웠을 수 있으므로 경고 X
-  if (b.source === 'manual') return false;
-  if (!b.coverUrl) return true;
-  if (!b.pages || b.pages <= 0) return true;
-  if (b.priceSales == null || b.priceSales <= 0) return true;
-  if (!b.isbn) return true;
-  return false;
+function kbMissingInfo(b) {
+  if (!b || b.format === 'webnovel' || b.source === 'manual') return '';
+  const fields = [];
+  if (!(b.pages > 0)) fields.push('쪽수');
+  if (!b.coverUrl) fields.push('표지');
+  if (!b.isbn) fields.push('ISBN');
+  return fields.length ? '<div class="book-card-missing">'+fields.join('·')+' 미등록</div>' : '';
 }
 
 /* v1.11.0 — 묶음 스택 카드 렌더. cover 책 + 그룹 메타 + 묶음 안 책 전체를 받아 한 카드로. */
@@ -36924,7 +36903,8 @@ function renderBookCard(b, idx) {
         ${(b.status === 'done' && Array.isArray(b.rereads) && b.rereads.length > 0) ? `<div class="reread-badge" aria-label="${b.rereads.length + 1}회 완독">×${b.rereads.length + 1}</div>` : ''}
         ${renderRentDdayBadge(b)}
       </div>
-      <div class="book-card-title">${esc(b.title)}${isBookIncomplete(b) ? '<span class="book-card-incomplete-dot" title="페이지·표지·가격·ISBN 중 누락된 정보가 있어요"></span>' : ''}</div>
+      <div class="book-card-title">${esc(b.title)}</div>
+      ${kbMissingInfo(b)}
       <div class="book-card-meta">${meta}</div>
       ${dropReasonLine}
     </div>`;
@@ -55194,9 +55174,11 @@ function shelfGeometry({ front, width, height, pages, seed = 0 }) {
   const h = 39 + Math.abs(seed % 4);
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const measured = width > 0 && height > 0;
-  const estimate = front ? h * 0.68 :
-    clamp(6.5 + (Number(pages) || 260) / 130, 7, 12);
-  const w = measured ? clamp(h * width / height, 2.5, front ? h * 0.8 : 14) : estimate;
+  // 책등은 입력 쪽수 기준. 쪽수 미상일 때만 이미지 비율 사용.
+  const p = Number(pages);
+  const w = front ? (measured ? clamp(h * width / height, 2.5, h * .8) : h * .68)
+    : p > 0 ? clamp(2.5 + p * .02, 3.7, 14)
+    : measured ? clamp(h * width / height, 2.5, 14) : 7.7;
   return { h, w };
 }
 function shelfSeed(book) {
@@ -55364,7 +55346,7 @@ function _shelfLoadSpine(book, el, gen) {
       try { el.classList.remove('kbs-real', 'kbs-vol'); const g2 = shelfGeometry({ front: el.classList.contains('kbs-front'), pages: book.pages, seed: shelfSeed(book), width: 0, height: 0 }); el.style.setProperty('--kbs-width', g2.w + 'cqw'); shelfFallback(book, el, _shelfHue(book)); } catch (e) {}
     };
     const vol = kbVolume({
-      title: book.title, spine: true, ratio: w / h,
+      title: book.title, spine: true, ratio: g.w / g.h,
       src: `${ALADIN_PROXY_URL}/img?url=${encodeURIComponent(url)}`,
       onFailure: restore,
     });
@@ -57034,7 +57016,7 @@ async function _imFinalizeInner() {
         // pages는 마지막. cover/price 호출 시 부가로 받은 isbn 활용 가능 (ItemLookUp 폴백)
         if (!book.pages || book.pages === 0) {
           const r = await _enrichBookItem(book, 'pages');
-          if (r) { book.pages = r.value; touchedAuto = true; applyExtras(r.matched); }
+          if (r && !book.pages) { book.pages = r.value; touchedAuto = true; applyExtras(r.matched); }
         }
       } catch (e) { /* 조용히 실패 */ }
 
@@ -58185,7 +58167,16 @@ const ENRICH_SOURCE_FN = {
   google: typeof _searchGoogle === 'function' ? _searchGoogle : null,
 };
 
+function kbPageMatch(book, other) {
+  const key = shelfKey(book);
+  return !!key && key === shelfKey(other);
+}
+function kbGoogleEdition(isbn, info) {
+  const key = shelfIsbn(isbn);
+  return !!key && (info?.industryIdentifiers || []).some(x=>shelfIsbn(x.identifier)===key);
+}
 async function _enrichBookItem(book, item) {
+  if (item === 'pages' && !shelfKey(book)) return null;
   if (!book || !book.title) return null;
   const priority = ENRICH_PRIORITY[item];
   if (!priority) return null;
@@ -58203,7 +58194,10 @@ async function _enrichBookItem(book, item) {
 
       // ISBN 매칭 우선, 없으면 첫 결과 사용하되 제목 유사도 검증
       let matched = null;
-      if (cleanIsbn) {
+      if (item === 'pages') {
+        matched = results.find(r=>kbPageMatch(book,r) && r.pages>0);
+        if (!matched) continue;
+      } else if (cleanIsbn) {
         matched = results.find(r => (r.isbn || '').replace(/[-\s]/g, '') === cleanIsbn);
       }
       if (!matched) {
@@ -58255,16 +58249,6 @@ async function _enrichBookItem(book, item) {
         const p = await _fetchPagesFromAladin({ isbn: cleanIsbn });
         if (typeof p === 'number' && p > 0) {
           return { value: p, source: 'aladin_lookup_isbn', matched: null };
-        }
-      } catch (e) { /* 다음 */ }
-    }
-    // 2차: 알라딘 ItemLookUp + title (ISBN 없거나 가짜거나 ISBN으로 못 받음)
-    if (book.title && typeof _fetchPagesFromAladin === 'function') {
-      try {
-        const titleQ = book.author ? `${book.title} ${book.author}` : book.title;
-        const p = await _fetchPagesFromAladin({ title: titleQ });
-        if (typeof p === 'number' && p > 0) {
-          return { value: p, source: 'aladin_lookup_title', matched: null };
         }
       } catch (e) { /* 다음 */ }
     }
@@ -58355,7 +58339,7 @@ async function _bfStart() {
       // 페이지수 보강 — 알라딘 → 구글 순차 + ItemLookUp 폴백 (cover/price 보강에서 받은 isbn 활용)
       if (opts.pages && (!b.pages || b.pages === 0)) {
         const r = await _enrichBookItem(b, 'pages');
-        if (r) {
+        if (r && !b.pages) {
           b.pages = r.value;
           cntPages++; touched = true;
           if (enrichExtras(b, r.matched)) touched = true;
