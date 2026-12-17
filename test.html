@@ -24526,7 +24526,15 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
       <span class="demo-banner-txt">지금 보이는 책들은 <b>예시 서재</b>예요 — 둘러보신 뒤 지워도 돼요</span>
       <button type="button" class="demo-banner-btn" id="demoBannerClear">한 번에 지우기</button>
     </div>
-    <div class="library-cards" id="libCards">
+    <div class="rent-stat-card" id="rentStatCard" style="display:none;">
+      <div class="rent-stat-head">
+        <div class="rent-stat-title">곧 반납할 책</div>
+        <div class="rent-stat-sub" id="rentStatSub">—</div>
+      </div>
+      <div class="rent-stat-list" id="rentStatList">
+        
+      </div>
+    </div><div class="library-cards" id="libCards">
       <!-- JS 동적 렌더 · renderLibraryCards() -->
     </div><!-- /.library-cards -->
 
@@ -24583,11 +24591,8 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
   </section>
 
   <!-- ═══════════ [TAB 2] 통계 ═══════════ -->
-  <section class="pane" id="pane-stats">
-
-    <!-- ═══ V1 · Annual Ledger Hero (blue gradient) ═══ -->
-    <!-- 통계 연간 기록 히어로 (시안 B · 미니멀 인라인) -->
-    <div class="al-hero" id="annualHero">
+  <section class="pane" id="pane-stats"><div id="stSlot"><nav id="stNav" aria-label="통계 바로가기"><button type="button">기록</button><button type="button">습관</button><button type="button">취향</button><button type="button">발견</button></nav></div><div class="st-block" id="st1"><div class="st-title"><h2>독서 기록</h2><small>연도별 · 월별</small></div>
+<div class="al-hero" id="annualHero">
       <div class="al-top">
         <div class="al-yearpill">
           <button class="al-yearbtn" id="annualYearPrev" aria-label="이전 연도">‹</button>
@@ -24611,49 +24616,17 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
         <div class="al-stat-div"></div>
         <div class="al-stat al-stat-r"><div class="al-stat-v"><span id="annualReadDays">—</span><span class="al-unit">일</span></div><div class="al-stat-l">독서일</div></div>
       </div>
-      <div class="al-report">
-        <button class="al-report-link" id="mrEnterBtn" role="button" tabindex="0" aria-label="독서 리포트 보기">독서 리포트 보기 →</button>
-      </div>
-    </div>
-<section class="stat-card-v2 kx-monthly">      <div class="stat-card-v2-row" id="monthlyHead">
+      <section class="stat-card-v2 kx-monthly">      <div class="stat-card-v2-row" id="monthlyHead">
         <span class="stat-card-v2-k">월별 완독</span>
         <span class="stat-card-v2-v">—</span>
       </div>
       <div class="monthly-chart" id="monthlyChart"></div>
       <div class="monthly-labels" id="monthlyLabels"></div>
-</section>
-
-    <!-- ═══ v2.x — 독서 유형(시간대) ═══ -->
-    <div class="rtype-card" id="rtypeCard">
-      <div class="rtype-head">
-        <div class="rtype-bar"></div>
-        <div class="rtype-ttl">독서 유형</div><select id="rdDemo" aria-label="시간대 유형 예시 보기"><option value="-1">시간대 예시 보기</option><option value="0">새벽형 예시</option><option value="1">아침형 예시</option><option value="2">점심형 예시</option><option value="3">저녁형 예시</option><option value="4">올빼미형 예시</option><option value="5">올데이형 예시</option></select>
+</section><div class="al-report">
+        <button class="al-report-link" id="mrEnterBtn" role="button" tabindex="0" aria-label="독서 리포트 보기">독서 리포트 보기 →</button>
       </div>
-      <div id="rtypeBody"></div>
-    </div>
-
-    <!-- ═══ v2.6 — KEEPSTSELLER (멤버들이 많이 읽는 책 TOP 5) ═══ -->
-    <div class="kst-card" id="kstCard" hidden></div>
-
-    <!-- ═══ 명예의 전당 링크 (v2.4 — 한 줄 간소화, 서재 탭 명예의 전당 뷰와 중복이라 축소) ═══ -->
-    <button class="stats-hall-slim" id="statsHallLink" type="button">
-      <span class="hall-slim-star">★</span> 명예의 전당<span id="statsHallSub"></span> <span class="hall-slim-arrow">›</span>
-    </button>
-
-    <!-- v1.x — 곧 반납할 책 (대여 책이 1권 이상 있을 때만 노출, JS에서 display 토글) -->
-    <div class="rent-stat-card" id="rentStatCard" style="display:none;">
-      <div class="rent-stat-head">
-        <div class="rent-stat-title">곧 반납할 책</div>
-        <div class="rent-stat-sub" id="rentStatSub">—</div>
-      </div>
-      <div class="rent-stat-list" id="rentStatList">
-        <!-- JS 렌더 · renderRentStatCard() -->
-      </div>
-    </div>
-
-    <!-- ═══ V2 시안 B: 활동 카드 (이번달 캘린더 + 월별 + 요일별) ═══ -->
-    <div class="stat-card-v2" id="kbActivity">
- <div class="ka-row"><div class="stat-card-v2-ttl">활동</div><div class="ka-nav">
+    </div><div class="stat-card-v2" id="kbActivity">
+ <div class="ka-row"><div class="stat-card-v2-ttl">월간 활동</div><div class="ka-nav">
  <button class="month-cal-nav-btn" type="button" onclick="monthCalNav(-1)" aria-label="이전 달">‹</button>
           <button class="month-cal-label-btn" type="button" onclick="monthCalReset()" id="monthCalLabel" aria-label="이번달로 돌아가기">—</button>
           <button class="month-cal-nav-btn" type="button" id="monthCalNextBtn" onclick="monthCalNav(1)" aria-label="다음 달">›</button>
@@ -24661,34 +24634,37 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
         </div>
  <div id="monthCalFooter" aria-live="polite"></div>
  <div id="monthCal"></div>
- <div class="ka-key"><span id="monthCalSub"></span>적게<i></i><i></i><i></i>많이</div>
- <div class="ka-row ka-break"><b>요일별 독서 <small>전체 기간</small></b>
+ <div class="ka-key"><span id="monthCalSub"></span>적게<i></i><i></i><i></i>많이</div><details class="ka-help"><summary>집계 기준</summary>달력 색은 해당 월의 하루 독서량을 비교한 값입니다. 완독일에는 표지나 진한 색을 표시합니다. 월간 쪽수와 시간은 타이머 기록만 합산합니다. 타이머가 없는 책은 달력에 독서 기간을 기준으로 추정한 값이 포함됩니다. </details>
+    </div>
+</div>
+<div class="st-block" id="st2"><div class="st-title"><h2>독서 습관</h2><small>전체 기간</small></div>
+<div class="rtype-card" id="rtypeCard">
+      <div class="rtype-head">
+        <div class="rtype-bar"></div>
+        <div class="rtype-ttl">독서 유형</div><select id="rdDemo" aria-label="시간대 유형 예시 보기"><option value="-1">시간대 예시 보기</option><option value="0">새벽형 예시</option><option value="1">아침형 예시</option><option value="2">점심형 예시</option><option value="3">저녁형 예시</option><option value="4">올빼미형 예시</option><option value="5">올데이형 예시</option></select>
+      </div>
+      <div id="stSwitch"><div class="st-choice" id="stWhen" role="group" aria-label="시간대별 또는 요일별"><button type="button" aria-pressed="true">시간대별</button><button type="button" aria-pressed="false">요일별</button></div><div id="stTime"></div><div id="stWeek" hidden><div class="ka-row ka-break"><b>요일별 독서 <small>전체 기간</small></b>
  <div class="ka-tabs" role="group" aria-label="요일별 집계 기준">
  <button type="button" onclick="renderWeekdayChart('days')">독서일</button>
  <button type="button" onclick="renderWeekdayChart('pages')">쪽수</button></div></div>
- <div id="weekdayChart"></div><div aria-live="polite" id="weekdayInsight"></div>
- <details class="ka-help"><summary>집계 기준</summary>달력 색은 해당 월의 하루 독서량을 비교한 값입니다. 완독일에는 표지나 진한 색을 표시합니다. 월간 쪽수와 시간은 타이머 기록만 합산합니다. 타이머가 없는 책은 달력과 요일별 통계에 독서 기간을 기준으로 추정한 값이 포함됩니다. 요일별 통계에서 추정 독서일은 책마다 따로 더합니다.</details>
-    </div>
-
-    <!-- v1.0.1 — 분류별 정리 (장르 + 논픽션 랭킹, 상위 5 + 더보기) -->
-    <div id="tpCat" class="stat-card-v2">
+ <div id="weekdayChart"></div><div aria-live="polite" id="weekdayInsight"></div><small>타이머 기록이 없는 책은 독서 기간으로 추정하며, 추정 독서일은 책마다 따로 더합니다.</small></div></div><div id="rtypeBody"></div>
+    </div><div id="tpPace" class="stat-card-v2 stat-card-v2-pace">
       <div class="stat-card-v2-head">
         <div class="stat-card-v2-bar"></div>
-        <div class="stat-card-v2-ttl">분류별 정리</div>
+        <div class="stat-card-v2-ttl">페이스</div>
+        <span class="stat-card-v2-v" id="paceCardSub" style="margin-left:auto;"></span>
       </div>
-      <div class="cat-stat-list" id="catStatList">
-        <!-- JS 렌더 · renderCategoryStats() -->
-      </div>
+      <div class="pace-grid" id="paceGrid"></div>
     </div>
-
-    <!-- ═══ V2 시안 B: 취향 카드 (장르 + 별점) ═══ -->
-    <div id="tpTaste" class="stat-card-v2">
+</div>
+<div class="st-block" id="st3"><div class="st-title"><h2>독서 취향</h2><small>전체 기간</small></div>
+<div id="tpTaste" class="stat-card-v2">
       <div class="stat-card-v2-head">
         <div class="stat-card-v2-bar"></div>
-        <div class="stat-card-v2-ttl">취향</div>
+        <div class="stat-card-v2-ttl">장르 분석</div><div class="st-choice" id="stScope" role="group" aria-label="완독 또는 독서중 포함"><button type="button" aria-pressed="true">완독</button><button type="button" aria-pressed="false">독서중 포함</button></div>
       </div>
 
-      <!-- 장르 도넛 -->
+      
       <div class="stat-card-v2-row" id="genreHead">
         <span class="stat-card-v2-k">장르 비중</span>
         <span class="stat-card-v2-v">—</span>
@@ -24702,48 +24678,35 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
         </div>
         <div class="donut-legend" id="genreLegend"></div>
       </div>
-      <div id="kbGenreActions"></div>
-
-      <div class="stat-card-v2-divider"></div>
-
-      <!-- 별점 분포 -->
-      <div class="stat-card-v2-row" id="ratingHead">
+      <details class="st-fold"><summary>장르별 대표 도서</summary><div id="stGenreList"></div></details>
+ <details class="st-fold"><summary>분류별 정리 및 편집 <small>전체 서재</small></summary><div id="kbGenreActions"></div><div id="tpCat" class="stat-card-v2">
+      <div class="stat-card-v2-head">
+        <div class="stat-card-v2-bar"></div>
+        <div class="stat-card-v2-ttl">분류별 정리</div>
+      </div>
+      <div class="cat-stat-list" id="catStatList">
+        
+      </div>
+    </div></details></div><div class="stat-card-v2" id="stRating"><div class="stat-card-v2-row" id="ratingHead">
         <span class="stat-card-v2-k">별점 분포</span>
         <span class="stat-card-v2-v">—</span>
       </div>
       <div class="rating-hist" id="ratingHist"></div>
-    </div>
-
-    <!-- ═══ 취향 인사이트 (균형 + 추천) ═══ -->
-    <div class="taste-insight" id="tasteInsight"></div>
-
-    <!-- ═══ V2 시안 B: 페이스 카드 (4 셀 통합) ═══ -->
-    <div id="tpPace" class="stat-card-v2 stat-card-v2-pace">
-      <div class="stat-card-v2-head">
-        <div class="stat-card-v2-bar"></div>
-        <div class="stat-card-v2-ttl">페이스</div>
-        <span class="stat-card-v2-v" id="paceCardSub" style="margin-left:auto;"></span>
-      </div>
-      <div class="pace-grid" id="paceGrid"></div>
-    </div>
-
-    <!-- ═══ v1.6.0 — 하차 통계 (책갈피 책 분석) ═══ -->
-    <!-- 하차 책이 0권이면 JS에서 display:none 처리 -->
     <div class="drop-stat-card" id="dropStatCard" style="display:none">
       <div class="drop-stat-head">
         <div class="drop-stat-bar"></div>
         <div class="drop-stat-ttl"><svg class="ic"><use href="#i-bookmark"/></svg> 책갈피</div>
         <span class="drop-stat-sub" id="dropStatSub">—</span>
       </div>
-      <!-- 요약: 완독 vs 하차 -->
-      <div class="drop-stat-summary" id="dropStatSummary"></div>
-      <!-- 사유 도넛 -->
-      <div class="drop-stat-donut-wrap" id="dropStatDonutWrap"></div>
-      <!-- 인사이트 -->
-      <div class="drop-stat-insight" id="dropStatInsight"></div>
-    </div>
-
-  </section>
+      <div id="dropStatSummary"></div>
+      <div id="dropStatInsight"></div>
+      <div id="dropStatDonutWrap"></div>
+    </div></div>
+</div>
+<div class="st-block" id="st4"><div class="st-title"><h2>새로운 발견</h2><small></small></div>
+<div class="taste-insight" id="tasteInsight"></div><div class="kst-card" id="kstCard" hidden></div><p class="st-empty">완독한 책과 취향이 비슷한 위시 도서가 생기면 여기에 추천해 드려요.</p>
+</div>
+</section>
 
   <!-- ═══════════ [TAB 3] 목표 ═══════════ -->
 <style id="goalTilesCss">
@@ -39531,6 +39494,7 @@ function renderWishlistSection(wish, trailing = '', subLabel = '', headerBtn = '
 }
 
 function renderLibraryCards() {
+  renderRentStatCard();
   const container = document.getElementById('libCards');
   if (!container) return;
   try { _syncDemoBanner(); } catch (e) {}
@@ -46557,13 +46521,14 @@ function ddBooksByDay(year, month, day) {
   });
   return result;
 }
-function ddBooksByTag(tagName) {
-  return kbStatsBooks().filter(b=>kbPrimary(b)===tagName);
+function stBooks(){return kbStatsBooks().filter(b=>b.status==='done'||document.getElementById('tpTaste').dataset.all==='1')}
+ function ddBooksByTag(tagName) {
+  return stBooks().filter(b=>kbPrimary(b)===tagName);
 }
 function ddBooksByTagEtc() {
-  const counts=kbGenreCounts(kbStatsBooks());
+  const counts=kbGenreCounts(stBooks());
   const topNames = new Set(Object.entries(counts).sort((a,b) => b[1] - a[1]).slice(0, 4).map(([n]) => n));
-  return kbStatsBooks().filter(b=>kbPrimary(b)&&!topNames.has(kbPrimary(b)));
+  return stBooks().filter(b=>kbPrimary(b)&&!topNames.has(kbPrimary(b)));
 }
 
 /* ─── 드릴다운 열기·닫기 ─── */
@@ -47538,7 +47503,7 @@ function renderWeekdayChart(mode) {
  if(mode==='days'||mode==='pages') kbWeekMode=mode;
  const s=computeWeekdayStats(), pages=kbWeekMode==='pages', values=s[kbWeekMode].map(x=>Math.max(0,Math.round(x)||0));
  const peak=Math.max(...values), labels='일월화수목금토'.split(''), unit=pages?'쪽':'일';
- document.querySelectorAll('#kbActivity .ka-tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===Number(pages))));
+ document.querySelectorAll(':is(#kbActivity,#stWeek) .ka-tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===Number(pages))));
  const chart=document.getElementById('weekdayChart'), info=document.getElementById('weekdayInsight');
  chart.innerHTML=labels.map((l,i)=>{
   const n=values[i], h=n?Math.max(2,54*n/peak):0;
@@ -48013,7 +47978,10 @@ function renderReadingTypeCard(){
  const label=!ready?'독서 시작 시각을 '+(RTYPE_MIN_SESSIONS-st.total)+'회 더 기록하면 유형이 나타나요.':opts[n].desc;
  const subtitle=!ready?'시작 기록 '+st.total+' / '+RTYPE_MIN_SESSIONS+'회':st.isAllday?'가장 높은 비중 '+Math.round(st.share*100)+'%':RTYPE_BANDS[n].short+' '+st.counts[n].toLocaleString()+'회 · '+Math.round(st.share*100)+'%';
  const chart=ready?`<div class="rd-caption"><b>독서 시작 시간대</b><span>${kbTimeDemo>=0?'예시 · ':''}총 ${st.total.toLocaleString()}회</span></div><div class="rd-chart">${st.counts.map((c,i)=>`<div class="rd-col ${n===i?'rd-peak':''}" aria-label="${RTYPE_BANDS[i].short} ${c}회"><strong>${c.toLocaleString()}</strong><div class="rd-track"><i style="height:${100*c/st.counts[st.peak]}%"></i></div><b>${RTYPE_BANDS[i].short}</b><small>${times[i]}시</small></div>`).join('')}</div>`:'';
- body.innerHTML=`<div class="rd-top rd-t${n}"><div><b>${title}</b><p>${label}</p><strong>${subtitle}</strong></div>${kbTimeArt(n)}</div>${chart}<div class="rd-caption"><b>독서 습관</b><span>완독한 책 기준</span></div>${_renderRdnaGrid()}`;
+ const sw=document.getElementById("stSwitch");sw.remove();
+ body.innerHTML=`<div class="rd-top rd-t${n}"><div><b>${title}</b><p>${label}</p><strong>${subtitle}</strong></div>${kbTimeArt(n)}</div><div class="rd-caption"><b>독서 습관</b><span>완독한 책 기준</span></div>${_renderRdnaGrid()}`;
+ body.querySelector('.rd-top').after(sw);
+ document.getElementById('stTime').innerHTML=chart||'<p class="st-empty">시작 시각 기록이 더 필요해요.</p>';
  const picker=document.getElementById('rdDemo');
  if(picker){picker.value=String(kbTimeDemo);picker.onchange=()=>{kbTimeDemo=Number(picker.value);renderReadingTypeCard()}}
 }
@@ -50723,9 +50691,9 @@ function getRecommendedWishlist() {
 }
 
 /* 완독 책의 태그 분포 (점유율 내림차순) */
-function getTagDistribution(year) {
+function getTagDistribution(year,source) {
   if (typeof BOOKS === 'undefined' || !Array.isArray(BOOKS)) return [];
-  let done = BOOKS.filter(b => b.status === 'done');
+  let done = source || BOOKS.filter(b => b.status === 'done');
   if (year != null) {
     done = done.filter(b => {
       if (!b.dateEnd) return false;
@@ -50768,38 +50736,38 @@ const TASTE_TAG_COLORS = [
 ];
 
 function renderTasteInsight() {
-  const wrap = document.getElementById('tasteInsight');
+  const rec=document.getElementById('tasteInsight'),wrap=document.getElementById('stGenreList');
   if (!wrap) return;
 
   const doneCount = BOOKS.filter(b => b.status === 'done').length;
-  const dist = getTagDistribution();
+  const dist = getTagDistribution(null,stBooks());
   const recommended = getRecommendedWishlist().slice(0, 3);
-
-  if (doneCount < 3) {
-    wrap.innerHTML = '';
-    return;
-  }
 
   let html = '';
 
-  if (dist.length > 0) {
-    html += `<div class="taste-insight-h"><svg class="ic"><use href="#i-target"/></svg> 장르 균형</div>`;
-    html += `<div class="taste-insight-sub">완독한 책의 대표 장르 분포예요</div>`;
-    html += `<div class="balance-card">`;
-    dist.slice(0, 6).forEach((d, i) => {
-      const color = 'var(--kb-green)';
-      html += `
-        <div class="balance-bar-row">
-          <div class="balance-bar-label">#${esc(d.tag)}</div>
-          <div class="balance-bar-track"><div class="balance-bar-fill" style="width: ${d.pct}%; background: ${color};"></div></div>
-          <div class="balance-bar-pct">${d.pct}%</div>
-        </div>`;
+  if(dist.length){
+    const n=dist.reduce((a,d)=>a+d.count,0);
+    html+='<section class="gb-wrap"><div class="gb-head"><b>장르 균형</b><span>분류된 책 '+n+'권</span></div>';
+    html+='<div class="gb-meta"><strong>'+dist.length+'개 장르</strong><span>대표 장르 기준</span></div><div class="gb-grid">';
+    const groups=new Map();
+    for(const book of stBooks()){
+      const tag=kbPrimary(book);
+      if(!tag)continue;
+      if(!groups.has(tag))groups.set(tag,[]);
+      groups.get(tag).push(book);
+    }
+    dist.forEach((d,i)=>{
+      const book=groups.get(d.tag)?.find(b=>b.coverUrl);
+      const cover=book?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+esc(book.coverUrl)+'" onerror="this.remove()">':'';
+      html+='<button type="button" class="gb-genre" data-genre-index="'+i+'" '+(i>=6?'hidden':'')+'><span class="gb-cover"><svg class="ic" aria-hidden="true"><use href="#i-books"/></svg>'+cover+'</span><span class="gb-desc"><b>'+esc(d.tag)+'</b><span>'+d.count+'권 <em>'+d.pct+'%</em></span><i><u style="width:'+100*d.count/n+'%"></u></i></span></button>';
     });
-    html += `</div>`;
-    html += `<div class="balance-comment"><svg class="ic"><use href="#i-message"/></svg> ${esc(getBalanceComment(dist, doneCount))}</div>`;
+    html+='</div>';
+    if(dist.length>6)html+='<button type="button" aria-expanded="false" class="gb-more">나머지 '+(dist.length-6)+'개 장르 보기</button>';
+    html+='</section>';
   }
-
-  if (recommended.length > 0 && recommended[0]._recScore > 0) {
+  wrap.innerHTML=html||'<p class="st-empty">분류된 책이 없어요.</p>';
+  html='';
+  if (doneCount>=3 && recommended.length > 0 && recommended[0]._recScore > 0) {
     html += `<div class="taste-insight-h"><svg class="ic"><use href="#i-books"/></svg> 다음 책 어때요?</div>`;
     html += `<div class="taste-insight-sub">완독한 책과 비슷한 결의 위시리스트예요</div>`;
     html += `<div class="taste-rec-row">`;
@@ -50821,9 +50789,21 @@ function renderTasteInsight() {
     html += `</div>`;
   }
 
-  wrap.innerHTML = html;
+  rec.innerHTML = html;
 
-  wrap.querySelectorAll('[data-action="open-detail"]').forEach(card => {
+  wrap.querySelectorAll('.gb-genre').forEach(btn=>btn.onclick=()=>{
+    const d=dist[Number(btn.dataset.genreIndex)];
+    const books=stBooks().filter(b=>kbPrimary(b)===d.tag);
+    openDrillDown(d.tag,'총 '+books.length+'권',books,b=>b.dateEnd?String(b.dateEnd).slice(0,10):'');
+  });
+  const more=wrap.querySelector('.gb-more');
+  if(more)more.onclick=()=>{
+    const expand=more.getAttribute('aria-expanded')!=='true';
+    wrap.querySelectorAll('.gb-genre').forEach((b,i)=>b.hidden=i>=6&&!expand);
+    more.setAttribute('aria-expanded',String(expand));
+    more.textContent=expand?'접기':'나머지 '+(dist.length-6)+'개 장르 보기';
+  };
+  rec.querySelectorAll('[data-action="open-detail"]').forEach(card => {
     card.addEventListener('click', () => {
       const id = parseInt(card.dataset.bookId, 10);
       if (id) openBookDetail(id);
@@ -50832,7 +50812,7 @@ function renderTasteInsight() {
 }
 
 function renderGenreDonut() {
-  const counts=kbGenreCounts(kbStatsBooks());
+  const counts=kbGenreCounts(stBooks());
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
 
   const COLORS = [100,76,55,37,21].map(n=>'color-mix(in srgb,var(--kb-green) '+n+'%,var(--c-surface))');
@@ -50843,7 +50823,7 @@ function renderGenreDonut() {
   if (restSum > 0) slices.push(['기타', restSum]);
 
   const total = slices.reduce((s, [, v]) => s + v, 0) || 1;
-  const bookCount = BOOKS.filter(b => b.status === 'done' || b.status === 'reading').length;
+  const bookCount = stBooks().length;
 
   // 도넛 conic-gradient
   const donut = document.getElementById('genreDonut');
@@ -50866,7 +50846,7 @@ function renderGenreDonut() {
   const legend = document.getElementById('genreLegend');
   kbGenreActions();
   const desc=document.querySelector('#genreHead .stat-card-v2-v');
-  if(desc)desc.textContent='독서 중·완독 '+bookCount+'권 · '+Object.keys(counts).length+'개 장르';
+  if(desc)desc.textContent='총 '+bookCount+'권 · '+Object.keys(counts).length+'개 장르';
   if (!slices.length) {
     legend.innerHTML = '<div style="color:var(--c-muted);font-size:11px;padding:8px">분류된 장르가 아직 없어요</div>';
     return;
@@ -50875,7 +50855,7 @@ function renderGenreDonut() {
     const pct = Math.round(count / total * 100);
     const tag = TAGS[name];
     const icon = tagMark(name) ? `${tagMark(name)} ` : '';
-    const isEtc = name === '기타';
+    const isEtc = i===4 && restSum>0;
     const dataAttr = isEtc ? 'data-dd-tag-etc="1"' : `data-dd-tag="${esc(name)}"`;
     return `
       <div class="legend-row" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" ${dataAttr}>
@@ -60773,131 +60753,58 @@ function renderDropStatCard() {
   const total = done.length + dropped.length;
   const dropPct = total > 0 ? (dropped.length / total * 100) : 0;
 
-  // ─── 서브타이틀 ───
-  const sub = document.getElementById('dropStatSub');
-  if (sub) sub.textContent = `${dropped.length}권 · 완독 대비 ${dropPct.toFixed(1)}%`;
-
-  // ─── 요약 (완독 vs 하차) ───
-  const summary = document.getElementById('dropStatSummary');
-  if (summary) {
-    summary.innerHTML = `
-      <div class="drop-stat-summary-item done">
-        <div class="drop-stat-summary-label">
-          <svg class="ic" aria-hidden="true"><use href="#i-check-circle"/></svg>완독
-        </div>
-        <div class="drop-stat-summary-value">${done.length}</div>
-        <div class="drop-stat-summary-sub">전체의 ${total > 0 ? (done.length / total * 100).toFixed(1) : 0}%</div>
-      </div>
-      <div class="drop-stat-summary-item dropped">
-        <div class="drop-stat-summary-label">
-          <svg class="ic" aria-hidden="true"><use href="#i-bookmark"/></svg>하차
-        </div>
-        <div class="drop-stat-summary-value">${dropped.length}</div>
-        <div class="drop-stat-summary-sub">완독 대비 ${dropPct.toFixed(1)}%</div>
-      </div>`;
-  }
-
-  // ─── 사유 도넛 ───
-  // 모든 하차 책의 reasons + customReasons 합산
-  // 인라인 라벨 매핑 (외부 const TDZ 회피 — renderAllStats가 선언 전 호출됨)
-  const PRESET_LABELS = {
-    taste: '취향 안 맞음', boring: '재미 없음', translation: '번역이 별로',
-    hard: '너무 어려움', expectation: '기대와 다름', distracted: '글이 산만함',
-    urgent: '더 급한 책 생김', lazy: '손이 안 감',
+  document.getElementById('dropStatSub').textContent='완독·하차 '+total+'권 기준';
+  const summary=document.getElementById('dropStatSummary');
+  summary.innerHTML='<div class="gb-counts">'+[done,dropped].map((list,i)=>
+    '<button type="button" '+(!list.length?'disabled':'')+'><span>'+(i?'하차':'완독')+'</span><b>'+list.length+'권</b><em>'+(list.length/total*100).toFixed(1)+'%</em></button>'
+  ).join('')+'</div><div class="gb-ratio"><i style="width:'+(100-dropPct)+'%"></i></div>';
+  const stop=b=>{
+    const page=b.dropped?.atPage;
+    if(!(Number(b.pages)>0)||page==null||page===''||!Number.isFinite(Number(page))||Number(page)<0||Number(page)>Number(b.pages))return null;
+    return Number(page)/Number(b.pages)*100;
   };
-  const reasonCounts = {};
-  dropped.forEach(b => {
-    const dd = (b.dropped && typeof b.dropped === 'object') ? b.dropped : {};
-    (dd.reasons || []).forEach(rid => {
-      const label = PRESET_LABELS[rid] || rid;
-      reasonCounts[label] = (reasonCounts[label] || 0) + 1;
-    });
-    (dd.customReasons || []).forEach(label => {
-      reasonCounts[label] = (reasonCounts[label] || 0) + 1;
-    });
+  const stopText=b=>stop(b)==null?'':Math.round(stop(b))+'%';
+  summary.querySelectorAll('button').forEach((btn,i)=>btn.onclick=()=>{
+    const books=i?dropped:done;
+    openDrillDown(i?'하차한 책':'완독한 책',books.length+'권',books,i?stopText:b=>b.dateEnd?String(b.dateEnd).slice(0,10):'');
   });
-
-  const sortedReasons = Object.entries(reasonCounts).sort((a, b) => b[1] - a[1]);
-  const top = sortedReasons.slice(0, 4);
-  const rest = sortedReasons.slice(4);
-  const restSum = rest.reduce((s, [, v]) => s + v, 0);
-  const slices = [...top];
-  if (restSum > 0) slices.push(['기타', restSum]);
-
-  const totalCount = slices.reduce((s, [, v]) => s + v, 0);
-  const COLORS = ['#5C5247', '#B8956A', '#A1887F', '#D4C5B5', '#E5E8EB'];
-
-  const donutWrap = document.getElementById('dropStatDonutWrap');
-  if (donutWrap) {
-    if (totalCount === 0) {
-      donutWrap.innerHTML = '';
-    } else {
-      // SVG 도넛 (stroke-dasharray 방식)
-      let offset = 25; // 12시 방향 시작
-      const circles = slices.map(([_, v], i) => {
-        const pct = (v / totalCount) * 100;
-        const dash = pct;
-        const gap = 100 - pct;
-        const c = `<circle cx="21" cy="21" r="15.915" fill="transparent" stroke="${COLORS[i] || '#E5E8EB'}" stroke-width="6" stroke-dasharray="${dash} ${gap}" stroke-dashoffset="${offset}" transform="rotate(-90 21 21)"/>`;
-        offset = (offset - pct) % 100;
-        if (offset < -100) offset += 100;
-        return c;
-      }).join('');
-
-      const legend = slices.map(([label, v], i) => {
-        const pct = ((v / totalCount) * 100).toFixed(0);
-        return `<div class="drop-stat-legend-item">
-          <span class="drop-stat-legend-dot" style="background:${COLORS[i] || '#E5E8EB'}"></span>
-          <span class="drop-stat-legend-label">${esc(label)}</span>
-          <span class="drop-stat-legend-pct">${pct}%</span>
-        </div>`;
-      }).join('');
-
-      donutWrap.innerHTML = `
-        <div class="drop-stat-donut-row">
-          <svg class="drop-stat-donut" viewBox="0 0 42 42">
-            <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#F2F4F6" stroke-width="6"/>
-            ${circles}
-            <text x="21" y="20" text-anchor="middle" font-size="6.5" font-weight="800" fill="var(--c-text)">${dropped.length}권</text>
-            <text x="21" y="26" text-anchor="middle" font-size="3" fill="var(--c-label)">하차 사유</text>
-          </svg>
-          <div class="drop-stat-legend">${legend}</div>
-        </div>`;
+  const values=dropped.map(stop).filter(v=>v!=null);
+  const avg=values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length):null;
+  const insight=document.getElementById('dropStatInsight');
+  insight.innerHTML=avg===null?'<span>멈춘 쪽수를 기록하면 평균 지점이 표시됩니다.</span>':
+    '<div class="gb-head"><span>평균 멈춤 지점</span><b>'+avg+'%</b></div><div class="gb-ruler"><i style="width:'+avg+'%"></i><svg viewBox="0 0 14 20" style="left:'+avg+'%" aria-hidden="true"><path d="M1 1H13V19L7 15 1 19Z"/></svg></div><div class="gb-scale"><span>시작</span><span>쪽수 기록 '+values.length+'권 기준</span><span>끝</span></div>';
+  const names={taste:'취향 안 맞음',boring:'재미 없음',translation:'번역이 별로',hard:'너무 어려움',expectation:'기대와 다름',distracted:'글이 산만함',urgent:'더 급한 책 생김',lazy:'손이 안 감'};
+  const reasons=new Map();
+  for(const b of dropped){
+    const d=b.dropped||{};
+    const labels=[...(Array.isArray(d.reasons)?d.reasons:[]).map(k=>Object.hasOwn(names,k)?names[k]:k),...(Array.isArray(d.customReasons)?d.customReasons:[])];
+    for(const label of new Set(labels.map(v=>String(v).trim()).filter(Boolean))){
+      if(!reasons.has(label))reasons.set(label,[]);
+      reasons.get(label).push(b);
     }
   }
-
-  // ─── 인사이트 ───
-  const insight = document.getElementById('dropStatInsight');
-  if (insight) {
-    // 평균 멈춤 지점 계산
-    const pcts = dropped
-      .filter(b => b.pages > 0)
-      .map(b => {
-        const dd = b.dropped || {};
-        return ((dd.atPage || 0) / b.pages) * 100;
-      });
-    const avgStopPct = pcts.length ? Math.round(pcts.reduce((s, p) => s + p, 0) / pcts.length) : null;
-
-    // 가장 흔한 사유
-    const topReason = sortedReasons[0] ? sortedReasons[0][0] : null;
-
-    let insightText = '';
-    if (avgStopPct !== null && topReason) {
-      insightText = `평균 <strong>${avgStopPct}% 지점</strong>에서 책갈피를 꽂으셨어요. 가장 많은 사유는 <strong>"${esc(topReason)}"</strong>입니다.`;
-    } else if (avgStopPct !== null) {
-      insightText = `평균 <strong>${avgStopPct}% 지점</strong>에서 책갈피를 꽂으셨어요.`;
-    } else if (topReason) {
-      insightText = `가장 많은 사유는 <strong>"${esc(topReason)}"</strong>입니다.`;
-    } else {
-      insightText = `하차 ${dropped.length}권을 책갈피해두셨어요.`;
-    }
-
-    insight.innerHTML = `
-      <div class="drop-stat-insight-icon"><svg aria-hidden="true" viewBox="0 0 24 24" style="width:14px;height:14px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;"><use href="#i-info"/></svg></div>
-      <div class="drop-stat-insight-text">${insightText}</div>`;
+  const rows=[...reasons].sort((a,b)=>b[1].length-a[1].length);
+  const sum=rows.reduce((a,r)=>a+r[1].length,0);
+  const why=document.getElementById('dropStatDonutWrap');
+  why.innerHTML='<div class="gb-head"><b>하차 사유</b><span>'+(sum?'복수 선택 · 총 '+sum+'건':'기록 없음')+'</span></div>';
+  rows.forEach(([label,books],i)=>{
+    const btn=document.createElement('button');
+    btn.type='button';btn.className='gb-why';btn.hidden=i>=4;
+    btn.innerHTML='<span>'+esc(label)+'</span><i><u style="width:'+100*books.length/sum+'%"></u></i><b>'+books.length+'건</b><em>'+Math.round(100*books.length/sum)+'%</em>';
+    btn.onclick=()=>openDrillDown(label,'하차 '+books.length+'권',books,stopText);
+    why.append(btn);
+  });
+  if(rows.length>4){
+    const btn=document.createElement('button');
+    btn.type='button';btn.className='gb-more';
+    const toggle=expanded=>{
+      btn.setAttribute('aria-expanded',String(expanded));
+      btn.textContent=expanded?'접기':'나머지 '+(rows.length-4)+'개 사유 보기';
+      why.querySelectorAll('.gb-why').forEach((el,i)=>el.hidden=!expanded&&i>=4);
+    };
+    toggle(false);btn.onclick=()=>toggle(btn.getAttribute('aria-expanded')!=='true');why.append(btn);
   }
 }
-
 </script>
 
 <!-- ═══════════ Cloudflare Web Analytics ═══════════
@@ -61550,11 +61457,11 @@ html[data-theme=midnight] #rtypeBody .rd-top{background:#203947;color:#faf2dc}
 .rd-top b{font-size:18px}
 .rd-scene{width:36%}
 }
-</style><style>#kbActivity{--a:var(--kb-green);--i:var(--kb-ink);--s:var(--kp-sub);--p:color-mix(in srgb,var(--i) 5%,transparent);--m:color-mix(in srgb,var(--kb-tint) 52%,var(--a));color:var(--i);font-variant-numeric:tabular-nums}
-#kbActivity .ka-row,.ka-tabs,.ka-nav,.ka-key,#weekdayInsight{display:flex;align-items:center;justify-content:space-between;gap:4px}
-#kbActivity button{border:0;background:none;color:var(--i);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:0 6px;height:32px;width:auto;min-width:30px;margin:0}
+</style><style>:is(#kbActivity,#stWeek){--a:var(--kb-green);--i:var(--kb-ink);--s:var(--kp-sub);--p:color-mix(in srgb,var(--i) 5%,transparent);--m:color-mix(in srgb,var(--kb-tint) 52%,var(--a));color:var(--i);font-variant-numeric:tabular-nums}
+:is(#kbActivity,#stWeek) .ka-row,.ka-tabs,.ka-nav,.ka-key,#weekdayInsight{display:flex;align-items:center;justify-content:space-between;gap:4px}
+:is(#kbActivity,#stWeek) button{border:0;background:none;color:var(--i);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:0 6px;height:32px;width:auto;min-width:30px;margin:0}
 #kbActivity .month-cal-nav-btn{font-size:22px;font-weight:400;background:var(--p);border-radius:50%;width:32px}
-#kbActivity button:disabled{opacity:.32}
+:is(#kbActivity,#stWeek) button:disabled{opacity:.32}
 #monthCalFooter{display:grid;grid-template-columns:1fr .86fr 1.16fr 1.12fr;margin:10px 0 12px;padding:11px 2px;background:color-mix(in srgb,var(--kb-tint) 58%,transparent);border-radius:14px;text-align:center}
 #monthCalFooter>div+div{border-left:1px solid var(--kp-line)}
 #monthCalFooter span{display:flex;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--s);font-weight:600;margin-bottom:4px}
@@ -61576,8 +61483,8 @@ html[data-theme=midnight] #rtypeBody .rd-top{background:#203947;color:#faf2dc}
 .ka-break{margin:12px 0 10px;padding-top:12px;border-top:1px solid var(--kp-line);font-size:14px}
 .ka-break small{font-size:10px;font-weight:500;color:var(--s);margin-left:3px}
 .ka-tabs{background:var(--p);padding:2px;border-radius:18px;gap:0}
-#kbActivity .ka-tabs button{font-size:11px;height:27px;padding:0 11px;border-radius:15px}
-#kbActivity button[aria-pressed=true]{background:var(--a);color:var(--c-surface)}
+:is(#kbActivity,#stWeek) .ka-tabs button{font-size:11px;height:27px;padding:0 11px;border-radius:15px}
+:is(#kbActivity,#stWeek) button[aria-pressed=true]{background:var(--a);color:var(--c-surface)}
 .ka-col{text-align:center;font-size:11px;font-weight:600}
 .ka-col>div{height:54px;display:flex;align-items:end;background:var(--p);margin:4px auto;width:65%;border-radius:6px 6px 2px 2px}
 .ka-col i{background:var(--m);width:100%;border-radius:inherit}
@@ -61587,7 +61494,7 @@ html[data-theme=midnight] #rtypeBody .rd-top{background:#203947;color:#faf2dc}
 #weekdayInsight span{display:block;color:var(--s);font-size:11px;margin-bottom:3px}
 #weekdayInsight b{color:var(--a)}
 .ka-help summary{cursor:pointer}
-@media(max-width:359px){#monthCalFooter span{font-size:10px}#monthCalFooter svg{width:11px}#kbActivity .ka-tabs button{padding:0 8px}}
+@media(max-width:359px){#monthCalFooter span{font-size:10px}#monthCalFooter svg{width:11px}:is(#kbActivity,#stWeek) .ka-tabs button{padding:0 8px}}
 [data-theme=midnight] #kbActivity .month-cal-cell.lvl-2{color:#031713;background:#72b9ad}[data-theme=midnight] #kbActivity .ka-key i:nth-of-type(2){background:#72b9ad}
 #kbActivity .month-cal-cell.has-cover{background:color-mix(in srgb,var(--kb-tint) 55%,transparent)}
 #kbActivity .has-cover .mc-cv{inset:3px 2px 15px;background:transparent;border-radius:0;box-shadow:none;overflow:visible;display:flex;align-items:center;justify-content:center}
@@ -61601,7 +61508,7 @@ html[data-theme=midnight] #rtypeBody .rd-top{background:#203947;color:#faf2dc}
 }
 [data-theme=midnight] #pane-stats{--stats-mid:var(--c-terra-500);--stats-on-mid:var(--c-surface)}
 #pane-stats .rc-banner,#pane-stats #annualHero .rc-tab-btn{background:linear-gradient(115deg,var(--c-terra-900),var(--c-terra-700))}
-#pane-stats #kbActivity{--m:var(--stats-mid)}
+#pane-stats :is(#kbActivity,#stWeek){--m:var(--stats-mid)}
 #pane-stats #kbActivity .month-cal-cell.lvl-2,#pane-stats #kbActivity .ka-key i:nth-of-type(2){background:var(--m);color:var(--stats-on-mid)}
 #pane-stats #kbActivity .month-cal-cell.today{outline-color:var(--kb-ink)}
 #pane-stats #kbActivity .month-cal-cell.today:after{box-shadow:inset 0 0 0 2px var(--kb-ink),inset 0 0 0 3px var(--c-surface)}
@@ -61745,6 +61652,114 @@ html[data-theme=basic] .main-wrap nav.tab-bar{--dock-ink:#525b65;--lens:linear-g
 #tasteInsight .featured .taste-rec-title:before{content:'★ ';color:var(--kb-green)}
 #tpTaste #ratingHead .stat-card-v2-v{overflow-wrap:anywhere;white-space:normal}
 #tpTaste .tp-rating:disabled{opacity:1}
-</style>
+#pane-stats :is(#tasteInsight,#stGenreList,#dropStatCard){--gb-bg:color-mix(in srgb,var(--kb-ink) 4.5%,var(--c-surface));font-variant-numeric:tabular-nums;color:var(--kb-ink)}
+#pane-stats #dropStatCard{border:none;border-radius:20px;padding:15px;box-shadow:var(--kp-shade)}
+.gb-head,.gb-counts,.gb-counts button,.gb-scale{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.gb-head b{font-size:17px;letter-spacing:-.04em}
+.gb-head span,#dropStatSub,.gb-scale{font-size:11px;font-weight:500;color:var(--kp-sub)}
+.gb-wrap button,#dropStatCard button{font:inherit;cursor:pointer;border:0;color:inherit;padding:0;background:none;text-align:left}
+.gb-wrap{padding-bottom:15px;border-bottom:1px solid var(--kp-line)}
+.gb-wrap:only-child{border:none;padding:0}
+.gb-meta{display:flex;gap:7px;align-items:center;margin:8px 0 11px;font-size:11px;color:var(--kp-sub)}
+.gb-meta strong{color:var(--kb-green);padding:4px 8px;background:var(--kx-soft);border-radius:20px}
+.gb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.gb-wrap .gb-genre{display:flex;gap:9px;padding:9px;align-items:center;border-radius:12px;background:var(--gb-bg);min-width:0}
+.gb-cover{width:30px;height:44px;position:relative;background:var(--kb-tint);color:var(--kb-green);border-radius:2px 4px 4px 2px;display:grid;place-items:center;box-shadow:0 1px 3px #0002;overflow:hidden}
+.gb-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--gb-bg)}
+.gb-cover svg{width:16px;height:16px}
+.gb-desc{min-width:0;flex:1}
+.gb-desc b{font-size:13px;overflow-wrap:anywhere;line-height:1.3}
+.gb-desc span{display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px;font-size:11px;font-weight:650;color:var(--kb-green)}
+.gb-desc em,.gb-why em,.gb-counts em{font-size:11px;font-weight:500;color:var(--kp-sub);font-style:normal}
+.gb-desc i,.gb-why i,.gb-ratio{display:block;background:var(--kp-line);height:4px;overflow:hidden;border-radius:6px}
+.gb-desc u,.gb-why u,.gb-ratio i{display:block;height:100%;background:var(--kb-green);border-radius:inherit}
+.gb-wrap .gb-more,#dropStatCard .gb-more{display:block;text-align:center;font-size:12px;font-weight:650;color:var(--kb-green);background:var(--kx-soft);border-radius:10px;width:100%;padding:9px;margin-top:10px}
+#dropStatCard .drop-stat-ttl{display:flex;align-items:center;gap:5px}
+#dropStatCard .drop-stat-ttl svg{width:17px;height:18px;color:var(--kb-green)}
+#dropStatCard .gb-counts button{font-size:12px;font-weight:550}
+.gb-counts b{font-size:15px}
+.gb-ratio{height:9px;margin:7px 0 16px;background:color-mix(in srgb,var(--kb-green) 30%,var(--c-surface))}
+.gb-ratio i{border-radius:0}
+#dropStatInsight{padding:12px 14px;background:var(--kx-soft);border-radius:13px;font-size:12px}
+#dropStatInsight .gb-head span{font-size:13px;font-weight:650;color:var(--kb-ink)}
+#dropStatInsight b{color:var(--kb-green);font-size:20px}
+.gb-ruler{margin:11px 4px 6px;background:var(--kp-line);height:15px;position:relative}
+.gb-ruler i{background:var(--kb-green);display:block;height:100%}
+.gb-ruler:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 2px,var(--kx-soft) 2px 5px)}
+.gb-ruler svg{position:absolute;width:15px;height:22px;top:-5px;transform:translateX(-50%);z-index:1;fill:var(--kb-green);stroke:var(--c-surface);stroke-width:1.2}
+.gb-scale{font-size:10px}
+#dropStatDonutWrap .gb-head{margin:16px 0 5px}
+#dropStatDonutWrap .gb-head b{font-size:14px}
+#dropStatCard .gb-why{display:grid;grid-template-columns:38% 1fr 35px 36px;align-items:center;gap:6px;min-height:34px;width:100%;font-size:12px}
+.gb-why span{overflow-wrap:anywhere}
+.gb-why b,.gb-why em{text-align:right}
+.gb-why i{height:6px}
+.gb-wrap .gb-genre[hidden],#dropStatCard .gb-why[hidden]{display:none}
+.gb-wrap button:active,#dropStatCard button:active{opacity:.65}
+@media(max-width:355px){.gb-wrap .gb-genre{gap:6px;padding:7px}.gb-cover{width:24px;height:36px}.gb-counts button{gap:3px}.gb-counts b{font-size:13px}}
+#stSlot{height:47px}
+#stNav{display:flex;background:var(--c-canvas);height:47px;align-items:center;gap:4px;z-index:45;box-sizing:border-box;padding:5px 2px}
+#stNav button,.st-choice button{font:inherit;font-size:13px;font-weight:650;color:var(--kp-sub);background:transparent;border:0;border-radius:24px;padding:0 10px;height:34px;cursor:pointer;white-space:nowrap}
+#stNav button{flex:1}
+#stNav button[aria-current=true],.st-choice button[aria-pressed=true]{background:var(--kb-green);color:var(--c-surface)}
+.st-title,.st-choice{display:flex;align-items:center;justify-content:space-between}
+.st-title{padding:22px 3px 12px;color:var(--kb-ink)}
+#st1 .st-title{padding-top:13px}
+.st-title h2{font-size:20px;margin:0;letter-spacing:-.05em}
+.st-title small,.st-fold small,#stWeek small,.st-empty,#ratingHead .stat-card-v2-v{font-size:11px;color:var(--kp-sub);font-weight:500}
+.st-choice{margin-left:auto;border-radius:25px;background:var(--kx-soft);padding:3px;width:fit-content}
+.st-choice button{font-size:11px;height:28px}
+#stWhen{width:100%;margin:12px 0}
+#stWhen button{flex:1;font-size:12px}
+#stSwitch [hidden]{display:none!important}
+#stWeek .ka-break{margin:0;padding:4px 0;border:none}
+#stWeek small{line-height:1.6}
+#pane-stats #annualHero .kx-monthly,#pane-stats #stRating #dropStatCard,#pane-stats #tpTaste #tpCat{padding:15px 0 0;margin:14px 0 0;border:0;border-top:1px solid var(--kp-line);border-radius:0;box-shadow:none;background:none}
+#pane-stats #annualHero .kx-monthly{overflow:visible}
+#pane-stats #tpTaste .stat-card-v2-head{flex-wrap:wrap;gap:4px}
+#pane-stats #tpTaste #tpCat{padding-top:9px;margin-top:5px;border:none}
+.st-fold{border-top:1px solid var(--kp-line);margin-top:6px}
+.st-fold summary{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer;padding:13px 0;list-style:none}
+.st-fold summary::-webkit-details-marker{display:none}
+.st-fold summary:after{content:'＋';margin-left:auto;color:var(--kb-green)}
+.st-fold[open] summary:after{content:'−'}
+.st-fold:last-child:not([open]) summary{padding-bottom:3px}
+#stRating #ratingHead{flex-wrap:wrap;gap:5px;color:var(--kb-ink)}
+#ratingHead .stat-card-v2-k{font-size:16px}
+.st-empty{padding:15px;text-align:center;background:var(--kx-soft);border-radius:14px;font-size:13px;word-break:keep-all;line-height:1.6}
+#st4:has(#tasteInsight:not(:empty),#kstCard:not([hidden]))>.st-empty{display:none}
+#rentStatCard:has(+ #libCards[style*="display: none"]){display:none!important}
+#rentStatCard{margin:10px 0 15px;background:var(--c-surface);border-radius:18px;box-shadow:var(--kp-shade)}
+#rentStatList{max-height:188px;overflow:auto}
+#paneTrack:has(>#pane-stats.active)>.pane:not(#pane-stats){max-height:var(--st-limit,none);overflow:clip}
+#st4{padding-bottom:28px}
+#stNav[style*="fixed"]{box-shadow:0 5px 10px -8px var(--kp-sub)}
+#stNav[style*="fixed"]:before{content:"";position:absolute;inset:-2px -20px 0;background:var(--c-canvas);z-index:-1}
+</style><script>;(()=>{
+ const el=id=>document.getElementById(id),pane=el('pane-stats'),nav=el('stNav'),slot=el('stSlot'),blocks=[...pane.querySelectorAll('.st-block')];
+ function toggle(id,fn){const btns=[...el(id).children];btns.forEach((btn,i)=>btn.onclick=()=>{btns.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));fn(i)})}
+ toggle('stWhen',i=>{el('stWeek').hidden=!i;el('stTime').hidden=!!i});
+ toggle('stScope',i=>{el('tpTaste').dataset.all=String(i);renderGenreDonut();renderTasteInsight()});
+ const top=()=>Math.max(0,el('appHeader').getBoundingClientRect().bottom);
+ function sync(){
+  if(!pane.classList.contains('active')){if(nav.parentNode!==slot)slot.append(nav);nav.style.cssText="";return}
+  const r=slot.getBoundingClientRect(),y=top();
+  if(r.top<y&&r.width){
+   if(nav.parentNode===slot)document.body.append(nav);
+   nav.style.cssText='position:fixed;top:'+y+'px;left:'+r.left+'px;width:'+r.width+'px';
+  }else if(nav.parentNode!==slot){slot.append(nav);nav.style.cssText=''}
+  let at=0;
+  blocks.forEach((b,i)=>{if(b.getBoundingClientRect().top<=y+70)at=i});
+  if(innerHeight+scrollY>=document.documentElement.scrollHeight-3)at=3;
+  [...nav.children].forEach((btn,i)=>btn.setAttribute('aria-current',String(i===at)));
+ }
+ let raf;function queue(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;sync()})}
+ new MutationObserver(sync).observe(pane,{attributes:true,attributeFilter:['class']});
+ new ResizeObserver(()=>{pane.parentNode.style.setProperty("--st-limit",pane.offsetHeight+"px");queue()}).observe(pane);
+ addEventListener('resize',queue);addEventListener('scroll',queue,{passive:true});
+ [...nav.children].forEach((btn,i)=>btn.onclick=()=>window.scrollTo({top:i===0?0:scrollY+blocks[i].getBoundingClientRect().top-top()-50,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}));
+ sync()
+})();
+</script>
 </body>
 </html>
