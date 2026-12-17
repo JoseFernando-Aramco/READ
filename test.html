@@ -51998,7 +51998,7 @@ function toggleNoteFavorite(id) {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   📤 노트 카드 공유 (v1.4.0) — 미니멀 티켓 디자인 (시안 B)
+   📤 노트 카드 공유 (v1.4.0) — 독서 노트 이미지
    상단 컬러 바 + 본문 + perforation + 시리얼 + 바코드
    월별 리더스 티켓과 같은 디자인 언어로 시리즈 응집력 유지
    ═══════════════════════════════════════════════════════════ */
@@ -52042,11 +52042,146 @@ function _h2cIgnoreAppRoot(targetEl) {
     try { return el.classList && el.classList.contains('main-wrap') && !el.contains(targetEl); } catch (e) { return false; }
   };
 }
-async function shareNoteCard(id, btnEl) {
-  if (typeof html2canvas === 'undefined') {
-    showToast('네트워크 확인 후 다시 시도해주세요');
-    return;
+// 공유용 독서 노트. 본문과 서지 정보만 공개하고 개인 메모와 댓글은 제외한다.
+async function kbNoteArt(book,note) {
+  const canvas=document.createElement('canvas'), c=canvas.getContext('2d');
+  const sans='"Pretendard","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif',serif='"Noto Serif KR","AppleMyungjo","Noto Serif CJK KR",serif';
+  const quote=note.type==='quote',review=note.type==='review';
+  const font=(sz,w=400,f=sans)=>w+' '+sz+'px '+f;
+  const wrap=(s,max,f,limit)=>{
+    c.font=f;
+    const lines=[];
+    for(const para of s.split('\n')){
+      let line='';
+      for(let word of para.trim().split(/\s+/)){
+        const next=line?line+' '+word:word;
+        if(c.measureText(next).width<=max){line=next;continue}
+        if(line)lines.push(line);
+        line='';
+        if(lines.length>=limit)return lines;
+        for(const char of word){
+          if(c.measureText(line+char).width>max){
+            lines.push(line);line='';
+            if(lines.length>=limit)return lines;
+          }
+          line+=char;
+        }
+      }
+      lines.push(line);
+      if(lines.length>=limit)break;
+    }
+    return lines;
+  };
+  let text=String(note.body||'').trim().replace(/\r\n?/g,'\n');
+  const heading=review&&text.match(/^([^\n]{1,42})\n\s*\n(?=\S)/);
+  if(heading)text=text.slice(heading[0].length);
+  const titleFont=font(57,700,serif),title=heading?wrap(heading[1],878,titleFont,5):[];
+  const bodyFont=quote?font(49,500,serif):font(text.length>480?37:41,400);
+  const step=quote?86:text.length>480?66:74;
+  const lines=wrap(text,900,bodyFont,95);
+  let cut=lines.length>94;
+  if(cut)lines.length=94;
+  c.font=titleFont;
+  const head=title.length?235+title.length*83+(c.measureText(title.at(-1)).width>735?64:0):205;
+  let y=head+(quote?152:88);
+  const rows=[];
+  for(const line of lines){
+    if(line)rows.push([line,y]);
+    y+=line?step:step*.53;
   }
+  if(cut)y+=60;
+  const rule=Math.max(quote?636:565,y+27),height=rule+353;
+  canvas.width=1080;canvas.height=height;
+  let cover=null,inks=['#22645e','#a8cec2'];
+  const src=String(book.coverUrl||'');
+  if(src){
+    const base=typeof ALADIN_PROXY_URL==='string'?ALADIN_PROXY_URL:'';
+    const urls=base&&/^https?:/i.test(src)&&!src.startsWith(base+'/img?')?[base+'/img?url='+encodeURIComponent(src),src]:[src];
+    for(const url of urls){
+      try{
+        const img=await new Promise((ok,no)=>{
+          const i=new Image(),t=setTimeout(no,2600);
+          i.crossOrigin='anonymous';
+          i.onerror=()=>{clearTimeout(t);no()};
+          i.onload=()=>{clearTimeout(t);ok(i)};
+          i.src=url;
+        });
+        const s=document.createElement('canvas');s.width=54;s.height=80;
+        const a=s.getContext('2d');a.drawImage(img,0,0,54,80);
+        const pixels=a.getImageData(0,0,54,80).data;
+        cover=img;
+        if(typeof kbTwoInks==='function')inks=kbTwoInks(pixels)||inks;
+        break;
+      }catch{}
+    }
+  }
+  function tint(col,base,alpha){
+    c.save();c.fillStyle=base;c.fillRect(0,0,1,1);c.globalAlpha=alpha;c.fillStyle=col;c.fillRect(0,0,1,1);
+    const rgb=c.getImageData(0,0,1,1).data;c.restore();return 'rgb('+[...rgb].slice(0,3)+')';
+  }
+  const accent=tint(inks[0],'#10242b',.32),pale=tint(inks[1],'#fff',.24);
+  const ink='#19252a',muted='#627075';
+  function put(str,x,y,f,color=ink,track=0){
+    c.fillStyle=color;c.font=f;
+    if(!track)return c.fillText(str,x,y);
+    for(const char of str){c.fillText(char,x,y);x+=c.measureText(char).width+track}
+  }
+  function path(d,col,alpha=1){
+    c.save();c.globalAlpha=alpha;c.fillStyle=col;c.fill(new Path2D(d));c.restore();
+  }
+  c.fillStyle='white';c.fillRect(0,0,1080,height);
+  const wash=c.createLinearGradient(0,0,970,head);
+  wash.addColorStop(0,'#f6f9f9');wash.addColorStop(1,pale);
+  c.fillStyle=wash;c.fillRect(0,0,1080,head);
+  c.save();c.translate(0,head);
+  c.beginPath();c.arc(898,-97,49,0,Math.PI*2);c.fillStyle='#fffcf1';c.fill();
+  path('M320 0 Q500 -12 713 -66 T1080 -42 V0Z',inks[0],.15);
+  path('M495 0 C770 -16 805 -130 1080 -98 V0Z',inks[1],.33);
+  path('M665 0 C845 -17 908 -87 1080 -69 V0Z',accent,.29);
+  path('M801 0 C955 -14 954 -53 1080 -52 V0Z',accent,.56);
+  c.restore();
+  path('M922 0H990V118L956 96L922 118Z',accent);
+  const type=quote?'QUOTE':review?'BOOK REVIEW':'THOUGHT';
+  const label=font(27,700,'Arial,sans-serif');
+  put(type,90,104,label,accent,5);
+  const x=90+c.measureText(type).width+5*type.length+25;
+  c.fillStyle=accent;c.fillRect(x,93,57,2);
+  put(String(note.id).padStart(3,'0').slice(-3),x+82,104,font(27,500),accent,3);
+  title.forEach((line,i)=>put(line,83,209+i*83,titleFont,accent));
+  if(quote)put('“',86,head+120,font(134,700,'Georgia,serif'),accent);
+  for(const [line,baseline] of rows)put(line,90,baseline,bodyFont,'#283338');
+  if(cut)put('…  본문 일부',90,y-54,font(29),muted);
+  c.fillStyle='#d7dfe0';c.fillRect(90,rule,900,2);
+  const top=rule+54;
+  const w=cover?Math.max(1,Math.min(129,Math.round(174*cover.naturalWidth/cover.naturalHeight))):120;
+  const h=cover?Math.round(w*cover.naturalHeight/cover.naturalWidth):174;
+  c.save();c.translate(90,top+(174-h)/2);
+  c.shadowColor='#142e3538';c.shadowBlur=17;c.shadowOffsetY=9;
+  c.fillStyle=accent;c.beginPath();c.roundRect(0,0,w,h,5);c.fill();c.clip();c.shadowColor='transparent';
+  if(cover)c.drawImage(cover,0,0,w,h);
+  else path('M46 0H74V78L60 67L46 78Z',pale);
+  const spine=c.createLinearGradient(0,0,15,0);
+  ['#0003','#fff4','#0002','#0000'].forEach((v,i)=>spine.addColorStop(i/3,v));
+  c.fillStyle=spine;c.fillRect(0,0,15,h);c.restore();
+  const fit=(s,sz,weight)=>{
+    const f=font(sz,weight);c.font=f;
+    if(c.measureText(s).width<=730)return s;
+    let out='';for(const v of s){if(c.measureText(out+v+'…').width>730)break;out+=v}return out+'…';
+  };
+  const sub=[book.author,note.page?_notePageStr(note):''].filter(Boolean).join('   ·   ');
+  put(fit(String(book.title||''),42,700),257,top+(sub?77:100),font(42,700));
+  put(fit(sub,32,400),257,top+133,font(32),muted);
+  put('keepbook',90,rule+290,font(41,700,'Arial,sans-serif'),ink,-1.6);
+  const end=90+c.measureText('keepbook').width-6;
+  path('M'+end+' '+(rule+261)+'h16v27l-8 -6 -8 6Z',ink);
+  const d=new Date(note.createdAt);
+  if(Number.isFinite(+d)){
+    c.textAlign='right';
+    put([d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('. '),990,rule+290,font(30,500),muted);
+  }
+  return canvas;
+}
+async function shareNoteCard(id, btnEl) {
   const note = NOTES.find(n => n.id === id);
   if (!note) return;
   const book = BOOKS.find(b => b.id === note.bookId);
@@ -52054,197 +52189,11 @@ async function shareNoteCard(id, btnEl) {
 
   if (btnEl && btnEl.classList.contains('shared-loading')) return;
   if (btnEl) btnEl.classList.add('shared-loading');
-  showToast('티켓 만드는 중…');
+  showToast('노트 이미지 만드는 중…');
 
   try {
-    // ─── 데이터 준비 ───
-    // 본문 정리 (인용구는 양 끝 따옴표 제거)
-    let bodyText = String(note.body || '');
-    if (note.type === 'quote') {
-      bodyText = bodyText.replace(/^[\s"'"'"」』]+|[\s"'"'"」』]+$/g, '');
-    }
-    const isQuote = note.type === 'quote';
-
-    // ─── 길이별 처리 (v1.4.0 C안) ───
-    // ~280자: 그대로 / 281~500자: 폰트 살짝 축소 / 501자+: 480자에서 자르고 "…"
-    const _len = bodyText.length;
-    let bodyFontSize, wasTruncated = false;
-    if (_len <= 280) {
-      bodyFontSize = isQuote ? 14.5 : 14;
-    } else if (_len <= 500) {
-      bodyFontSize = isQuote ? 13 : 13;
-    } else {
-      bodyFontSize = isQuote ? 12.5 : 12;
-      // 480자에서 자르되, 마지막 문장 끝(.?!。)까지 롤백해서 자연스럽게 끊기
-      const HARD_LIMIT = 480;
-      const cut = bodyText.slice(0, HARD_LIMIT);
-      let breakAt = -1;
-      ['.', '?', '!', '。', '？', '！', '\n'].forEach(ch => {
-        const idx = cut.lastIndexOf(ch);
-        if (idx > breakAt && idx >= HARD_LIMIT * 0.7) breakAt = idx;
-      });
-      if (breakAt < 0) {
-        // 문장부호 못 찾았으면 마지막 공백 시도
-        const sp = cut.lastIndexOf(' ');
-        if (sp >= HARD_LIMIT * 0.85) breakAt = sp - 1;
-      }
-      if (breakAt > 0) {
-        bodyText = bodyText.slice(0, breakAt + 1).trim() + '…';
-      } else {
-        bodyText = cut.trim() + '…';
-      }
-      wasTruncated = true;
-    }
-
-    // 토스트 메시지를 잘림 여부에 따라 다르게
-    if (wasTruncated) showToast('티켓 만드는 중… (긴 노트는 일부만)');
-
-    // 책별 dark 색 (palette CSS 변수에서 추출)
-    const paletteClass = `palette-${book.palette || 'demian'}`;
-    const probe = document.createElement('div');
-    probe.className = paletteClass;
-    probe.style.cssText = 'position:fixed;left:-9999px;top:0';
-    document.body.appendChild(probe);
-    const darkColor = (getComputedStyle(probe).getPropertyValue('--dark') || '').trim() || '#6B4423';
-    document.body.removeChild(probe);
-
-    // 시리얼 번호 생성
-    const dt = new Date(note.createdAt);
-    const yyyy = dt.getFullYear();
-    const mm = String(dt.getMonth() + 1).padStart(2, '0');
-    const dd = String(dt.getDate()).padStart(2, '0');
-    const numId = String(note.id).padStart(3, '0').slice(-3);
-    const codeType = isQuote ? 'NQ' : 'NT';
-    const serialFull = `keepbook · ${codeType} · ${yyyy} · ${mm} · ${numId}`;
-    const dateStr = `${yyyy}·${mm}·${dd}`;
-    const tagLabel = isQuote ? 'QUOTE' : 'THOUGHT';
-
-    // 메타 sub 문자열
-    const metaSubParts = [];
-    if (book.author) metaSubParts.push(esc(book.author));
-    if (note.page) metaSubParts.push(_notePageStr(note));
-    const metaSub = metaSubParts.join(' · ');
-
-    // 바코드 stripe 패턴 (시드: note.id로 항상 같은 패턴)
-    let seed = (note.id || 1) * 7919;
-    function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
-    const barcodeBars = [];
-    for (let i = 0; i < 16; i++) {
-      const v = rnd();
-      const w = v < 0.4 ? 1 : v < 0.7 ? 1.5 : v < 0.9 ? 2 : 3;
-      barcodeBars.push(w);
-    }
-    const barcodeHtml = barcodeBars.map(w =>
-      `<span style="background:#1A1F26;height:100%;display:inline-block;width:${w}px;flex-shrink:0"></span>`
-    ).join('');
-
-    // ─── 본문 영역 분기 (인용구 vs 내 생각) ───
-    const bodyContentHtml = isQuote
-      ? `
-        <div style="font-family:Georgia,'Noto Serif KR',serif;color:${darkColor};font-size:42px;line-height:0.4;font-weight:700;margin:6px 0 -2px">"</div>
-        <div style="font-family:'Noto Serif KR',Georgia,serif;font-size:${bodyFontSize}px;line-height:1.7;color:#2A2520;font-weight:400;word-break:keep-all;white-space:pre-wrap">${esc(bodyText)}</div>
-      `
-      : `
-        <div style="font-size:${bodyFontSize}px;line-height:1.7;color:#2A2520;font-weight:500;margin-top:4px;word-break:keep-all;white-space:pre-wrap">${esc(bodyText)}</div>
-      `;
-
-    // 잘렸을 때 안내 라인 (책 메타 아래, perforation 위)
-    const truncatedHintHtml = wasTruncated ? `
-      <div style="text-align:center;font-size:9.5px;color:#A39E94;letter-spacing:0.06em;margin-top:12px;font-weight:500;font-family:-apple-system,'Pretendard',sans-serif">— 전문은 keepbook 앱에서 —</div>
-    ` : '';
-
-    // ─── 표지 처리 (v1.8.x — 책 아이콘 폴백) ───
-    // html2canvas는 외부 도메인 이미지를 CORS 때문에 캡처 못 함.
-    // 사용자가 직접 첨부한 표지 (data URI)나 같은 도메인 이미지만 사용 가능.
-    // 폴백 SVG (외부 URL이거나 로드 실패할 경우 표시)
-    const fallbackSvg = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></div>`;
-    let coverImgHtml = '';
-    const isSafeCover = book.coverUrl && (
-      book.coverUrl.startsWith('data:') ||
-      book.coverUrl.startsWith('/') ||
-      (window.location.host && book.coverUrl.includes('://' + window.location.host))
-    );
-    if (isSafeCover) {
-      // 캡처 가능한 표지: img + 로드 실패 시 폴백 SVG로 자동 교체
-      coverImgHtml = `<img src="${esc(book.coverUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block" onerror="this.outerHTML='${fallbackSvg.replace(/'/g, "\\'")}'">`;
-    } else {
-      // 외부 URL (Kakao/Aladin/Google 등) → 캡처 불가, 폴백 SVG 사용
-      coverImgHtml = fallbackSvg;
-    }
-
-    // ─── 캡처용 wrapper 생성 ───
-    const BG_COLOR = '#E8E4DD';  // 캔버스 배경 (punch hole 색과 동일해야 함)
-    const wrapper = document.createElement('div');
-    wrapper.style.cssText = `
-      position: fixed; left: -9999px; top: 0;
-      width: 380px; padding: 28px 22px 32px;
-      background: ${BG_COLOR};
-      font-family: -apple-system, 'Pretendard', sans-serif;
-      letter-spacing: -0.01em;
-      color: #1A1F26;
-    `;
-
-    wrapper.innerHTML = `
-      <div style="background:#FFFFFF;border-radius:4px;box-shadow:0 4px 18px rgba(25,31,40,0.08);overflow:hidden;position:relative">
-
-        <!-- 상단 컬러 바 -->
-        <div style="height:4px;background:${darkColor}"></div>
-
-        <!-- 본문 영역 -->
-        <div style="padding:22px 22px 18px">
-          <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px">
-            <div style="font-size:10px;font-weight:700;letter-spacing:0.15em;color:${darkColor}">${tagLabel} · NO. ${numId}</div>
-            <div style="font-family:'SF Mono',Menlo,monospace;font-size:9.5px;color:#A39E94;letter-spacing:0.05em">${dateStr}</div>
-          </div>
-          ${bodyContentHtml}
-          <div style="display:flex;align-items:center;gap:10px;margin-top:14px">
-            <div style="width:24px;height:32px;border-radius:2px;flex-shrink:0;box-shadow:0 1px 2px rgba(0,0,0,0.15);background:${darkColor};overflow:hidden">${coverImgHtml}</div>
-            <div style="flex:1;min-width:0">
-              <div style="font-family:'Noto Serif KR',Georgia,serif;font-size:13px;font-weight:700;color:#1A1F26;letter-spacing:-0.02em;line-height:1.2">${esc(book.title)}</div>
-              ${metaSub ? `<div style="font-size:10.5px;color:#878179;margin-top:2px;font-weight:500">${metaSub}</div>` : ''}
-            </div>
-          </div>
-          ${truncatedHintHtml}
-        </div>
-
-        <!-- Perforation: 점선 + 좌우 punch hole -->
-        <div style="position:relative;height:0">
-          <div style="position:absolute;top:0;left:14px;right:14px;border-top:1.5px dashed #D8D4C8"></div>
-          <div style="position:absolute;top:-7px;left:-7px;width:14px;height:14px;border-radius:50%;background:${BG_COLOR}"></div>
-          <div style="position:absolute;top:-7px;right:-7px;width:14px;height:14px;border-radius:50%;background:${BG_COLOR}"></div>
-        </div>
-
-        <!-- 하단 영역 (시리얼 + 바코드) -->
-        <div style="padding:14px 22px 14px;background:#FAFAF7">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-            <div style="font-family:'SF Mono',Menlo,monospace;font-size:8.5px;line-height:1.4;letter-spacing:0.06em">
-              <div style="font-weight:700;color:#5C5853">${serialFull}</div>
-              <div style="color:#A39E94;margin-top:1px">MADE WITH keepbook</div>
-            </div>
-            <div style="display:flex;align-items:flex-end;height:22px;gap:1px">${barcodeHtml}</div>
-          </div>
-        </div>
-
-      </div>
-    `;
-
-    document.body.appendChild(wrapper);
-
-    let canvas;
-    try {
-      canvas = await html2canvas(wrapper, {
-        backgroundColor: BG_COLOR,
-        scale: 2.5,
-        useCORS: true,
-        allowTaint: false,
-        logging: false,
-        imageTimeout: 10000,
-        ignoreElements: _h2cIgnoreAppRoot(wrapper),
-      });
-    } finally {
-      document.body.removeChild(wrapper);
-    }
-
+    const canvas = await kbNoteArt(book,note);
+    const shareLabel = note.type==='quote'?'인용구':note.type==='review'?'독후감':'내 생각';
     const blob = await new Promise(res => canvas.toBlob(res, 'image/png', 0.95));
     if (!blob) {
       showToast('이미지 생성 실패');
@@ -52274,7 +52223,7 @@ async function shareNoteCard(id, btnEl) {
             await navigator.share({
               files: [file],
               title: book.title + ' · 노트',
-              text: isQuote ? '인용구' : '내 생각',
+              text: shareLabel,
             });
           } catch (e) {
             if (e.name !== 'AbortError' && typeof _downloadCanvas === 'function') {
@@ -52293,7 +52242,7 @@ async function shareNoteCard(id, btnEl) {
         await navigator.share({
           files: [file],
           title: book.title + ' · 노트',
-          text: isQuote ? '인용구' : '내 생각',
+          text: shareLabel,
         });
       } catch (e) {
         if (e.name === 'AbortError') return;
