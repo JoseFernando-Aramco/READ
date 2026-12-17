@@ -39194,10 +39194,33 @@ function renderHallOfFame() {
   const lifeBooks = BOOKS.filter(b => b.isLifeBook)
                     .sort((a, b) => (b.rating || 0) - (a.rating || 0));
 
+  const crest=`<svg class="hf-art" aria-hidden="true" viewBox="0 0 180 160" fill="none">
+<defs>
+ <linearGradient id="hf-metal" x1="0" x2=".85" y2=".9"><stop stop-color="#b77a34"/><stop offset=".29" stop-color="#ffe6a6"/><stop offset=".5" stop-color="#fff3c9"/><stop offset=".76" stop-color="#d79e50"/><stop offset="1" stop-color="#ffdc91"/></linearGradient>
+ <linearGradient id="hf-page"><stop stop-color="#fff6cf"/><stop offset=".58" stop-color="#ffe6af"/><stop offset="1" stop-color="#b87937"/></linearGradient>
+ <radialGradient id="hf-glow"><stop stop-color="#ffd077" stop-opacity=".54"/><stop offset="1" stop-color="#ffd077" stop-opacity="0"/></radialGradient>
+ <path id="hf-flare" d="M0 -12 Q1 -1 9 0 Q1 1 0 12 Q-1 1 -9 0 Q-1 -1 0 -12" fill="#ffebb2"/>
+ <g id="hf-branch" fill="url(#hf-metal)">
+  <path d="M83 139Q10 122 31 58" stroke="#edc886" stroke-width="1.1" fill="none"/>
+  <path d="M31 61Q28 50 42 40Q41 52 31 61M28 79Q16 70 19 54Q29 66 28 79M28 81Q27 69 40 61Q38 75 28 81M31 98Q15 90 12 75Q27 82 31 98M32 98Q26 87 39 76Q40 90 32 98M41 114Q25 112 17 98Q34 100 41 114M42 114Q33 105 42 94Q47 105 42 114M56 127Q38 129 29 117Q44 116 56 127M56 126Q45 121 49 106Q59 117 56 126M76 137Q61 143 46 132Q62 129 76 137M76 136Q61 134 60 119Q73 125 76 136"/>
+ </g>
+ <g id="hf-leaf"><path d="M90 93Q70 78 44 81L44 111Q66 108 90 120Z" fill="url(#hf-metal)"/><path d="M90 90Q69 76 46 77V108Q68 106 90 118Z" fill="#97602c" stroke="#f7d88e"/><path d="M90 90Q71 76 48 75V105Q72 106 90 117Z" fill="#f9da9c"/><path d="M90 90Q73 71 52 69V102Q71 103 90 117Z" fill="url(#hf-page)"/><path d="M90 90Q77 71 60 64V97Q76 101 90 117Z" fill="url(#hf-page)" stroke="#ffedbd" stroke-width=".8"/></g>
+</defs>
+<circle cx="90" cy="69" r="65" fill="url(#hf-glow)"/>
+<g stroke="#edca83" stroke-width=".65" opacity=".58"><circle cx="90" cy="75" r="55"/><circle cx="90" cy="75" r="51" stroke-dasharray="1 4"/><path d="M90 10V34M62 19L79 44M118 19L101 44M50 34L72 51M130 34L108 51M47 56L67 58M133 56L113 58M68 73L75 67M112 73L105 67"/></g>
+<use href="#hf-branch"/><use href="#hf-branch" transform="translate(180 0) scale(-1 1)"/>
+<use href="#hf-leaf"/><use href="#hf-leaf" transform="translate(180 0) scale(-1 1)"/>
+<path d="M113 106L113 125L118 121L123 123V104Z" fill="#cb833d" stroke="#ffdd9c" stroke-width=".7"/>
+<path d="M90 26L96 49L116 55L96 62L90 84L84 62L64 55L84 49Z" fill="url(#hf-metal)"/>
+<path d="M90 26V55L84 49ZM116 55H90L96 62ZM90 84V55L84 62ZM64 55H90L84 49Z" fill="#fff6d9"/>
+<use href="#hf-flare" transform="translate(53 44) scale(.65)"/><use href="#hf-flare" transform="translate(129 33) scale(.84)"/><use href="#hf-flare" transform="translate(121 64) scale(.48)"/><use href="#hf-flare" transform="translate(90 140) scale(.65)"/>
+<g fill="#ffedb0"><circle cx="72" cy="25" r="1.5"/><circle cx="114" cy="42" r="1.5"/><circle cx="155" cy="39" r="1.2"/><circle cx="20" cy="35" r="1.4"/><circle cx="49" cy="62" r="1.3"/></g>
+</svg>
+`;
   if (!lifeBooks.length) {
     container.innerHTML = `
       <div class="hall-empty">
-        <div class="hall-empty-icon"><svg class="ic ic-3xl" aria-hidden="true"><use href="#i-trophy"/></svg></div>
+        <div class="hall-empty-icon">${crest}</div>
         <div class="hall-empty-ttl">아직 명예의 전당에 등록된 책이 없어요</div>
         <div class="hall-empty-sub">
           완독한 책의 상세 화면에서 <strong>인생책 별표</strong>를 눌러 보세요.
@@ -39222,7 +39245,7 @@ function renderHallOfFame() {
     return `<button type="button" class="kx-book" data-book-id="${esc(String(b.id))}" aria-label="${esc(b.title)} 상세 보기">
       <span class="kx-jacket" style="--h:${hue}">
         <span class="kx-print" aria-hidden="true"><b>${esc(b.title)}</b><small>${esc(b.author||'')}</small></span>
-        ${b.coverUrl?`<img alt="" src="${esc(b.coverUrl)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">`:''}
+        ${b.coverUrl?`<img alt="" src="${esc(b.coverUrl)}" referrerpolicy="no-referrer" loading="lazy" onload="this.previousElementSibling.hidden=true" onerror="this.remove()">`:''}
       </span><b>${esc(b.title)}</b><small>${esc(b.author||'')}</small>
       ${b.rereads?.length?`<span class="kx-round">${1+b.rereads.length}회독</span>`:''}
     </button>`;
@@ -39231,19 +39254,14 @@ function renderHallOfFame() {
   container.innerHTML = `
     <!-- 헤더 히어로 -->
     <div class="hall-hero">
-<svg class="kx-prize" aria-hidden="true" viewBox="0 0 115 125" fill="none">
-<circle cx="59" cy="60" r="49" stroke="#ffffff" opacity=".26"/><circle cx="59" cy="60" r="41" stroke="#fff" opacity=".3"/>
-<path d="M19 92 Q1 32 59 20 Q114 33 98 92Z" fill="#85dac8" opacity=".2"/>
-<path d="M19 67Q38 63 59 75Q80 63 99 67V98Q79 94 59 105Q39 94 19 98Z" fill="#78c7b6"/>
-<path d="M24 60Q46 60 59 71V100Q43 89 24 92Z" fill="#fcf1db"/><path d="M94 60Q72 60 59 71V100Q75 89 94 92Z" fill="#fffdf6"/>
-<path d="M59 17L65 34L83 40L65 46L59 63L53 46L35 40L53 34Z" fill="#ffdb91"/><path d="M91 19l2 7 7 2-7 2-2 7-2-7-7-2 7-2zM18 37l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#fff7db"/></svg>
+${crest}
       <div class="hall-hero-head">
         <div class="hall-hero-lbl">HALL OF FAME</div>
       </div>
       <div class="hall-hero-title">명예의 전당</div>
       <div class="hall-hero-sub">
-        인생책 <strong>${lifeBooks.length}권</strong>
-        ${avgRating > 0 ? ` · 평균 <strong>${avgRating.toFixed(1)}</strong>` : ''}
+        <span>인생책 <strong>${lifeBooks.length}권</strong></span>
+        ${avgRating > 0 ? `<span>· 평균 <strong>${avgRating.toFixed(1)}</strong></span>` : ''}
       </div>
     </div>
 
@@ -39251,7 +39269,7 @@ function renderHallOfFame() {
     ${ratingKeys.map(rating => {
       const books = byRating[rating];
       const r = Number(rating);
-      const stars=r>0?'★ '+r.toFixed(1):'미평가';
+      const stars=r>0?`<span class="hf-stars" aria-hidden="true">${Array.from({length:5},(_,i)=>'<i style="--part:'+Math.min(100,Math.max(0,(r-i)*100))+'%"></i>').join('')}</span>${r.toFixed(1)}`:'미평가';
       return `
         <div class="hall-section">
           <div class="hall-section-head">
@@ -61854,6 +61872,46 @@ body :is(.acq-hist-row,.note-book-sheet-row,.gra-row){border-radius:0!important}
 @media(max-width:359px){#goalCal .heatmap-month-label:last-child[style*="span 2"]{justify-self:end}}
 @media(max-width:600px){html{scrollbar-gutter:auto}}
 body .av-sheet .av-sheet-head{background:transparent!important}
+
+#libHall{--hf-gold:color-mix(in srgb,#c18b39 85%,var(--kb-green));--hf-line:color-mix(in srgb,var(--hf-gold) 30%,transparent)}
+[data-theme=midnight] #libHall{--hf-gold:#e8bf79}
+#libHall .hall-hero{padding:26px 22px;margin:2px 0 23px;background:radial-gradient(ellipse at 80% 45%,#efbd6320,transparent 55%),linear-gradient(110deg,#080f20aa,#0e172842),var(--kb-banner);border-radius:20px;box-shadow:0 8px 18px -11px #11192880;isolation:isolate}
+#libHall .hall-hero:after{content:"";position:absolute;inset:6px;border:1px solid #efcd884d;border-radius:15px;pointer-events:none}
+#libHall .hf-art{position:absolute;top:50%;right:2%;transform:translateY(-50%);width:45%;height:90%;pointer-events:none}
+#libHall .hall-hero-lbl{color:#f9d893;font:600 10px/1.3 Georgia,serif;letter-spacing:.16em}
+#libHall .hall-hero-title{font-size:clamp(21px,6.5vw,28px);letter-spacing:-.065em;line-height:1.2;margin:9px 0 13px;color:#fffaf0}
+#libHall .hall-hero-sub{display:flex;gap:6px;align-items:center;max-width:55%;font-size:12px;color:#fff9ecda;flex-wrap:wrap}
+#libHall .hall-hero-sub strong{font-size:13px;color:#ffdf9e;font-weight:700}
+#libHall .hall-section{margin-bottom:24px}
+#libHall .hall-section-head{gap:11px;margin:0 0 12px}
+#libHall .hall-stars{padding:0;background:none;display:flex;align-items:center;gap:8px;color:var(--kb-ink);font-size:16px;line-height:1.35;font-weight:760;letter-spacing:-.03em}
+#libHall .hf-stars{display:flex;gap:2px}
+.hf-stars i{width:15px;height:15px;clip-path:polygon(50% 0,64% 33%,100% 38%,73% 63%,81% 100%,50% 81%,19% 100%,27% 63%,0 38%,36% 33%);background:linear-gradient(to right,var(--hf-gold) var(--part),var(--kp-line) var(--part))}
+#libHall .hall-section-head:after{content:"";flex:1;height:1px;background:linear-gradient(to right,var(--hf-line),var(--kp-line))}
+#libHall .hall-section-count{order:1;font-size:12px}
+#libHall .kx-gallery{grid-template-columns:repeat(4,minmax(0,1fr));gap:17px clamp(9px,2.9vw,15px)}
+#libHall .kx-book{width:100%;border-radius:4px}
+#libHall .kx-jacket{display:flex;align-items:flex-end;justify-content:center;margin-bottom:9px;overflow:visible;box-shadow:none;filter:drop-shadow(0 4px 4px #13182325)}
+#libHall .kx-jacket:after{display:none}
+#libHall .kx-jacket img,#libHall .kx-print{border-radius:2px 4px 4px 2px}
+#libHall .kx-jacket img{position:static;display:block;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;object-position:center bottom}
+#libHall .kx-print{overflow:hidden}
+#libHall .kx-print b{font-size:11px}
+#libHall .kx-print small{font-size:9px;top:49%}
+#libHall .kx-book>b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;word-break:keep-all;font-size:12px;font-weight:700;line-height:1.38;letter-spacing:-.035em}
+#libHall .kx-book>small{font-size:11px;margin-top:3px}
+#libHall .kx-round{position:static;display:block;width:fit-content;padding:2px 5px;margin-top:4px;background:var(--kx-soft);color:var(--kb-green);font-size:10px;font-weight:650}
+#libHall .kx-book:active .kx-jacket{transform:translateY(-2px)}
+#libHall .hall-empty{padding:24px 15px 32px}
+#libHall .hall-empty-icon{width:116px;height:110px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;background:var(--kb-banner)}
+#libHall .hall-empty-icon .hf-art{position:static;width:100%;height:100%;transform:none}
+@media(max-width:359px){
+#libHall .hall-hero{padding:23px 16px}
+#libHall .hall-hero-sub{font-size:11px;gap:4px}
+#libHall .hall-hero-sub strong{font-size:11px}
+#libHall .kx-book>b{font-size:11.5px}
+#libHall .kx-print b{font-size:10px}
+}
 </style><script>;(()=>{
  const el=id=>document.getElementById(id),pane=el('pane-stats'),nav=el('stNav'),slot=el('stSlot'),blocks=[...pane.querySelectorAll('.st-block')];
  function toggle(id,fn){const btns=[...el(id).children];btns.forEach((btn,i)=>btn.onclick=()=>{btns.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));fn(i)})}
