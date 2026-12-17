@@ -60772,7 +60772,7 @@ function renderDropStatCard() {
   const avg=values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length):null;
   const insight=document.getElementById('dropStatInsight');
   insight.innerHTML=avg===null?'<span>멈춘 쪽수를 기록하면 평균 지점이 표시됩니다.</span>':
-    '<div class="gb-head"><span>평균 멈춤 지점</span><b>'+avg+'%</b></div><div class="gb-ruler"><i style="width:'+avg+'%"></i><svg viewBox="0 0 14 20" style="left:'+avg+'%" aria-hidden="true"><path d="M1 1H13V19L7 15 1 19Z"/></svg></div><div class="gb-scale"><span>시작</span><span>쪽수 기록 '+values.length+'권 기준</span><span>끝</span></div>';
+    `<div class="gb-pause"><svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M16 9Q10 5 2 7v18q8-2 14 2 6-4 14-2V7q-8-2-14 2v18"/><path fill="currentColor" stroke="none" d="M20 5.1L26 4v13l-3-2.3-3 3.3Z"/></svg><div>평균 멈춤 지점<small>쪽수를 기록한 ${values.length}권 기준</small></div><b>${avg}<span>%</span></b></div><div class="gb-progress" aria-hidden="true"><i style="width:${avg}%"></i></div>`;
   const names={taste:'취향 안 맞음',boring:'재미 없음',translation:'번역이 별로',hard:'너무 어려움',expectation:'기대와 다름',distracted:'글이 산만함',urgent:'더 급한 책 생김',lazy:'손이 안 감'};
   const reasons=new Map();
   for(const b of dropped){
@@ -61680,14 +61680,15 @@ html[data-theme=basic] .main-wrap nav.tab-bar{--dock-ink:#525b65;--lens:linear-g
 .gb-counts b{font-size:15px}
 .gb-ratio{height:9px;margin:7px 0 16px;background:color-mix(in srgb,var(--kb-green) 30%,var(--c-surface))}
 .gb-ratio i{border-radius:0}
-#dropStatInsight{padding:12px 14px;background:var(--kx-soft);border-radius:13px;font-size:12px}
-#dropStatInsight .gb-head span{font-size:13px;font-weight:650;color:var(--kb-ink)}
-#dropStatInsight b{color:var(--kb-green);font-size:20px}
-.gb-ruler{margin:11px 4px 6px;background:var(--kp-line);height:15px;position:relative}
-.gb-ruler i{background:var(--kb-green);display:block;height:100%}
-.gb-ruler:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 2px,var(--kx-soft) 2px 5px)}
-.gb-ruler svg{position:absolute;width:15px;height:22px;top:-5px;transform:translateX(-50%);z-index:1;fill:var(--kb-green);stroke:var(--c-surface);stroke-width:1.2}
-.gb-scale{font-size:10px}
+#dropStatInsight{padding:15px 16px 19px;background:color-mix(in srgb,var(--kb-green) 6%,var(--c-surface));border-radius:16px;font-size:12px}
+.gb-pause{display:flex;align-items:center;gap:10px;color:var(--kb-ink);font-size:14px;font-weight:700;letter-spacing:-.035em}
+.gb-pause svg{width:29px;height:29px;color:var(--kb-green)}
+.gb-pause small{display:block;color:var(--kp-sub);font-size:11px;font-weight:500;margin-top:3px;letter-spacing:-.015em}
+.gb-pause b{margin-left:auto;color:var(--kb-green);font-size:27px;letter-spacing:-.05em;line-height:1}
+.gb-pause b span{font-size:16px;margin-left:2px}
+.gb-progress{background:color-mix(in srgb,var(--kb-green) 15%,var(--c-surface));height:5px;border-radius:9px;margin:15px 2px 0}
+.gb-progress i{display:block;position:relative;height:100%;background:var(--kb-green);border-radius:inherit}
+.gb-progress i:after{content:"";position:absolute;top:50%;right:0;transform:translate(50%,-50%);width:9px;height:9px;border-radius:50%;background:var(--kb-green);border:2px solid var(--c-surface);box-shadow:0 1px 4px #132c4829;box-sizing:content-box}
 #dropStatDonutWrap .gb-head{margin:16px 0 5px}
 #dropStatDonutWrap .gb-head b{font-size:14px}
 #dropStatCard .gb-why{display:grid;grid-template-columns:38% 1fr 35px 36px;align-items:center;gap:6px;min-height:34px;width:100%;font-size:12px}
