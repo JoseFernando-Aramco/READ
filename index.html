@@ -24245,6 +24245,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
         </div>
         <div class="donut-legend" id="genreLegend"></div>
       </div>
+      <div id="kbGenreActions" style="display:flex;justify-content:flex-end;gap:16px;flex-wrap:wrap;color:var(--c-muted);font-size:12px"></div>
 
       <div class="stat-card-v2-divider"></div>
 
@@ -25204,6 +25205,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
           <!-- JS 렌더 -->
         </div>
         <!-- 태그 칩 -->
+        <div id="kbTagHint" hidden></div>
         <div class="tag-chips-all" id="tagChipsAll">
           <!-- JS 렌더 -->
         </div>
@@ -27192,6 +27194,7 @@ const STORE = {
       // 'books' 저장 시 첨부 표지(data:)를 idb: 참조로 치환해 용량 절감 (blob은 IDB로)
       const toStore = (key === 'books' && typeof _booksForStore === 'function') ? _booksForStore(v) : v;
       localStorage.setItem('read.' + key, JSON.stringify(toStore));
+      if(key==='books' && window.kbGenreReady) kbSchedule();
       return true;
     } catch (e) {
       // v1.5.x — quota 초과 등 실패 감지. 사용자에게 알릴 수 있게 false 반환
@@ -30923,6 +30926,7 @@ function closeBookAdd() {
   // reset
   BA.selected = null;
   BA.tagsSelected = [];
+  BA.genreOff=false;
   BA.tagEditMode = false;
   BA.manualCover = '';
   BA.manualFormat = 'paper';  // 매체 기본값으로 리셋
@@ -31427,9 +31431,7 @@ async function _autoAddBookFromScan(normalizedBook) {
     : 'ink';
 
   // v1.12.0 — 알라딘 카테고리 기반 자동 태그 부여
-  const autoTags = (typeof mapAladinCategoryToTags === 'function')
-    ? mapAladinCategoryToTags(normalizedBook.categoryName || '')
-    : [];
+  const autoTags = kbMap(normalizedBook);
 
   const newBook = {
     id: Date.now() + Math.floor(Math.random() * 1000),
@@ -31439,6 +31441,7 @@ async function _autoAddBookFromScan(normalizedBook) {
     palette,
     status: 'wish',
     tags: autoTags,
+    kbAuto:autoTags.slice(),
     artUserTags: [],  // v4.0 — 수동 태그 기록 (장르 아트 우선순위)
     isbn: normalizedBook.isbn || '',
     language: normalizedBook.language || 'ko',
@@ -32455,9 +32458,7 @@ async function quickAddToWish(idx, btnEl) {
   // BOOKS에 위시로 추가
   const palette = pickPalette((item.title || '') + (item.author || ''));
   // v1.12.0 — 알라딘 카테고리 기반 자동 태그 부여
-  const autoTags = (typeof mapAladinCategoryToTags === 'function')
-    ? mapAladinCategoryToTags(item.categoryName || '')
-    : [];
+  const autoTags = kbMap(item);
   const newBook = {
     id: Date.now() + Math.floor(Math.random() * 1000),
     title: item.title || '',
@@ -32466,6 +32467,7 @@ async function quickAddToWish(idx, btnEl) {
     palette,
     status: 'wish',
     tags: autoTags,
+    kbAuto:autoTags.slice(),
     artUserTags: [],  // v4.0
     isbn: item.isbn || '',
     language: item.language || 'ko',
@@ -32636,6 +32638,7 @@ async function selectBook(normalizedBook) {
   BA.selected = { ...normalizedBook };
   BA.pagesFromApi = !!normalizedBook.pages;
   BA.tagsSelected = [];
+  BA.genreOff=false;
   goToStage('confirm');
   renderConfirm();
 
@@ -32692,6 +32695,9 @@ async function _enrichSelectedBookInBackground(originalBook) {
       if (isStale()) { hideProgress(); return; }
       if (workerBook) {
         // 누락된 필드만 보강 (기존 값 보존)
+        if(shelfKey(BA.selected) && shelfKey(BA.selected)===shelfKey(workerBook) && workerBook.goodsSortNm){
+          BA.selected.goodsSortNm=workerBook.goodsSortNm;kbTagHint();
+        }
         if (needCover() && workerBook.cover) {
           BA.selected.cover = workerBook.cover;
           touched = true;
@@ -32886,6 +32892,7 @@ function submitManual() {
   }
   BA.pagesFromApi = true;  // 사용자가 직접 입력했으므로 신뢰
   BA.tagsSelected = [];
+  BA.genreOff=false;
 
   // ─── v1.0.2 — 권 묶음 등록 분기 (confirm 건너뛰고 N권 일괄 등록) ───
   if (BA.bundleEnabled && BA.bundleCount >= 2) {
@@ -33563,6 +33570,7 @@ function _renameTagEverywhere(oldName, newName) {
       const idx = b.tags.indexOf(oldName);
       if (idx >= 0) {
         if (Array.isArray(b.artUserTags)) b.artUserTags = b.artUserTags.map(x => x === oldName ? newName : x);  // v4.0
+        if(b.kbAuto?.includes(oldName)) b.kbAuto=b.kbAuto.filter(t=>t!==oldName);
         // 새 이름이 이미 있으면 중복 제거하며 교체
         if (b.tags.includes(newName)) {
           b.tags.splice(idx, 1);
@@ -33584,6 +33592,7 @@ function _removeTagFromAllBooks(name) {
       if (!Array.isArray(b.tags)) return;
       const idx = b.tags.indexOf(name);
       if (idx >= 0) {
+        if(b.kbAuto?.includes(name)||kbIsGenre(name)) b.kbGenreOff=true;
         b.tags.splice(idx, 1);
         if (Array.isArray(b.artUserTags)) b.artUserTags = b.artUserTags.filter(x => x !== name);  // v4.0
         changed++;
@@ -34066,6 +34075,7 @@ function renderTagNewCatRow(scope) {
 
 /* ─── 태그 칩 렌더 (v1.9.0 카테고리 탭 + 편집/숨김/복구) ─── */
 function renderTagChips() {
+  kbTagHint();
   renderTagCategoryTabs();
   const container = document.getElementById('tagChipsAll');
   if (!container) return;
@@ -34654,11 +34664,8 @@ function confirmAddBook() {
     return;
   }
 
-  // v1.12.0 — 알라딘 카테고리 기반 자동 태그 (사용자 선택과 머지, 중복 제거)
-  const autoTagsFromCategory = (typeof mapAladinCategoryToTags === 'function')
-    ? mapAladinCategoryToTags(b.categoryName || '')
-    : [];
-  const mergedTags = Array.from(new Set([...BA.tagsSelected, ...autoTagsFromCategory]));
+  const inferred=kbSuggest();
+  const mergedTags=[...new Set([...BA.tagsSelected,...inferred])];
 
   const newBook = {
     id: Date.now() + Math.floor(Math.random() * 1000),
@@ -34668,6 +34675,7 @@ function confirmAddBook() {
     palette,
     status,
     tags: mergedTags,
+    kbAuto:inferred, kbGenreOff:!!BA.genreOff,
     artUserTags: [...BA.tagsSelected],  // v4.0 — 직접 고른 태그가 장르 아트 1순위
     isbn: b.isbn || '',
     language: b.language || 'ko',
@@ -35183,7 +35191,9 @@ document.querySelectorAll('.chip').forEach(chip => {
    ═══════════════════════════════════════════════════════════ */
 
 // v1.9.0 — 추천 태그 (앱 기본 제공, 4 카테고리)
+const kbBroadGenres=['소설/시/희곡','경제 경영','인문','사회 정치','자연과학','예술','역사','종교','자기계발','건강 취미','가정 살림','어린이','유아','청소년','IT 모바일','국어 외국어 사전','수험서 자격증','대학교재','만화/라이트노벨','인물','에세이'];
 const DEFAULT_TAGS = {
+  ...Object.fromEntries(kbBroadGenres.map(t=>[t,{category:['소설/시/희곡','만화/라이트노벨','청소년','어린이','유아'].includes(t)?'genre':'nonfiction',color:'#425e56',emoji:'📖'}])),
   // 장르 15개 (v1.10.1: 웹소설 추가)
   '국내고전':    { emoji: '📜', color: '#7c2d12', category: 'genre' },
   '해외고전':    { emoji: '🎭', color: '#92400e', category: 'genre' },
@@ -35246,6 +35256,7 @@ const DEFAULT_TAGS = {
   '추리':         { emoji: '🕵️', color: '#1e293b', category: 'genre' },
   '종교':         { emoji: '⛪', color: '#6d28d9', category: 'nonfiction' },
   '외국어학습':   { emoji: '🗣️', color: '#0891b2', category: 'nonfiction' },
+  '인문':{category:'nonfiction',color:'#425e56',emoji:'📖'}, '철학':{category:'nonfiction',color:'#425e56',emoji:'📖'}, '소설':{category:'genre',color:'#425e56',emoji:'📖'},
   '수험서':       { emoji: '🎯', color: '#475569', category: 'format' },
 };
 
@@ -35265,6 +35276,13 @@ const DEFAULT_TAGS = {
    카테고리 문자열에 키가 포함되어 있으면 값에 적힌 태그 부여.
    배열 값이면 여러 태그 동시 부여. */
 const ALADIN_CATEGORY_MAP = [
+  {match:'스릴러',tags:['스릴러']}, {match:'추리',tags:['추리']},
+  {match:'미스테리',tags:['미스터리']}, {match:'공상과학소설',tags:['SF']},
+  {match:'외국소설',tags:['외국소설']}, {match:'일본 문학',tags:['일본문학']},
+  {match:'영미문학',tags:['외국소설']}, {match:'인문학',tags:['인문']},
+  {match:'철학',tags:['철학']}, {match:'자기관리',tags:['자기계발']},
+  {match:'시집',tags:['시·시집']}, {match:'인문',tags:['인문']},
+  {match:'역사/문화',tags:['역사']}, {match:'컴퓨터/IT',tags:['기술/IT']},
   // 한국문학 (현대/일반 — 한 태그로 통일)
   { match: '한국시',          tags: ['시·시집'] },
   { match: '한국문학단편선',  tags: ['한국소설'] },
@@ -35507,6 +35525,204 @@ function mapAladinCategoryToTags(categoryName) {
   
   return Array.from(result);
 }
+// 장르 분류 v1. 수동 태그는 그대로 두고, 통계에는 대표 장르 한 개만 사용한다.
+function kbIsGenre(t) {
+  if (!t || ['추천','소장','인생책','대여','구매','선물','완독','재독','미분류','기타'].includes(t)) return false;
+  const cat = (TAGS[t] || DEFAULT_TAGS[t])?.category;
+  return ['genre','nonfiction','webnovel','growth'].includes(cat) ||
+    ['만화책','그래픽노블','아동/청소년','수험서','전공서'].includes(t);
+}
+function kbPrimary(b) {
+  const tags = Array.isArray(b?.tags) ? b.tags : [];
+  const manual = Array.isArray(b?.artUserTags) ? b.artUserTags : [];
+  return manual.find(t => tags.includes(t) && kbIsGenre(t)) ||
+    tags.find(t => kbIsGenre(t) && !b.kbAuto?.includes(t)) || tags.find(kbIsGenre) || null;
+}
+function kbMap(b) {
+  for (const field of ['goodsSortNm','categoryName']) {
+    const raw = b?.[field];
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    const path = raw.replace(/[＞›»|]/g,'>').replace(/\s*-\s*/g,'>').replace(/\s*\/\s*/g,'/').replace(/\bsf\b/gi,'SF');
+    const leaf=path.split('>').map(v=>v.trim()).filter(Boolean).pop()||'';
+    // YES24 관리 분류는 대분류까지만 올 수 있음. 복합 분류를 임의로 쪼개지 않는다.
+    const broad=kbBroadGenres.find(v=>v===leaf);
+    const list=broad?[broad]:mapAladinCategoryToTags(path);
+    if(!list.length && /(^|>)\s*(장르)?소설\s*$/.test(path)) list.push('소설');
+    const tags = [...new Set(list)].filter(t => kbIsGenre(t) && TAGS[t] && !HIDDEN_TAGS.has(t));
+    if (tags.length) return tags;
+  }
+  return [];
+}
+function kbSuggest() {
+  if (!BA.selected || BA.genreOff || BA.tagsSelected.some(kbIsGenre)) return [];
+  return kbMap(BA.selected);
+}
+function kbTagHint(){
+  const box = document.getElementById('kbTagHint');
+  if (!box) return;
+  box.replaceChildren();
+  const pending = kbSuggest();
+  box.hidden = !pending.length;
+  if (!pending.length) return;
+  const btn = document.createElement('button');
+  btn.type='button';
+  btn.style.cssText='color:var(--c-ink);background:var(--c-surface);border:1px solid var(--c-border);padding:9px 13px;border-radius:20px;font-size:12px;margin-bottom:10px';
+  btn.textContent='자동 분류 · '+pending.join(' · ')+'  ×';
+  btn.setAttribute('aria-label',pending.join(', ')+' 자동 분류 해제');
+  btn.onclick=()=>{BA.genreOff=true;kbTagHint()};
+  box.append(btn);
+}
+function kbTagChange(b,tags) {
+  const next = {kbAuto:(b.kbAuto||[]).filter(t=>tags.includes(t))};
+  if ((b.tags||[]).some(t=>kbIsGenre(t)&&!tags.includes(t))) next.kbGenreOff=true;
+  if (!next.kbAuto.length) next.kbRecovered=false;
+  return next;
+}
+function kbStatsBooks(){return BOOKS.filter(b=>b.status==='done'||b.status==='reading')}
+function kbGenreCounts(books){
+  const counts=Object.create(null);
+  for(const b of books){const t=kbPrimary(b);if(t) counts[t]=(counts[t]||0)+1}
+  return counts;
+}
+function kbUndoable(b){return b.kbRecovered && b.kbAuto?.some(t=>b.tags?.includes(t))}
+function kbGenreActions(){
+  const row=document.getElementById('kbGenreActions');
+  if (!row) return;
+  row.replaceChildren();
+  const missing=kbStatsBooks().filter(b=>!kbPrimary(b));
+  const undo=BOOKS.filter(kbUndoable);
+  function action(title,fn){
+    const el=document.createElement('button');
+    el.type='button'; el.textContent=title;
+    el.style.cssText='background:none;border:0;color:inherit;font:inherit;font-weight:600;min-height:40px;padding:4px 0';
+    el.onclick=fn; row.append(el);
+  }
+  if(missing.length) action('미분류 '+missing.length+'권 ›',()=>openDrillDown('미분류 · '+missing.length+'권','BOOKS',missing,()=> ''));
+  if(undo.length) action('자동 분류 '+undo.length+'권 되돌리기',()=>{
+    const current=BOOKS.filter(kbUndoable);
+    if (!current.length || !confirm('서재 전체에서 자동 보완한 '+current.length+'권의 장르만 삭제할까요? 직접 추가한 태그는 유지됩니다.')) return;
+    const edits=current.map(b=>[b,{tags:b.tags.filter(t=>!b.kbAuto.includes(t)||b.artUserTags?.includes(t)),kbAuto:[],kbRecovered:false,kbGenreOff:true}]);
+    if(kbCommit(edits)){kbRefresh();showToast('자동 분류를 되돌렸어요')}
+  });
+}
+function kbRefresh(){
+  for (const fn of [renderGenreDonut,renderTasteInsight,renderReadingTypeCard,renderCategoryStats,renderTagRadar,_scheduleLogRender,renderLibraryCards,refreshTagSummary]){
+    try {if(fn===refreshTagSummary&&!BD.book) continue; fn()} catch(e){console.warn('[genre]',fn.name,e)}
+  }
+}
+let kbSaving=false, kbStale=false, kbBusy=false, kbTimer, kbAgain=false;
+window.addEventListener('storage',e=>{if(e.key==='read.books'||e.key===null)kbStale=true});
+function kbCommit(edits){
+  if (!edits.length) return true;
+  if(kbStale){showToast('다른 창에서 서재가 변경됐어요. 새로고침해 주세요.');return false}
+  const changes=new Map(edits);
+  kbSaving=true;
+  try {
+    if(!STORE.set('books',BOOKS.map(b=>changes.has(b)?{...b,...changes.get(b)}:b))) return false;
+    for(const [b,p] of edits) Object.assign(b,p);
+    return true;
+  } finally {kbSaving=false}
+}
+function kbNeeds(b){
+  return b && !b.kbGenreOff && !_isDemoBook(b) && (!b.tags || Array.isArray(b.tags)) && !kbPrimary(b);
+}
+function kbSchedule(ms=1300){
+  if(kbSaving||kbStale)return;
+  if(kbBusy){kbAgain=true;return}
+  clearTimeout(kbTimer);
+  kbTimer=setTimeout(()=>kbRecover().catch(e=>console.warn('[genre]',e)),ms);
+}
+async function kbLookup(key){
+  const ctrl=new AbortController(), tid=setTimeout(()=>ctrl.abort(),8000);
+  try{
+    const res=await fetch(ALADIN_PROXY_URL+'/search?isbn='+encodeURIComponent(key),{signal:ctrl.signal});
+    if(!res.ok) return {retry:Math.max(60,Number(res.headers.get('Retry-After'))||60)};
+    const data=await res.json();
+    if(!Array.isArray(data?.item))return {retry:300};
+    const item=data.item.find(x=>shelfKey(x)===key);
+    return {item};
+  }catch(e){return {retry:60}}finally{clearTimeout(tid)}
+}
+async function kbRecover(){
+  if(kbBusy||kbStale||document.hidden)return;
+  kbBusy=true;kbAgain=false;
+  let added=0,delay=0,dirty=false;
+  const jobs=new Map(), edits=[], pending=[];
+  const active=BOOKS.slice();
+  const valid=()=>!kbStale && !document.hidden;
+  const cache=STORE.get('genreMiss.v1',{})||{};
+  const flush=()=>{
+    if(pending.length){
+      const live=new Set(BOOKS);
+      for(const [key,books,extra] of pending.splice(0)){
+        const tags=kbMap(extra);
+        if(!tags.length) continue;
+        for(const b of books){
+          if(!live.has(b)||shelfKey(b)!==key||!kbNeeds(b))continue;
+          edits.push(patch(b,tags,extra));
+        }
+      }
+    }
+    if(!edits.length)return true;
+    if(!kbCommit(edits))return false;
+    added+=edits.length; edits.length=0; dirty=true; return true;
+  };
+  const patch=(b,tags,extra={})=>[b,{...extra,tags:[...new Set([...(b.tags||[]),...tags])],kbAuto:tags,kbRecovered:true}];
+  try{
+    for(const b of active){
+      if(!kbNeeds(b))continue;
+      const tags=kbMap(b);
+      if(tags.length){edits.push(patch(b,tags));continue}
+      const key=shelfKey(b);
+      if(!key||b.source==='manual'||b.format==='webnovel'||cache[key]>Date.now())continue;
+      if(!jobs.has(key))jobs.set(key,[]);
+      jobs.get(key).push(b);
+    }
+    if(!flush())return;
+    if(dirty){kbRefresh();dirty=false}
+    if(navigator.onLine===false)return;
+    const resume=Number(STORE.get('genreResume',0))-Date.now();
+    if(resume>0){delay=resume;return}
+    let batch=0;
+    for(const [key,books] of jobs){
+      if(!valid()||!navigator.onLine)break;
+      if(!books.some(b=>kbNeeds(b)&&shelfKey(b)===key&&BOOKS.includes(b)))continue;
+      const result=await kbLookup(key);
+      if(result.retry){
+        const failures=Math.min(5,1+Number(STORE.get('genreFailures',0)||0));
+        STORE.set('genreFailures',failures);
+        delay=Math.max(result.retry,60*2**(failures-1))*1000;STORE.set('genreResume',Date.now()+delay);break;
+      }
+      if(STORE.get('genreFailures',0))STORE.set('genreFailures',0);
+      const tags=kbMap(result.item);
+      if(!tags.length){
+        cache[key]=Date.now()+7*86400000;
+        STORE.set('genreMiss.v1',Object.fromEntries(Object.entries(cache).filter(([,v])=>v>Date.now())));
+      }else{
+        const extra={};
+        for(const field of ['goodsSortNm','categoryName'])if(typeof result.item[field]==='string'&&result.item[field])extra[field]=result.item[field];
+        pending.push([key,books,extra]);
+      }
+      if(++batch%3===0){
+        if(!flush())return;
+        if(dirty){kbRefresh();dirty=false}
+      }
+      if(batch<jobs.size)await new Promise(r=>setTimeout(r,5000+Math.random()*750));
+    }
+    if(pending.length)flush();
+  }finally{
+    kbBusy=false;
+    if(dirty)kbRefresh();
+    if(added)showActionToast(added+'권의 장르를 채웠어요','목록',()=>openDrillDown('자동 분류','BOOKS',BOOKS.filter(kbUndoable),b=>kbPrimary(b)||''),6500);
+    if(delay||kbAgain)kbSchedule(delay||1400);
+  }
+}
+window.addEventListener('online',()=>kbSchedule());
+window.addEventListener('pageshow',()=>kbSchedule());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)kbSchedule()});
+kbSchedule(1800);
+
+window.kbGenreReady=true;
 
 // v1.9.0 — 카테고리 라벨 매핑
 // v1.12.0 — 동적 대분류 시스템. 사용자가 추가/수정/삭제/순서변경 가능.
@@ -35823,6 +36039,8 @@ const NA = {
   if (_acqMigrated > 0) {
     try { STORE.set('books', BOOKS); } catch(e){}
   }
+  const kbSeedNew=!STORE.get('genreSeed.v1',false);
+  const kbNewBroad=!STORE.get('genreBroad.v2',false);
   const savedTags = STORE.get('tags', null);
   if (savedTags && typeof savedTags === 'object') {
     // 저장본이 있으면 저장본이 진실 — 사용자가 삭제한 기본 태그는 다시 살리지 않는다.
@@ -35864,6 +36082,8 @@ const NA = {
       if (renamedDefaults.has(name)) return; // 개명된 기본 태그 → 원본 부활 방지
       const defTag = DEFAULT_TAGS[name];
       // (1) 신규 카테고리이거나 (2) v1.10.1 신규 태그면 보강
+      if(kbNewBroad && kbBroadGenres.includes(name) && !['인문','역사','종교','자기계발','예술','에세이'].includes(name)){TAGS[name]={...defTag,source:'default'};return}
+      if(kbSeedNew && ['철학','인문','소설'].includes(name)){TAGS[name]={...defTag,source:'default'};return}
       const isNewCategory = !existingCategories.has(defTag.category);
       const isNewTag = NEW_DEFAULT_TAGS_V1_10_1.has(name) || NEW_DEFAULT_TAGS_V2_0.has(name);
       if (isNewCategory || isNewTag) {
@@ -35918,6 +36138,9 @@ const NA = {
   }
 
   // 숨김 태그 복원
+  if((kbSeedNew||kbNewBroad) && STORE.set('tags',TAGS)){
+    STORE.set('genreSeed.v1',true);STORE.set('genreBroad.v2',true);
+  }
   const savedHidden = STORE.get('hiddenTags', null);
   if (Array.isArray(savedHidden)) {
     savedHidden.forEach(name => HIDDEN_TAGS.add(name));
@@ -37234,7 +37457,7 @@ function renderMonthStrip() {
 
     // v2.4 — 장르·요일 리듬 복원 (커버 무드 톤, 기존 노출 조건 그대로)
     let genreSection = '';
-    if (data.topGenres.length >= 2) {
+    if (data.topGenres.length >= 1) {
       genreSection = `<div class="mr-sect-lbl">장르</div>${renderGenreBars(data.topGenres)}`;
     }
     let heatSection = '';
@@ -37410,13 +37633,7 @@ function renderMonthStrip() {
     return max;
   }
   function _mrGenresOf(books) {
-    const counts = {};
-    books.forEach(b => {
-      (Array.isArray(b.tags) ? b.tags : []).forEach(tag => {
-        const meta = (typeof DEFAULT_TAGS !== 'undefined' && DEFAULT_TAGS[tag]) || (typeof TAGS !== 'undefined' && TAGS[tag]) || null;
-        if (meta && meta.category === 'genre') counts[tag] = (counts[tag] || 0) + 1;
-      });
-    });
+    const counts=kbGenreCounts(books);
     return Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5)
       .map(([name, count]) => ({ name, count, emoji: (DEFAULT_TAGS[name] && DEFAULT_TAGS[name].emoji) || (TAGS[name] && TAGS[name].emoji) || '' }));
   }
@@ -37519,7 +37736,7 @@ function renderMonthStrip() {
       ? `<div class="mr-sect-lbl">이 해의 책</div>${renderShelf(data.doneBooks)}`
       : `<div class="mr-empty">이 해의 완독 기록이 없어요</div>`;
     let genreSection = '';
-    if (data.topGenres.length >= 2) genreSection = `<div class="mr-sect-lbl">장르</div>${renderGenreBars(data.topGenres)}`;
+    if (data.topGenres.length >= 1) genreSection = `<div class="mr-sect-lbl">장르</div>${renderGenreBars(data.topGenres)}`;
     let heatSection = '';
     if (m.totalSessionCount > 0) heatSection = `<div class="mr-sect-lbl">요일 리듬</div>${renderHeatmap(data.dayOfWeekPages)}`;
 
@@ -37669,7 +37886,7 @@ function renderMonthStrip() {
     const mediaSection = _mrMediaSection(d.formatBooks, '권');
     // v2.7.2 — 장르
     const totalGenres = _mrGenresOf(d.done);
-    const genreSection = totalGenres.length >= 2 ? `<div class="mr-sect-lbl">장르</div>${renderGenreBars(totalGenres)}` : '';
+    const genreSection = totalGenres.length >= 1 ? `<div class="mr-sect-lbl">장르</div>${renderGenreBars(totalGenres)}` : '';
 
     const recs = [];
     if (d.firstDone) {
@@ -38219,8 +38436,7 @@ function _libSortDateKey(tab, b) {
 /* 통합 비교자 — 날짜 없는 책은 어느 모드든 맨 뒤, 별점 동점은 완독일 최신순 */
 /* v2.2.x — 장르(첫 태그) 키. 태그 없으면 '미분류' (Jason: 장르별 한 단 한 단 보기) */
 function _libGenreOf(b) {
-  const t = Array.isArray(b && b.tags) ? b.tags.find(x => x && String(x).trim()) : null;
-  return t ? String(t).trim() : '미분류';
+  return kbPrimary(b)||'미분류';
 }
 /* 최종 표시 배열에 장르 단 헤더 마커 삽입 (genre 모드일 때만) */
 function _libInsertGenreShelves(list, mode) {
@@ -39514,9 +39730,11 @@ function _libEditApplyBulk(){
   if(wantTags){
     const picked = [..._blkTags];
     sel.forEach(b => {
+      if(_blkTagMode==='replace')Object.assign(b,kbTagChange(b,picked),{kbAuto:[],kbRecovered:false,kbGenreOff:true});
       if(_blkTagMode === 'replace'){ b.tags = [...picked]; }
       else { const cur = Array.isArray(b.tags) ? b.tags : []; b.tags = [...new Set([...cur, ...picked])]; }
       b.artUserTags = _blkTagMode === 'replace' ? [...picked] : [...new Set([...(b.artUserTags || []), ...picked])];  // v4.0
+      if(b.kbAuto)b.kbAuto=b.kbAuto.filter(t=>!picked.includes(t));
     });
     booksChanged = true;
   }
@@ -41136,6 +41354,7 @@ function updateBook(id, partial) {
   if (Array.isArray(partial && partial.tags)) {
     // v4.0 — 남아 있는 기존 수동 태그 + 이번에 새로 붙인 태그 = 수동 태그
     const prev = BOOKS[idx], tags = partial.tags;
+    partial={...partial,...kbTagChange(prev,tags)};
     partial = { ...partial, artUserTags: [...new Set([...(prev.artUserTags || []).filter(t => tags.includes(t)), ...tags.filter(t => !(prev.tags || []).includes(t))])] };
   }
   if (partial && partial.status && partial.status !== BOOKS[idx].status) {
@@ -45337,16 +45556,12 @@ function ddBooksByDay(year, month, day) {
   return result;
 }
 function ddBooksByTag(tagName) {
-  return BOOKS.filter(b => b.status !== 'wish' && (b.tags || []).includes(tagName));
+  return kbStatsBooks().filter(b=>kbPrimary(b)===tagName);
 }
 function ddBooksByTagEtc() {
-  // 상위 4개 태그를 제외한 나머지 태그를 가진 책
-  const counts = {};
-  BOOKS.filter(b => b.status !== 'wish').forEach(b => {
-    (b.tags || []).forEach(t => { counts[t] = (counts[t] || 0) + 1; });
-  });
+  const counts=kbGenreCounts(kbStatsBooks());
   const topNames = new Set(Object.entries(counts).sort((a,b) => b[1] - a[1]).slice(0, 4).map(([n]) => n));
-  return BOOKS.filter(b => b.status !== 'wish' && (b.tags || []).some(t => !topNames.has(t)));
+  return kbStatsBooks().filter(b=>kbPrimary(b)&&!topNames.has(kbPrimary(b)));
 }
 
 /* ─── 드릴다운 열기·닫기 ─── */
@@ -46232,7 +46447,7 @@ document.getElementById('pane-stats').addEventListener('click', (e) => {
   if (tagEtcRow) {
     const books = ddBooksByTagEtc();
     openDrillDown(
-      `기타 태그 · ${books.length}권`,
+      `기타 장르 · ${books.length}권`,
       'OTHER TAGS',
       books,
       (b) => b.rating ? `★ ${b.rating.toFixed(1)}` : ''
@@ -46463,17 +46678,8 @@ function computeReadingDnaBadges() {
 
   // ② 장르 — 완독 책의 태그 중 최다 비중 (형식 카테고리 태그 제외, 책 단위 집계)
   let genre = pending();
-  const tagCatOf = (t) =>
-    (typeof TAGS !== 'undefined' && TAGS[t] && TAGS[t].category) ||
-    (typeof DEFAULT_TAGS !== 'undefined' && DEFAULT_TAGS[t] && DEFAULT_TAGS[t].category) || '';
-  const tagBooks = {};
-  let taggedTotal = 0;
-  done.forEach(b => {
-    const ts = (Array.isArray(b.tags) ? b.tags : []).filter(t => t && tagCatOf(t) !== 'format');
-    if (!ts.length) return;
-    taggedTotal += 1;
-    [...new Set(ts)].forEach(t => { tagBooks[t] = (tagBooks[t] || 0) + 1; });
-  });
+  const tagBooks=kbGenreCounts(done);
+  const taggedTotal=Object.values(tagBooks).reduce((a,b)=>a+b,0);
   if (taggedTotal >= RDNA_MIN_BOOKS) {
     let top = '', topN = 0;
     Object.keys(tagBooks).forEach(t => { if (tagBooks[t] > topN) { top = t; topN = tagBooks[t]; } });
@@ -49114,20 +49320,7 @@ function _calcMonthReport(year, month) {
     }
   });
 
-  // 4. 장르 분포 — 완독 + 진행중 책 기준, DEFAULT_TAGS의 'genre' 카테고리만
-  const genreCounts = {};
-  const involvedBooks = [...doneBooks, ...inProgressBooks];
-  involvedBooks.forEach(b => {
-    const tags = Array.isArray(b.tags) ? b.tags : [];
-    tags.forEach(tag => {
-      const meta = (typeof DEFAULT_TAGS !== 'undefined' && DEFAULT_TAGS[tag])
-                || (typeof TAGS !== 'undefined' && TAGS[tag])
-                || null;
-      if (meta && meta.category === 'genre') {
-        genreCounts[tag] = (genreCounts[tag] || 0) + 1;
-      }
-    });
-  });
+  const genreCounts=kbGenreCounts([...doneBooks,...inProgressBooks]);
   const topGenres = Object.entries(genreCounts)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
@@ -50038,8 +50231,7 @@ function getTagDistribution(year) {
       return new Date(b.dateEnd).getFullYear() === year;
     });
   }
-  const count = {};
-  done.forEach(b => (b.tags || []).forEach(t => { count[t] = (count[t] || 0) + 1; }));
+  const count=kbGenreCounts(done);
   const total = Object.values(count).reduce((s, v) => s + v, 0);
   if (!total) return [];
   return Object.entries(count)
@@ -50091,7 +50283,7 @@ function renderTasteInsight() {
 
   if (dist.length > 0) {
     html += `<div class="taste-insight-h"><svg class="ic"><use href="#i-target"/></svg> 장르 균형</div>`;
-    html += `<div class="taste-insight-sub">완독한 책들의 태그 분포예요</div>`;
+    html += `<div class="taste-insight-sub">완독한 책의 대표 장르 분포예요</div>`;
     html += `<div class="balance-card">`;
     dist.slice(0, 6).forEach((d, i) => {
       const color = TASTE_TAG_COLORS[i % TASTE_TAG_COLORS.length];
@@ -50139,11 +50331,7 @@ function renderTasteInsight() {
 }
 
 function renderGenreDonut() {
-  // 읽는중 + 완독 책의 태그를 카운트
-  const counts = {};
-  BOOKS.filter(b => b.status !== 'wish').forEach(b => {
-    (b.tags || []).forEach(t => { counts[t] = (counts[t] || 0) + 1; });
-  });
+  const counts=kbGenreCounts(kbStatsBooks());
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
 
   const COLORS = [
@@ -50182,8 +50370,11 @@ function renderGenreDonut() {
 
   // 범례
   const legend = document.getElementById('genreLegend');
+  kbGenreActions();
+  const desc=document.querySelector('#genreHead .stat-card-v2-v');
+  if(desc)desc.textContent='분류 '+Object.keys(counts).length+'개 · '+(slices.length?total:0)+'/'+bookCount+'권';
   if (!slices.length) {
-    legend.innerHTML = '<div style="color:var(--c-muted);font-size:11px;padding:8px">태그가 있는 책이 아직 없어요</div>';
+    legend.innerHTML = '<div style="color:var(--c-muted);font-size:11px;padding:8px">분류된 장르가 아직 없어요</div>';
     return;
   }
   legend.innerHTML = slices.map(([name, count], i) => {
@@ -50200,14 +50391,7 @@ function renderGenreDonut() {
       </div>`;
   }).join('');
 
-  // V2 row 우측 부제
-  const gh = document.getElementById('genreHead');
-  const gv = gh?.querySelector('.stat-card-v2-v');
-  if (gv) {
-    gv.textContent = slices.length === 0
-      ? '태그 기록 없음'
-      : `총 ${bookCount}권 · ${slices.length}개 카테고리`;
-  }
+
 }
 
 /* ─── ⑥ 누적 페이지 라인 ─── */
@@ -52815,14 +52999,7 @@ function _bfCalcSwaps(amount) {
 }
 
 function _spendByRepTag(year) {
-  let catOrder = [];
-  try { catOrder = getTagCategoriesSorted().map(c => c.id); } catch(e){}
-  const rankOf = (name) => {
-    const t = TAGS[name];
-    if (!t) return 998;
-    const i = catOrder.indexOf(t.category);
-    return i < 0 ? 997 : i;
-  };
+
   const buckets = new Map();
   (BOOKS || []).forEach(b => {
     const yset = _spendYearsSetOf(b);
@@ -52830,13 +53007,7 @@ function _spendByRepTag(year) {
     if (year != null && !yset.has(year)) return;
     const amt = _bookSpendAmt(b, year);
     if (amt <= 0) return;
-    const tags = Array.isArray(b.tags) ? b.tags : [];
-    let rep = null, best = Infinity;
-    tags.forEach((nm, i) => {
-      const r = rankOf(nm) * 1000 + i;
-      if (r < best) { best = r; rep = nm; }
-    });
-    const key = rep || '미분류';
+    const key=_libGenreOf(b);
     const cur = buckets.get(key) || { name: key, amt: 0, count: 0, books: [] };
     cur.amt += amt;
     cur.count += 1;
@@ -54105,12 +54276,7 @@ function _rcNick() {
 
 /* ── 집계 ── */
 function _rcGenreOf(b) {
-  const tags = Array.isArray(b.tags) ? b.tags : [];
-  for (const tag of tags) {
-    const meta = (typeof DEFAULT_TAGS !== 'undefined' && DEFAULT_TAGS[tag]) || (typeof TAGS !== 'undefined' && TAGS[tag]) || null;
-    if (meta && meta.category === 'genre') return tag;
-  }
-  return null;
+  return kbPrimary(b);
 }
 function _rcCalc() {
   const Y = RECAP_CFG.year;
@@ -54843,6 +55009,7 @@ function shelfBookFields(item) {
   return {
     sideCoverUrl: shelfImageUrl(item && item.sideCover),
     goodsSortNm: (item && item.goodsSortNm) || '',  // v4.0
+    categoryName: item?.categoryName || '',
     backCoverUrl: shelfImageUrl(item && item.backCover),
   };
 }
@@ -58541,6 +58708,11 @@ function _bdeApply() {
   const _edAfter = shelfIsbn(book.isbn || '');
   if (_edBefore && _edAfter && _edBefore !== _edAfter) { book.sideCoverUrl = ''; book.backCoverUrl = ''; }
   if (_edBefore !== _edAfter) book.goodsSortNm = '';  // v4.0 — 판본이 바뀌면 이전 분류 폐기
+  if(_edBefore!==_edAfter){
+    book.categoryName='';
+    if(book.kbAuto?.length)book.tags=(book.tags||[]).filter(t=>!book.kbAuto.includes(t)||book.artUserTags?.includes(t));
+    book.kbAuto=[];book.kbRecovered=false;
+  }
   if (_edAfter && shelfKey(c) === _edAfter && c.goodsSortNm) book.goodsSortNm = c.goodsSortNm;
   // 새 후보의 책등은 후보 ISBN과 최종 ISBN이 같은 판본일 때만
   if (c.sideCover && _edAfter && shelfIsbn(c.isbn || '') === _edAfter) {
