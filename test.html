@@ -24747,22 +24747,7 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
 .gt-info{margin-left:4px;width:18px;height:18px;border:none;background:transparent;color:var(--c-muted);cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center}
 .gt-info .ic{width:14px;height:14px}
 </style>
-  <section class="pane" id="pane-goals">
-
-    <!-- 목표 타일 그리드 (v1.x — annual-hero 대체) -->
-    <!-- Book records 패널 (목표 타일 그리드) -->
-    <div class="br-panel">
-      <div class="br-head">
-        <div style="flex:1">
-          <div class="br-title">독서 목표</div>
-          <div class="br-sub">목표를 눌러 권수와 기간을 바꿀 수 있어요.</div>
-        </div>
-      </div>
-      <div id="goalTiles" class="goal-tiles"></div>
-    </div>
-
-    <!-- 이번달 strip (v1.0.1 — 연속·최고는 위 히어로로 이동, 이번달만 남김) -->
-    <div class="goal-strip" id="goalMonthly">
+  <section class="pane" id="pane-goals"><div class="hg" id="hgYear"></div><div class="goal-strip" id="goalMonthly">
       <div class="goal-strip-item goal-strip-item-full">
         <div class="goal-strip-lbl">이번 달 완독</div>
         <div class="goal-strip-val">
@@ -24777,19 +24762,11 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
     </div>
 
     <!-- 도전과제 → 내 기록 (v1.x: 칭호 제거, 숫자 대시보드로 변경) -->
-    <div class="achv-card">
-      <div class="achv-head">
-        <div class="achv-bar"></div>
-        <span class="achv-ttl">내 기록</span>
-        <span class="achv-meta" id="achvMeta"></span>
-      </div>
-      <div class="achv-body" id="achvBody">
-        <!-- JS로 숫자 대시보드 + 4개 카테고리 렌더 -->
-      </div>
-    </div>
-
-    <!-- 독서 캘린더 (히트맵) -->
-    <div class="heatmap-card" id="goalCal" data-weeks="26">
+    
+ <div class="hg" id="hgPlan"></div>
+ <div class="hg" id="hgHabits"><div id="hgWeek"></div><div id="hgStreak"></div></div>
+ <div class="hg" id="hgMine"><div class="hg-line"><h2>나만의 목표</h2></div><div id="goalTiles" class="goal-tiles"></div></div>
+ <div class="heatmap-card" id="goalCal" data-weeks="26">
       <div class="heatmap-head"><div class="heatmap-ttl">독서 캘린더</div>
         <div class="gc-switch" role="group" aria-label="조회 기간">
           <button type="button" data-weeks="13">13주</button><button type="button" data-weeks="26">26주</button>
@@ -24814,7 +24791,19 @@ body.sayu-active #sayuBackdrop{background:linear-gradient(125deg,color-mix(in sr
       </div>
       <details><summary>독서일과 색상 기준</summary>이번 주를 포함해 오늘까지 집계합니다. 타이머 기록이 있거나 독서·재독 시작일부터 완독일까지의 기간에 속하면 독서일로 셉니다. 현재 연속은 오늘부터 거꾸로, 최장 연속은 선택한 기간 안에서 계산합니다. 독서율은 경과일 중 독서일의 비율입니다.<br>가장 옅은 칸은 기록이 없는 날입니다. 기간만 기록한 날부터 색을 넣고, 타이머 기록이 있으면 한 단계 진해집니다. 하루 60분 또는 30쪽부터 한 단계 더 진해지고, 90분 또는 50쪽부터 가장 진해집니다.</details>
     </div>
-  </section>
+  <div class="achv-card">
+      <div class="achv-head">
+        <div class="achv-bar"></div>
+        <span class="achv-ttl">내 기록</span>
+        <span class="achv-meta" id="achvMeta"></span>
+      </div>
+      <div class="achv-body" id="achvBody">
+        <!-- JS로 숫자 대시보드 + 4개 카테고리 렌더 -->
+      </div>
+    </div>
+
+    <!-- 독서 캘린더 (히트맵) -->
+    </section>
 
   <!-- ═══════════ [TAB 4] 노트 V2 (v1.4.0) ═══════════ -->
   <section class="pane" id="pane-notes">
@@ -30685,6 +30674,7 @@ function _pcSheetBook() {
   return (typeof BD !== 'undefined' && BD.book) ? BD.book : null;
 }
 function _pcAfterChange() {
+  hgPlans();
   // 페이서 변경 후 보이는 곳 전부 갱신 — 상세(열려 있으면) + 홈 히어로
   try { if (typeof BD !== 'undefined' && BD.book && typeof renderBookDetail === 'function') renderBookDetail(); } catch (e) {}
   try { if (document.getElementById('nowHero') && typeof nowHeroGo === 'function') nowHeroGo(0); } catch (e) {}
@@ -31214,6 +31204,7 @@ function renderHeatmap() {
     return 0;
   };
 
+  hgWeek(activity,keyOf,lvOf,thisWeekSunday,todayKey);
   const root=grid.closest('#goalCal');
   const labels=['일','월','화','수','목','금','토'];
   const dates=Array.from(activity.keys()).filter(k=>k<=todayKey);
@@ -48108,6 +48099,7 @@ function getGoals() {
       streak: Number(parsed.streak) || DEFAULT_GOAL_STREAK,
       wishComplete: parsed.wishComplete === true,
       readTime: parsed.readTime === true,
+      weekly: Math.min(7,Math.max(1,Math.round(+parsed.weekly)||4)),
       readMinutes: Number(parsed.readMinutes) || 30,
     };
   } catch (e) {
@@ -48959,6 +48951,70 @@ function renderAchievements(){
  body.querySelectorAll('details').forEach((d,i)=>d.open=!!open[i]);
 }
 
+function hgYear(done,target){
+ const now=new Date(),year=now.getFullYear(),day=86400000,base=Date.UTC(year,0,1);
+ const days=(Date.UTC(year+1,0,1)-base)/day,n=(Date.UTC(year,now.getMonth(),now.getDate())-base)/day+1;
+ const gap=target-done,rate=done/target,forecast=Math.round(done*days/n),delta=done-Math.floor(target*n/days);
+ const entries=[];
+ for(const b of BOOKS){
+  const push=d=>{if(d&&new Date(d).getFullYear()===year)entries.push({b,date:String(d).slice(0,10)})};
+  if(b.status==='done')push(b.dateEnd);
+  for(const r of b.rereads||[])push(r.dateEnd);
+ }
+ entries.sort((a,b)=>a.date.localeCompare(b.date));
+ const root=document.getElementById('hgYear'),expanded=root.querySelector('details')?.open;
+ const slots=Math.min(1000,Math.max(done,target)),cols=Math.ceil(slots/Math.ceil(slots/24));
+ const msg=gap<=0?(gap<0?'목표보다 '+(-gap)+'권 더 읽었어요':'올해 목표를 달성했어요!'):!done?'첫 완독을 기다리고 있어요':delta===0?'올해 계획대로 읽고 있어요':`오늘 기준 계획보다 ${Math.abs(delta)}권 ${delta>0?'앞서요':'부족해요'}`;
+ const label=gap<=0?'달성':rate>=.995?'99%':Math.round(rate*100)+'%';
+ const rows=[];
+ for(let j=0;j<slots;j+=cols){
+  let html='';
+  for(let k=j;k<Math.min(j+cols,slots);k++){
+   const item=entries[k],h=71+((k*17+13)%29);
+   if(!item){html+=`<i style="height:${h}%"></i>`;continue}
+   const b=item.b;
+   html+=`<button type="button" data-book="${k}" aria-label="${esc(b.title||'제목 없음')} · ${item.date}" style="height:${h}%;--shade:${52+(k*31)%48}%">${b.coverUrl?`<img loading="lazy" alt="" referrerpolicy="no-referrer" src="${esc(b.coverUrl)}" onerror="this.remove()">`:''}</button>`;
+  }
+  rows.push(`<div class="hg-shelf" style="--cols:${Math.max(12,cols)}">${html}</div>`);
+ }
+ root.innerHTML=`<div class="hg-line"><h2>올해의 독서 목표</h2><button class="hg-pill" onclick="editAnnualGoal()">목표 변경 ›</button></div>
+ <div class="hg-line hg-num"><span><strong>${done}</strong> / ${target}권</span><b>${label}</b></div>
+ <div class="hg-rows">${rows.join('')}</div>
+ <div class="hg-guide">${msg}</div>
+ <div class="hg-values"><div>연말 예상<b>${n>=14&&done?forecast+'권':'집계 중'}</b></div><div>${gap<0?'초과 달성':'목표까지'}<b>${Math.abs(gap)}권</b></div><div>${gap>0?'필요한 페이스':'올해 달성률'}<b>${gap>0?(days-n+1<7?(days-n+1)+'일에 '+gap+'권':(gap*7/(days-n+1)).toFixed(1)+'권/주'):Math.round(rate*100)+'%'}</b></div></div>
+ <details ${expanded?'open':''}><summary>완독 목록과 계산 기준</summary>책등 하나가 완독 1회를 뜻해요. 재독도 포함하며 빈칸은 남은 목표예요. 계획은 연간 목표를 날짜별로 균등하게 나눠 소수점 아래를 버립니다. 연말 예상은 1월 14일부터 올해 완독 기록이 있을 때, 하루 평균 완독 권수에 올해 일수를 곱해 반올림해요. 필요한 페이스는 오늘부터 연말까지 남은 기간 기준입니다.
+ ${entries.map(({b,date},i)=>`<button data-book="${i}"><span>${esc(b.title||'제목 없음')}</span>${date.slice(5).replace('-','.')}</button>`).join('')}</details>`;
+ root.onclick=e=>{const btn=e.target.closest('[data-book]');if(btn)openBookDetail(entries[+btn.dataset.book].b.id)};
+}
+function hgPlans(){
+ const root=document.getElementById('hgPlan'),open=root.querySelector('details')?.open;
+ const books=BOOKS.filter(b=>b.status==='reading'&&!isWebnovel(b)&&+b.pages>0);
+ const active=[],rest=[];
+ books.forEach((b,i)=>{
+  const c=_pcCalc(b),valid=c&&Number.isFinite(c.dDay);
+  const pct=Math.min(100,Math.max(0,Math.floor((+b.currentPage||0)*100/b.pages)));
+  let tag='목표일 설정',hint='현재 '+pct+'%',todo='';
+  if(valid){
+   const d=_pcDaily(b,c),diff=Math.round(d.cur-c.planned);
+   tag=c.state==='done'?'완독 기록':c.dDay<0?'다시 설정':c.dDay===0?'오늘까지':'D−'+c.dDay;
+   hint=c.state==='done'?'마지막 쪽까지 읽었어요':c.state==='over'?'목표일 지남':Math.abs(diff)<=1?'계획대로':Math.abs(diff)+'쪽 '+(diff>0?'앞섬':'늦음');
+   if(c.state!=='done'&&c.state!=='over')todo=!d.left?'오늘 분량 완료':d.digital?'오늘 '+d.mark+'까지':'오늘 '+d.left+'쪽 더';
+  }
+  const html=`<div class="hg-book"><button data-detail="${i}"><span class="hg-img">${b.coverUrl?`<img src="${esc(b.coverUrl)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:'▤'}</span><span class="hg-btext"><b>${esc(b.title||'제목 없음')}</b><span>${todo||hint}</span>${valid?`<span class="hg-track"><i style="width:${pct}%"></i></span>`:''}</span></button><button class="hg-pill" data-${valid&&c.state==='done'?'detail':'plan'}="${i}" aria-label="${esc(b.title||'도서')} ${tag}">${tag} ›</button>${todo?`<small>${pct}% · ${hint}</small>`:''}</div>`;
+  if(valid)active.push({html,day:c.dDay});else rest.push(html)
+ });
+ root.innerHTML=`<div class="hg-line"><h2>나의 완독 계획</h2><small>${active.length}권</small></div>${active.sort((a,b)=>a.day-b.day).map(x=>x.html).join('')||'<p>읽는 책에 목표일을 정하면 오늘 읽을 분량이 보여요.</p>'}${rest.length?`<details ${open||!active.length?'open':''}><summary>목표일 정하기 · ${rest.length}권</summary>${rest.join('')}</details>`:''}`;
+ root.onclick=e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.plan!=null)openPacerSheet(books[+t.dataset.plan].id);else openBookDetail(books[+t.dataset.detail].id)};
+}
+function hgWeek(activity,key,lv,sun,today){
+ const goal=getGoals().weekly||4;
+ const days=Array.from({length:7},(_,i)=>{const d=new Date(sun);d.setDate(d.getDate()+i);const date=key(d);return {date,on:date<=today&&lv(activity.get(date))>0}});
+ const count=days.filter(x=>x.on).length,left=goal-count,possible=days.filter(x=>!x.on&&x.date>=today).length;
+ document.getElementById('hgWeek').innerHTML=`<div class="hg-line"><h2>이번 주 독서</h2><button class="hg-pill" onclick="openGoalSheet('weekly')">${count} / ${goal}일 ›</button></div>
+ <div class="hg-days">${days.map(({date,on},i)=>`<span class="${date===today?'today':''} ${on?'read':''}" aria-label="${date} ${on?'독서 완료':'미기록'}">${'일월화수목금토'[i]}<i>${on?'✓':+date.slice(8)}</i></span>`).join('')}</div>
+ <p>${left<=0?'이번 주 목표를 달성했어요!':left>possible?'이번 주 '+count+'일 읽었어요. 일요일에 새로 시작해요.':'이번 주 '+left+'일 더 읽으면 목표 달성이에요.'}</p>`
+}
+
 function renderGoalsPane() {
   const pane = document.getElementById('pane-goals');
   if (!pane) return;
@@ -49089,6 +49145,7 @@ function renderGoalsPane() {
   if (streakTargetEl) streakTargetEl.textContent = `${streakTarget}일`;
   if (streakFillEl) streakFillEl.style.width = `${streakPct}%`;
 
+  hgYear(done,target); hgPlans();
   try { renderGoalTiles({ done, target, pct, remaining, streakCur: streak.current, streakBest: streak.best, streakTarget, streakPct }); } catch(e) { console.error('[goalTiles]', e); }
 
   if (paceEl) {
@@ -49118,19 +49175,19 @@ function renderGoalsPane() {
     const mDone = countFinishedThisMonth();
     const monthsLeftM = 12 - monthNow;                      // 이번 달 포함 남은 달
     const remainAtMonthStart = Math.max(0, target - (done - mDone));  // 이번 달 시작 시점의 남은 권수
-    const mTarget = Math.max(1, Math.ceil(remainAtMonthStart / Math.max(1, monthsLeftM)));
-    const mPct = Math.min(100, Math.round(mDone / mTarget * 100));
+    const mTarget = Math.ceil(remainAtMonthStart / Math.max(1, monthsLeftM));
+    const mPct = mTarget ? Math.min(100, Math.round(mDone / mTarget * 100)) : 100;
     const mNum = monthly.querySelector('.num');
     const mUnit = monthly.querySelector('.unit');
     const mSub = monthly.querySelector('.monthly-sub');
     const mBar = monthly.querySelector('.monthly-fill');
     if (mNum) mNum.textContent = mDone;
-    if (mUnit) mUnit.textContent = `/ ${mTarget}권`;
+    if (mUnit) mUnit.textContent = mTarget ? `/ ${mTarget}권` : "권";
     if (mBar) mBar.style.width = `${mPct}%`;
     monthly.classList.toggle('done', mDone >= mTarget);
     if (mSub) {
       const gap = mTarget - mDone;
-      if (gap <= 0) mSub.textContent = '이번 달 목표 완료! 축하해요';
+      if (!mTarget) mSub.textContent='올해 목표 달성 · 추가 완독 기록'; else if (gap <= 0) mSub.textContent = '이번 달 목표 완료! 축하해요';
       else if (gap === 1) mSub.textContent = '한 권만 더 읽으면 완료예요';
       else mSub.textContent = `${gap}권 더 읽으면 완료예요`;
     }
@@ -49193,7 +49250,7 @@ function editAnnualGoal() { openGoalSheet('annual'); }
 /* 목표 설정 바텀시트 (슬라이더 + 빠른선택 칩) */
 function openGoalSheet(type) {
   const goals = getGoals();
-  const conf = (type === 'annual')
+  const conf = type==='weekly'? {title:'주간 독서일 목표',short:'주간 목표',unit:'일',min:1,max:7,presets:[1,2,3,4,5,6,7],cur:goals.weekly||4,save:n=>saveGoals({weekly:n})} : (type === 'annual')
     ? { title: '올해 목표 권수', short: '올해 목표', unit: '권', min: 1, max: 200, presets: [20, 30, 50, 100], cur: goals.annual, save: (n) => saveGoals({ annual: n }) }
     : (type === 'read')
     ? { title: '하루 독서 시간', short: '하루 목표', unit: '분', min: 10, max: 180, presets: [15, 30, 60, 90], cur: goals.readMinutes, save: (n) => saveGoals({ readMinutes: n }) }
@@ -49225,6 +49282,7 @@ function openGoalSheet(type) {
   bd.addEventListener('click', close);
   wrap.querySelector('#gsetSave').addEventListener('click', () => {
     conf.save(val);
+    if(type==='annual')renderAnnualLedger();
     try { renderGoalsPane(); } catch (e) {}
     try { renderGoalSettingsRow(); } catch (e) {}
     try { showToast(conf.short + ' ' + val + conf.unit + '로 저장됨'); } catch (e) {}
@@ -49466,7 +49524,8 @@ function renderGoalTiles(v) {
   if (wishTile) enabled.push(wishTile); else adds.push(wishAddTile);
   if (readTile) enabled.push(readTile); else adds.push(readAddTile);
 
-  host.innerHTML = annualTile + streakTile + enabled.join('') + adds.join('');
+  document.getElementById('hgStreak').innerHTML=`<button onclick="editStreakGoal()"><strong>연속 독서</strong><small>최장 ${streakBest}일</small><b>${streakCur} / ${streakTarget}일 ›</b></button>`;
+  host.innerHTML = enabled.join('') + adds.join('');
 }
 
 
@@ -61736,6 +61795,67 @@ html[data-theme=basic] .main-wrap nav.tab-bar{--dock-ink:#525b65;--lens:linear-g
 #st4{padding-bottom:28px}
 #stNav[style*="fixed"]{box-shadow:0 5px 10px -8px var(--kp-sub)}
 #stNav[style*="fixed"]:before{content:"";position:absolute;inset:-2px -20px 0;background:var(--c-canvas);z-index:-1}
+
+#pane-goals{--hga:var(--kb-green);--hgp:color-mix(in srgb,var(--hga) 7%,var(--c-surface));--hgl:color-mix(in srgb,var(--hga) 14%,var(--c-surface))}
+#pane-goals :is(.hg,#goalMonthly){padding:17px;margin:0 0 15px;border-radius:21px;background:var(--c-surface);color:var(--kb-ink);box-shadow:var(--kp-shade);font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+#pane-goals #hgYear{background:linear-gradient(155deg,var(--hgp),var(--c-surface) 76%)}
+.hg-line,.hg-book>button:first-child,#hgStreak button{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hg h2{font-size:17px;letter-spacing:-.04em;margin:0;font-weight:750}
+.hg small,.hg p,.hg details{font-size:12px;color:var(--kp-sub);line-height:1.55;word-break:keep-all}
+.hg p{margin:10px 0 0}
+.hg button:not(.goal-tile,.goal-tile-add,.gt-info,.goal-tile-rm){border:0;background:none;padding:0;font:inherit;cursor:pointer;color:inherit}
+.hg button.hg-pill.hg-pill{font-size:12px;font-weight:650;padding:7px 10px;background:var(--hgp);color:var(--hga);border-radius:22px;white-space:nowrap}
+.hg-num{align-items:baseline;margin:14px 0;font-size:15px;color:var(--kp-sub)}
+.hg-num strong{font-size:44px;line-height:1;color:var(--kb-ink);letter-spacing:-.06em;margin-right:2px}
+.hg-num b{font-size:22px;color:var(--hga)}
+.hg-rows{max-height:192px;overflow:auto;padding:0 3px 5px;scrollbar-width:thin}
+.hg-shelf{display:grid;grid-template-columns:repeat(var(--cols),1fr);height:56px;align-items:end;gap:2px;border-bottom:4px solid var(--hgl);box-shadow:0 4px 5px -4px #12233238}
+.hg-shelf+.hg-shelf{margin-top:6px}
+.hg-shelf i,.hg .hg-shelf button{display:block;position:relative;min-width:0;border-radius:2px 2px 1px 1px;overflow:hidden}
+.hg-shelf i{box-sizing:border-box;background:var(--hgp);border:1px solid var(--hgl)}
+.hg .hg-shelf button{background:color-mix(in srgb,var(--hga) var(--shade),var(--c-surface));isolation:isolate}
+.hg-shelf img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(2px) saturate(.75);transform:scale(1.17)}
+.hg-shelf button:before,.hg-shelf button:after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#0002,#ffffff38 17%,transparent 36%,#0002)}
+.hg-shelf button:after{inset:12% 18% 14%;background:none;border-block:1px solid #ffffff99}
+.hg-guide{text-align:center;font-size:13px;font-weight:650;margin:10px 0 13px}
+.hg-values{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;padding:12px 0;background:var(--hgp);border-radius:14px;font-size:11px;color:var(--kp-sub)}
+.hg-values div+div{border-left:1px solid var(--hgl)}
+.hg-values b{display:block;font-size:15px;margin-top:4px;color:var(--kb-ink)}
+.hg details{font-size:11px;margin-top:12px}
+.hg summary{cursor:pointer;font-size:12px;font-weight:600}
+.hg details[open] summary{margin-bottom:9px}
+#hgYear details button{display:flex;justify-content:space-between;width:100%;padding:9px 0;border-bottom:1px solid var(--hgl);font-size:13px;gap:8px}
+#hgYear details button span,.hg-btext b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--kb-ink)}
+#pane-goals #goalMonthly .goal-strip-item{width:100%;display:grid;grid-template-columns:1fr auto;align-items:center;gap:9px;padding:0;margin:0;background:none}
+#goalMonthly .goal-strip-item>*{margin:0}
+#goalMonthly :is(.monthly-track,.monthly-sub){grid-column:1/-1}
+#goalMonthly .goal-strip-lbl{font-size:16px}
+#goalMonthly .monthly-fill{background:var(--hga)}
+.hg-book{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;margin-top:13px}
+.hg-book>button:first-child{grid-row:1/3;min-width:0;text-align:left;gap:11px}
+.hg-book .hg-pill,.hg-book small{justify-self:end}
+.hg-book small{font-size:10px}
+.hg-img{display:grid;place-items:center;flex:none;width:40px;height:58px;border-radius:3px;overflow:hidden;background:var(--hgp)}
+.hg-img img{width:100%;height:100%;min-height:0;object-fit:contain}
+.hg-btext{min-width:0;flex:1;font-size:12px;color:var(--hga)}
+.hg-btext b{display:block;font-size:14px;margin-bottom:3px}
+.hg-track{display:block;background:var(--hgl);height:4px;border-radius:9px;margin-top:7px}
+.hg-track i{display:block;background:var(--hga);height:100%;border-radius:inherit}
+#hgPlan details{border-top:1px solid var(--hgl);padding-top:11px}
+.hg-days{display:flex;justify-content:space-between;margin-top:12px;text-align:center;font-size:11px;color:var(--kp-sub)}
+.hg-days i{display:grid;place-items:center;width:clamp(26px,8vw,34px);aspect-ratio:1;border-radius:50%;font-style:normal;margin-top:6px;background:var(--hgp)}
+.hg-days .read i{background:var(--hga);color:var(--c-surface)}
+.hg-days .today i{outline:1px solid var(--hga);outline-offset:2px}
+#hgStreak button{width:100%;font-size:14px;padding-top:14px;margin-top:14px;border-top:1px solid var(--hgl)}
+#hgStreak b{margin-left:auto;color:var(--hga);font-size:13px}
+#hgMine h2{margin-bottom:12px}
+#pane-goals #goalCal{margin-bottom:15px}
+#gsetWrap .gset-chips{flex-wrap:wrap}
+@media(max-width:360px){#pane-goals .hg{padding:13px}.hg-shelf{gap:1px}.hg-values b{font-size:13px}.hg-book small{font-size:9px}}
+
+.hg-shelf img{filter:blur(4px) saturate(.82);opacity:.88}
+.hg-shelf button:after{border-top:2px double #ffffffa6}
+.hg-days i{font-size:12px;font-weight:600}
 </style><script>;(()=>{
  const el=id=>document.getElementById(id),pane=el('pane-stats'),nav=el('stNav'),slot=el('stSlot'),blocks=[...pane.querySelectorAll('.st-block')];
  function toggle(id,fn){const btns=[...el(id).children];btns.forEach((btn,i)=>btn.onclick=()=>{btns.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));fn(i)})}
