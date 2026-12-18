@@ -55323,11 +55323,12 @@ function shelfGeometry({ front, width, height, pages, seed = 0 }) {
   const h = 39 + Math.abs(seed % 4);
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const measured = width > 0 && height > 0;
-  // 책등은 입력 쪽수 기준. 쪽수 미상일 때만 이미지 비율 사용.
+  // v4.2.2 — [회귀 원복] 책등 폭은 검증된 실측 비율 우선, 미검증일 때만 쪽수 추정.
+  //   (쪽수 우선으로 뒤집히면 실책등이 전부 추정 두께로 넓어져 '뚱뚱한 책등'이 된다 — 12-15 원설계)
   const p = Number(pages);
   const w = front ? (measured ? clamp(h * width / height, 2.5, h * .8) : h * .68)
-    : p > 0 ? clamp(2.5 + p * .02, 3.7, 14)
-    : measured ? clamp(h * width / height, 2.5, 14) : 7.7;
+    : measured ? clamp(h * width / height, 2.5, 14)
+    : p > 0 ? clamp(2.5 + p * .02, 3.7, 14) : 7.7;
   return { h, w };
 }
 function shelfSeed(book) {
