@@ -5743,7 +5743,6 @@ html[data-theme="midnight"] #libShelf {
 }
 #libShelf .kbs-book.kbs-vol::after { content: none; }
 #libShelf .kbs-book.kbs-vol .kb-volume { width: 100%; height: 100%; }
-#libShelf .kbs-book.kbs-real .kb-volume[data-view="spine"] .kb-face > img { object-fit:fill; }
 #libShelf .kbs-book.kbs-vol .kb-label { font-size: 10.5px; }
 /* 작은 책등은 효과 완화 (지시서 권고) */
 #libShelf .kbs-book.kbs-vol .kb-volume[data-view="spine"] { --kb-grain: .12; }
@@ -24526,7 +24525,10 @@ body.sayu-active #pane-sayu{ background:transparent; }
     </button>
 
     <div class="kbm-section-lbl">Settings</div>
-    <button class="kbm-item" onclick="kbmOpenSettings()">
+    <button class="kbm-item" id="customOpen">
+ <div class="kbm-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6h4m5 0h7M4 12h9m5 0h2M4 18h3m5 0h8"/><circle cx="10.5" cy="6" r="2.3"/><circle cx="15.5" cy="12" r="2.3"/><circle cx="9.5" cy="18" r="2.3"/></svg></div>
+ <div class="kbm-item-main"><div class="kbm-item-ttl">킵북 꾸미기</div><div class="kbm-item-sub">테마 · 화면 구성 · 메뉴 순서</div></div><span>›</span></button>
+ <button class="kbm-item" onclick="kbmOpenSettings()">
       <div class="kbm-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 008 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H2a2 2 0 010-4h.09A1.65 1.65 0 004.6 8a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V2a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H22a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg></div>
       <div class="kbm-item-main"><div class="kbm-item-ttl">설정</div><div class="kbm-item-sub">테마 · 알림 · 동기화</div></div>
       <span class="kbm-item-arrow">›</span>
@@ -27228,7 +27230,40 @@ document.addEventListener('DOMContentLoaded', () => {
    - Worker가 토큰 교환 + JWT 발급
    - JWT를 localStorage에 저장 (read.auth.token)
    ═══════════════════════════════════════════════════════════ */
+// Keep the current storage layout. A local library belongs to one account per browser profile.
+const KB_OWNER='read.sync.owner.v1';
+let kbSessionChanged=false;
+window.addEventListener('storage',e=>{
+  if(e.key===null || (e.key==='read.auth.user' && e.oldValue!==e.newValue) ||
+    (e.key===KB_OWNER && e.oldValue && e.oldValue!==e.newValue)) kbSessionChanged=true;
+});
 const READ_AUTH = {
+  _ownerOK(silent=false) {
+    const id=this.getUser()?.id;
+    const owner=localStorage.getItem(KB_OWNER);
+    if(!id || !this.getToken() || kbSessionChanged || (owner && owner!==id)){
+      if(!silent)showToast('로그인 계정이 바뀌었어요. 새로고침 후 기존 서재 계정으로 로그인해 주세요.');
+      return false;
+    }
+    return true;
+  },
+  _approveLibrary(auto) {
+    if(!this._ownerOK(auto))return false;
+    const u=this.getUser();
+    if(localStorage.getItem(KB_OWNER)===u.id)return true;
+    if(BOOKS.length || NOTES.length){
+      if(auto && (this._ownerAsked || localStorage.getItem('read.sync.declined.v1')===u.id))return false;
+      this._ownerAsked=true;
+      const name=(u.provider==='kakao'?'카카오':u.provider==='google'?'Google':'')+' '+(u.nickname||'현재 계정');
+      if(!confirm('이 기기의 책 '+BOOKS.length+'권과 노트 '+NOTES.length+'개가 '+name+' 님의 기록인가요?\n\n확인하면 이 계정에 서재를 연결합니다. 다른 사람의 기록이라면 취소해 주세요.')){
+        try{localStorage.setItem('read.sync.declined.v1',u.id)}catch{}
+        showToast('연결을 취소했어요. 설정의 백업 버튼에서 다시 확인할 수 있어요.');
+        return false;
+      }
+    }
+    if(!this._ownerOK()||this.getUser().id!==u.id)return false;
+    try{localStorage.setItem(KB_OWNER,u.id);return true}catch{showToast('저장 공간을 확인해 주세요. 동기화를 중단했어요.');return false}
+  },
   TOKEN_KEY: 'read.auth.token',
   USER_KEY:  'read.auth.user',
 
@@ -27240,10 +27275,26 @@ const READ_AUTH = {
   isLoggedIn() { return !!this.getToken(); },
 
   setSession(token, user) {
-    localStorage.setItem(this.TOKEN_KEY, token);
-    localStorage.setItem(this.USER_KEY, JSON.stringify(user));
+    const owner=localStorage.getItem(KB_OWNER)||this.getUser()?.id;
+    if(!user?.id || !token || kbSessionChanged || (owner && user.id!==owner)){
+      alert('이 브라우저의 서재는 다른 계정과 연결되어 있어요. 기존 계정으로 로그인하거나 다른 브라우저 프로필을 이용해 주세요. 기록은 변경하지 않았어요.');
+      return false;
+    }
+    localStorage.removeItem(this.TOKEN_KEY);
+    localStorage.setItem(this.USER_KEY,JSON.stringify(user));
+    localStorage.setItem(this.TOKEN_KEY,token);
+    this._ownerAsked=false;
+    return true;
   },
   clearSession() {
+    // Retain the previous account even after logout or expiry.
+    const id=this.getUser()?.id;
+    if(id && !localStorage.getItem(KB_OWNER) && localStorage.getItem('read.sync.declined.v1')!==id &&
+       (STORE.get('books',[])?.length || STORE.get('notes',[])?.length || this._getBaseUpdatedAt())){
+      try{localStorage.setItem(KB_OWNER,id)}catch{
+        localStorage.removeItem(this.TOKEN_KEY);return;
+      }
+    }
     localStorage.removeItem(this.TOKEN_KEY);
     localStorage.removeItem(this.USER_KEY);
   },
@@ -27318,7 +27369,7 @@ const READ_AUTH = {
       }
 
       const { token, user } = await res.json();
-      this.setSession(token, user);
+      if(!this.setSession(token, user)){this._cleanUrl();return false;}
       this._cleanUrl();
       if (typeof showToast === 'function') showToast(`${user.nickname}님 환영해요!`);
       // v2.2.x — 로그인 = 진짜 기록 시작. 손대지 않은 예시 서재는 자동 정리 (id+제목 일치만)
@@ -27355,7 +27406,7 @@ const READ_AUTH = {
       const res = await this.authFetch(ALADIN_PROXY_URL + '/auth/refresh', { method: 'POST' });
       if (res && res.ok) {
         const data = await res.json().catch(() => null);
-        if (data && data.token) localStorage.setItem(this.TOKEN_KEY, data.token);
+        if (data && data.token && this.getToken()===token) localStorage.setItem(this.TOKEN_KEY, data.token);
       }
       // 구워커(라우트 없음)면 404 → 조용히 패스. 네트워크 실패도 다음 부팅에 재시도.
     } catch (e) {}
@@ -27371,6 +27422,7 @@ const READ_AUTH = {
 
   /* 실제 탈퇴 — 서버 unlink 성공 시에만 로컬 데이터 삭제 */
   async withdraw() {
+    if(!this._approveLibrary(false))return {ok:false,reason:'account'};
     let res;
     try {
       res = await this.authFetch(ALADIN_PROXY_URL + '/auth/unlink', { method: 'POST' });
@@ -27498,7 +27550,7 @@ const READ_AUTH = {
     if (token) headers['Authorization'] = 'Bearer ' + token;
     const res = await fetch(url, Object.assign({}, opts, { headers }));
     // 만료 토큰 자동 정리 — 토큰을 보냈는데 401이면 유령 로그인 해제 (PWA는 사파리와 저장소 분리 → 컨테이너별 세션 만료)
-    if (res.status === 401 && token) this._onAuthExpired();
+    if (res.status === 401 && token && this.getToken()===token) this._onAuthExpired();
     return res;
   },
 
@@ -27637,7 +27689,15 @@ const READ_AUTH = {
       return { ok: false };
     }
 
+    // 모든 백업 경로에서 강제 저장을 포함해 빈 서재 업로드 차단
+    if (!Array.isArray(BOOKS) || !BOOKS.length) {
+      if (typeof showToast === 'function') showToast('서재가 비어 있어 백업하지 않았어요. 기존 백업은 유지돼요.');
+      return { ok: false, empty: true };
+    }
+    if(!this._approveLibrary(!!options.auto))return {ok:false,blocked:true};
+    const activeId=this.getUser().id;
     const { payload, attachedCoverCount } = this._buildSyncPayload();
+    const uploadHash=this._hashPayload(payload);
     const deviceId = this._getDeviceId();
     const baseUpdatedAt = this._getBaseUpdatedAt();
 
@@ -27653,6 +27713,7 @@ const READ_AUTH = {
         }),
       });
 
+      if(!this._ownerOK() || this.getUser().id!==activeId)return {ok:false};
       if (res.status === 409) {
         // 충돌 — 서버에 더 새 데이터가 있음
         const conflict = await res.json().catch(() => ({}));
@@ -27668,9 +27729,10 @@ const READ_AUTH = {
       }
 
       const { updatedAt } = await res.json();
+      if(!this._ownerOK() || this.getUser().id!==activeId)return {ok:false};
       this._setBaseUpdatedAt(updatedAt);
       // v1.0.0 — push한 페이로드 해시 저장 (다음 동기화 시 변경 감지용)
-      this._setLastSyncHash(this._hashPayload(payload));
+      this._setLastSyncHash(uploadHash);
 
       const bookCount = (BOOKS || []).length;
       const noteCount = (NOTES || []).length;
@@ -27716,6 +27778,9 @@ const READ_AUTH = {
     }
 
     try {
+      if(!this._ownerOK())return {ok:false};
+      const activeId=this.getUser().id;
+      const previousHash=this._hashPayload(this._buildSyncPayload().payload);
       const res = await this.authFetch(ALADIN_PROXY_URL + '/sync/pull');
       if (!res.ok) {
         if (typeof showToast === 'function') showToast('복원 실패 · 다시 시도해주세요');
@@ -27728,73 +27793,70 @@ const READ_AUTH = {
         return { ok: false, empty: true };
       }
 
-      // 안전망 — 덮어쓰기 직전 현재 로컬을 스냅샷으로 보관 (복원 사고 시 undoLastRestore()로 되돌림)
+      if(!this._ownerOK() || this.getUser().id!==activeId || previousHash!==this._hashPayload(this._buildSyncPayload().payload)){
+        showToast('계정이나 기록이 바뀌어 복원을 중단했어요.');return {ok:false};
+      }
+      const incoming = body.data.books;
+      if (!Array.isArray(incoming) || incoming.some(b => !b || typeof b !== 'object' || Array.isArray(b) || (b.id == null && !String(b.title || '').trim()))) {
+        if (typeof showToast === 'function') showToast('백업의 책 정보를 확인할 수 없어 복원을 중단했어요.');
+        return { ok: false, invalid: true };
+      }
+      if (!incoming.length && (BOOKS.length || NOTES.length)) {
+        if (typeof showToast === 'function') showToast('백업이 0권이라 이 기기의 기록을 보호하기 위해 복원을 중단했어요.');
+        return { ok: false, empty: true };
+      }
+
+      if((BOOKS.length||NOTES.length) && !this._approveLibrary(false))return {ok:false};
+      if((body.data.notes!=null && !Array.isArray(body.data.notes)) || (body.data.tags!=null && (Array.isArray(body.data.tags)||typeof body.data.tags!=='object'))){
+        showToast('백업 데이터 형식을 확인할 수 없어 복원을 중단했어요.');return {ok:false};
+      }
+      // Optional snapshot for manual recovery. Immediate rollback uses raw storage values.
       try {
         const snap = this._buildSyncPayload().payload;
         localStorage.setItem('read.sync.preRestoreSnapshot', JSON.stringify({ at: new Date().toISOString(), data: snap }));
       } catch (e) { console.warn('[sync] snapshot save failed', e); }
 
-      // 로컬 데이터 덮어쓰기
-      const data = body.data;
-      if (Array.isArray(data.books)) {
-        // v2.2.x — [제보] 첨부 표지 보존 병합: 서버 백업은 첨부 표지를 담지 않으므로(booksClean)
-        //   서버 사본으로 통째 교체하면 로컬 표지가 증발한다. 같은 id의 로컬 첨부 표지를 승계.
-        const _localCovers = {};
-        BOOKS.forEach(b => {
-          const c = b.coverUrl || '';
-          if (c.startsWith('data:') || c.startsWith('idb:')) _localCovers[String(b.id)] = c;
-        });
-        BOOKS.length = 0;
-        BOOKS.push(...data.books.map(b => {
-          const lc = _localCovers[String(b.id)];
-          return (lc && !(b.coverUrl || '')) ? { ...b, coverUrl: lc } : b;
-        }));
-        STORE.set('books', BOOKS);
+      const data=body.data;
+      const covers=new Map(BOOKS.map(b=>[String(b.id),b]));
+      const next=incoming.map(b=>{
+        const old=covers.get(String(b.id)), cover=old?.coverUrl||old?._coverRef;
+        return !b.coverUrl && typeof cover==='string' && /^(data:|idb:)/.test(cover) ? {...b,coverUrl:cover}:b;
+      });
+      const entries=[['books',next]];
+      if(Array.isArray(data.notes))entries.push(['notes',data.notes]);
+      if(data.tags)entries.push(['tags',data.tags]);
+      for(const [field,key] of [['groups','groups.v1'],['hiddenTags','hiddenTags'],['dropReasonsCustom','dropReasons.custom'],['milestoneReached','milestoneReached']]){
+        if(Array.isArray(data[field]))entries.push([key,data[field]]);
       }
-      if (Array.isArray(data.notes)) {
-        NOTES.length = 0;
-        NOTES.push(...data.notes);
-        STORE.set('notes', NOTES);
+      const keys=[KB_OWNER,...entries.map(([k])=>'read.'+k),GOALS_KEY,SHELF_ORDER_KEY,SHELF_FRONTS_KEY,'read.auth.baseUpdatedAt','read.auth.lastSyncHash'];
+      const before=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
+      const priorBooks=BOOKS.slice(), priorNotes=NOTES.slice(), priorTags={...TAGS}, priorHidden=[...HIDDEN_TAGS];
+      const setTags=o=>{for(const k of Object.keys(TAGS))delete TAGS[k];for(const [k,v] of Object.entries(o))if(k!=='__proto__')TAGS[k]=v};
+      const hidden=list=>{HIDDEN_TAGS.clear();for(const v of list)HIDDEN_TAGS.add(v)};
+      const fill=(a,items)=>{a.length=0;for(const v of items)a.push(v)};
+      try{
+        localStorage.setItem(KB_OWNER,activeId);
+        for(const [k,v] of entries)if(!STORE.set(k,v))throw Error('write');
+        if(data.goals)saveGoals(data.goals);
+        _shelfPrefsRestore(data,true);
+        fill(BOOKS,next);
+        if(data.notes)fill(NOTES,data.notes);
+        if(data.tags)setTags(data.tags);
+        if(Array.isArray(data.hiddenTags))hidden(data.hiddenTags);
+        this._setBaseUpdatedAt(body.updatedAt);
+        this._setLastSyncHash(this._hashPayload(this._buildSyncPayload().payload));
+      }catch(error){
+        fill(BOOKS,priorBooks);fill(NOTES,priorNotes);setTags(priorTags);hidden(priorHidden);
+        let complete=true;
+        try{
+          const changes=keys.filter(k=>localStorage.getItem(k)!==before.get(k));
+          changes.sort((a,b)=>(before.get(a)?.length||0)-(localStorage.getItem(a)?.length||0)-(before.get(b)?.length||0)+(localStorage.getItem(b)?.length||0));
+          for(const k of changes)try{const v=before.get(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{complete=false}
+        }catch{complete=false}
+        if(!complete){kbSessionChanged=true;alert('기기 저장에 실패했어요. 앱을 닫지 말고 현재 서재를 파일로 백업해 주세요.')}
+        else showToast('복원에 실패해 기존 기록을 유지했어요. 기기 저장 공간을 확인해 주세요.');
+        return {ok:false,rollback:complete};
       }
-      if (data.tags && typeof data.tags === 'object') {
-        Object.keys(TAGS).forEach(k => { delete TAGS[k]; });
-        Object.assign(TAGS, data.tags);
-        STORE.set('tags', TAGS);
-      }
-      if (data.goals && typeof saveGoals === 'function') {
-        try { saveGoals(data.goals); } catch(e){}
-      }
-      // v1.11.0 — 시리즈 묶음 메타 복원 (groups.v1)
-      if (Array.isArray(data.groups)) {
-        try { STORE.set('groups.v1', data.groups); } catch(e){}
-      }
-      // 숨긴 태그 복원 — localStorage + HIDDEN_TAGS Set 메모리 동기화
-      if (Array.isArray(data.hiddenTags)) {
-        try {
-          STORE.set('hiddenTags', data.hiddenTags);
-          if (typeof HIDDEN_TAGS !== 'undefined') {
-            HIDDEN_TAGS.clear();
-            data.hiddenTags.forEach(n => HIDDEN_TAGS.add(n));
-          }
-        } catch(e){}
-      }
-      // 하차 사유 커스텀 복원
-      if (Array.isArray(data.dropReasonsCustom)) {
-        try { STORE.set('dropReasons.custom', data.dropReasonsCustom); } catch(e){}
-      }
-      // 마일스톤 달성 기록 복원 (재달성 알림 방지)
-      if (Array.isArray(data.milestoneReached)) {
-        try { STORE.set('milestoneReached', data.milestoneReached); } catch(e){}
-      }
-      // v3.5.4 — 책장 순서·전시 지정 복원
-      try { if (typeof _shelfPrefsRestore === 'function') _shelfPrefsRestore(data); } catch(e){}
-
-      this._setBaseUpdatedAt(body.updatedAt);
-      // v1.0.0 — 복원 직후엔 로컬=서버 일치 상태. 현재 페이로드 해시 저장.
-      try {
-        const { payload: restoredPayload } = this._buildSyncPayload();
-        this._setLastSyncHash(this._hashPayload(restoredPayload));
-      } catch (e) { /* ignore */ }
 
       const bookCount = (BOOKS || []).length;
       const noteCount = (NOTES || []).length;
@@ -28078,16 +28140,12 @@ window.KEEPBOOK_SYNC = {
         localDirty = true;
       }
       
-      // 2. 분기 결정
-      if (!serverUpdatedAt && !localDirty) {
-        // 서버 텅 빔 + 로컬 변경 없음 → 첫 백업
-        if (typeof showToast === 'function') showToast('처음으로 클라우드에 백업할게요');
-        await READ_AUTH.backupToCloud();
-        this.markClean();
-      } else if (!serverUpdatedAt && localDirty) {
-        // 서버 텅 빔 + 로컬에 데이터 → 첫 백업
-        await READ_AUTH.backupToCloud();
-        this.markClean();
+      // 빈 기기에서는 서버 백업 유무를 먼저 확인하고, 업로드 대신 복원 선택지를 제공
+      if (!BOOKS.length && serverState.data?.books?.length) {
+        await this._restoreWithConfirm(serverState);
+      } else if (!serverUpdatedAt) {
+        const result = await READ_AUTH.backupToCloud();
+        if (result.ok) this.markClean();
       } else if (serverUpdatedAt && !localUpdatedAt) {
         // 서버에 데이터 있음 + 로컬은 아직 sync 안 함 (새 기기 시나리오)
         await this._restoreWithConfirm(serverState);
@@ -28121,6 +28179,7 @@ window.KEEPBOOK_SYNC = {
   /* 서버 상태(updatedAt + deviceId)만 가져오기 — 전체 pull은 안 함.
      v2.9.0 — silent=true면 토스트 없이 조용히 실패 (자동 백업용) */
   async _fetchServerState(silent) {
+    if(!READ_AUTH._ownerOK(silent))return null;
     try {
       const res = await READ_AUTH.authFetch(ALADIN_PROXY_URL + '/sync/pull', { method: 'GET' });
       if (res.status === 401) {
@@ -28157,8 +28216,8 @@ window.KEEPBOOK_SYNC = {
       return;
     }
     
-    await READ_AUTH.restoreFromCloud();
-    this.markClean();
+    const result = await READ_AUTH.restoreFromCloud();
+    if (result.ok) this.markClean();
   },
   
   /* v1.0.1 — 책 배열에서 상태별 카운트 계산 */
@@ -28263,8 +28322,8 @@ window.KEEPBOOK_SYNC = {
       const result = await READ_AUTH.backupToCloud({ force: true });
       if (result.ok) this.markClean();
     } else if (choice === 'cloud') {
-      await READ_AUTH.restoreFromCloud();
-      this.markClean();
+      const result = await READ_AUTH.restoreFromCloud();
+      if (result.ok) this.markClean();
     }
     // 'later' → 아무것도 안 함
   },
@@ -28704,7 +28763,7 @@ function _kbLeavesToggle(on) {
   else document.addEventListener('DOMContentLoaded', run, { once: true });
 }
 
-function applyTheme(id) {
+function applyTheme(id,persist=true) {
   const root = document.documentElement;
   // v1.9.x — '모노 에디션' 제거. 저장돼 있던 사용자는 기본(서재의 밤)으로 폴백.
   if (id === 'mono') id = '';
@@ -28712,7 +28771,7 @@ function applyTheme(id) {
   else    root.removeAttribute('data-theme');
   _kbSnowToggle(id === 'winter');  // v2.4 윈터 — 설경 눈발
   _kbLeavesToggle(id === 'autumn');  // v2.8 만추 — 낙엽
-  try { localStorage.setItem(THEME_KEY, id || ''); } catch(e){}
+  try { if(persist) localStorage.setItem(THEME_KEY, id || ''); } catch(e){}
   // theme-color 메타도 함께 업데이트
   const css = getComputedStyle(root);
   // v2.2.x — [Jason] 사파리 상단 크롬이 어두운 색(--c-terra-900)으로 물들어 거슬림 → 캔버스색과 통일(이음새 없는 상단)
@@ -29660,8 +29719,9 @@ function setTrackX(px, { instant = false } = {}) {
   track.style.transform = `translate3d(${px}px, 0, 0)`;
 }
 
+let kbVisible=TAB_ORDER.map((_,i)=>i);
 function snapToTab(idx) {
-  setTrackX(-idx * paneWidth(), { instant: false });
+  setTrackX(-kbVisible.indexOf(idx) * paneWidth(), { instant: false });
   tabBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
   // 탭 바 active와 pane 클래스도 동기화 (기존 CSS 혹시 참조 케이스 대비)
   panes.forEach((p, i) => p.classList.toggle('active', i === idx));
@@ -30067,6 +30127,7 @@ function _closeOverlaysForNav(){
   try{ document.querySelectorAll('[class*=backdrop].is-open, [class*=backdrop].open, .modal-backdrop.open, .bd-backdrop.open').forEach(function(el){ try{ el.click(); }catch(e){} }); }catch(e){}
 }
 function switchTab(nextIdx, opts = {}) {
+  if(!kbVisible.includes(nextIdx)){showToast("킵북 꾸미기에서 숨긴 메뉴를 켜 주세요");return;}
   // v2.2.x — 숨김 중 미뤄둔 통계 갱신을 통계 탭 진입 때 처리
   try { if (typeof TAB_ORDER !== 'undefined' && TAB_ORDER[nextIdx] === 'stats' && typeof _flushHeavyIfDirty === 'function') _flushHeavyIfDirty(); } catch (e) {}
   nextIdx = Math.max(0, Math.min(TAB_COUNT - 1, nextIdx));
@@ -30203,7 +30264,7 @@ window.addEventListener('resize', () => {
     startT = lastT = Date.now();
     axis = null;
     velocity = 0;
-    baseX = -currentTabIdx * paneWidth();
+    baseX = -kbVisible.indexOf(currentTabIdx) * paneWidth();
     active = true;
     // 진행 중 애니메이션 즉시 중단
     track.classList.add('is-dragging');
@@ -30229,8 +30290,8 @@ window.addEventListener('resize', () => {
 
     // 수평 드래그 — 트랙 위치 업데이트
     const w = paneWidth();
-    const atLeftEdge  = currentTabIdx === 0;
-    const atRightEdge = currentTabIdx === TAB_COUNT - 1;
+    const atLeftEdge = currentTabIdx === kbVisible[0];
+    const atRightEdge = currentTabIdx === kbVisible.at(-1);
     const offset = applyResistance(dx, atLeftEdge, atRightEdge);
     setTrackX(baseX + offset, { instant: true });
 
@@ -30255,7 +30316,7 @@ window.addEventListener('resize', () => {
 
     let nextIdx = currentTabIdx;
     if (distanceOK || flickOK) {
-      nextIdx = currentTabIdx + (dx < 0 ? 1 : -1);
+      nextIdx = kbVisible[kbVisible.indexOf(currentTabIdx) + (dx < 0 ? 1 : -1)] ?? currentTabIdx;
       nextIdx = Math.max(0, Math.min(TAB_COUNT - 1, nextIdx));
     }
 
@@ -31722,7 +31783,9 @@ function _dedupeByIsbn(arr) {
   
   const aladinCategoryByKey = new Map();
   for (const it of arr) {
-    if (it.source !== 'aladin' || !it.categoryName) continue;
+    const _cat = it.categoryName || it.goodsSortNm || '';  // v4.1.2 — YES24 분류도 자동 태그 소스로
+    if (!_cat) continue;
+    it = Object.assign({}, it, { categoryName: _cat });
     const isbn = (it.isbn || '').replace(/[-\s]/g, '');
     if (isbn) {
       aladinCategoryByKey.set('i:' + isbn, it.categoryName);
@@ -38726,7 +38789,7 @@ function renderLibraryCards() {
   // NowHero + MonthStrip은 독서중 책이 있으면 항상 노출 (탭/편집모드와 무관)
   const heroHtml = reading.length ? renderNowHero(reading) : '';
   const monthStripHtml = renderMonthStrip();
-  // v1.x — 대여 반납 알림 바 (D-3 이내 책이 있을 때만 노출)
+  // v1.x — 대여 반납 알림 바 (D-1 이내 책이 있을 때만 노출)
   const returnAlertHtml = (typeof renderReturnAlertBar === 'function')
     ? renderReturnAlertBar()
     : '';
@@ -41276,6 +41339,7 @@ function setLogFilter(tag) {
 document.querySelectorAll('.vt-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const view = btn.dataset.view;
+    if(btn.dataset.kbOff)return;
     document.querySelectorAll('.vt-btn').forEach(b => b.classList.toggle('active', b === btn));
     document.getElementById('libCards').style.display = view === 'cards' ? ''      : 'none';
     document.getElementById('libLog').style.display   = view === 'log'   ? 'block' : 'none';
@@ -42985,10 +43049,11 @@ function closeQuickReadConfirm() {
   unlockBodyScroll();
 }
 
-function openBookDetail(id) {
+function openBookDetail(id, source) {
   BD._closeGen = (BD._closeGen || 0) + 1;  // v2.1.0 — 진행 중인 닫힘 뒷정리 타이머 무효화
   const book = BOOKS.find(b => b.id === id);
   if (!book) return;
+  BD.frontFromShelf = source === 'done-shelf' ? id : null;
   BD.book = book;
   BD.showRereadForm = false;
   BD.confirmDelete = false;
@@ -43190,6 +43255,76 @@ function _dominantHue(data) {
   if (!bins[best]) return null;
   return Math.round(hueSum[best] / bins[best]) % 360;
 }
+// Extract two distinct cover inks. Keep a small, in-memory cache only.
+const heroInks=new Map();
+function kbTwoInks(data){
+ const bins=new Map();
+ for(let i=0;i<data.length;i+=4){
+   const r=data[i],g=data[i+1],b=data[i+2];
+   if(data[i+3]<150)continue;
+   const key=(r>>5)*64+(g>>5)*8+(b>>5);
+   const bin=bins.get(key)||[0,0,0,0];
+   bin[0]+=r;bin[1]+=g;bin[2]+=b;bin[3]++;bins.set(key,bin);
+ }
+ const colors=Array.from(bins.values(),([r,g,b,n])=>{
+   const rgb=[r,g,b].map(x=>Math.round(x/n));
+   const sat=(Math.max(...rgb)-Math.min(...rgb))/255;
+   return {rgb,n,sat};
+ }).sort((a,b)=>b.n-a.n);
+ if(!colors.length)return null;
+ const main=colors[0].rgb;
+ let best=0,second=main;
+ for(const {rgb,n,sat} of colors.slice(1)){
+   const dist=Math.hypot(...rgb.map((v,i)=>v-main[i]));
+   if(dist<58||n<4)continue;
+   const score=Math.sqrt(n)*Math.min(1,dist/170)*(.2+sat*1.6);
+   if(score>best){second=rgb;best=score}
+ }
+ return [main,second].map(c=>'rgb('+c.join(',')+')');
+}
+function kbPalette(src){
+ if(!src)return Promise.resolve(null);
+ if(heroInks.has(src))return heroInks.get(src);
+ const task=(async()=>{
+   const remote=/^https?:/i.test(src);
+   const base=typeof ALADIN_PROXY_URL==='string'?ALADIN_PROXY_URL:'';
+   const urls=remote && base && !src.startsWith(base+'/img?') ? [base+'/img?url='+encodeURIComponent(src),src] : [src];
+   for(const url of urls){
+     const pair=await new Promise(resolve=>{
+       const img=new Image(),timeout=setTimeout(()=>resolve(null),4500);
+       img.crossOrigin='anonymous';img.referrerPolicy='no-referrer';
+       img.onerror=()=>{clearTimeout(timeout);resolve(null)};
+       img.onload=()=>{
+         clearTimeout(timeout);
+         try{
+           const canvas=document.createElement('canvas');canvas.width=54;canvas.height=80;
+           const ctx=canvas.getContext('2d',{willReadFrequently:true});
+           ctx.drawImage(img,0,0,54,80);
+           resolve(kbTwoInks(ctx.getImageData(0,0,54,80).data));
+         }catch{resolve(null)}
+       };
+       img.src=url;
+     });
+     if(pair)return pair;
+   }
+   return null;
+ })();
+ heroInks.set(src,task);
+ if(heroInks.size>12)heroInks.delete(heroInks.keys().next().value);
+ task.then(pair=>{if(!pair&&heroInks.get(src)===task)heroInks.delete(src)});
+ return task;
+}
+function paintDetailInks(book) {
+  const top=document.querySelector('#bdBody .bd-hero-top');
+  const src=book.coverUrl;
+  if (!top || !src) return;
+  kbPalette(src).then(pair=>{
+    if (!pair || !top.isConnected || BD.book?.id!==book.id || BD.book.coverUrl!==src) return;
+    top.style.setProperty('--detail-left',pair[0]);
+    top.style.setProperty('--detail-right',pair[1]);
+    top.classList.add('detail-inks');
+  }).catch(()=>{});
+}
 function _applyCoverWash(book) {
   if (!book || !book.coverUrl) return;
   const apply = (w) => {
@@ -43305,8 +43440,8 @@ function renderBookDetail() {
                 <span>정보 검색</span>
               </button>`}
               ${(() => {
-                /* v3.1 — YES24 제휴 구매 칩 (링크프라이스). 웹소설 제외, 상품링크/ISBN 있는 책만 */
-                const bl = _kbBuyLink(b);
+                /* 책 상세의 YES24 구매는 모든 화면 구성에서 항상 표시한다. */
+                const bl = _kbBuyLink(b, true);
                 return bl ? `<span class="bd-buy-pair">
                 <a class="bd-meta-row bd-meta-enrich bd-buy-chip" href="${esc(bl)}" target="_blank" rel="noopener" aria-label="YES24에서 이 책 구매하기">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1.6"/><circle cx="19" cy="21" r="1.6"/><path d="M2.5 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22.5 7H6.1"/></svg>
@@ -43317,7 +43452,7 @@ function renderBookDetail() {
               })()}
               ${(() => {
                 /* v3.2.4 — 완독 책장 전시 칩: 이 책을 그 줄의 펼친 표지로 */
-                if (b.status !== 'done') return '';
+                if (b.status !== 'done' || BD.frontFromShelf !== b.id || _libGetActiveCat() !== 'done' || _doneViewMode() !== 'shelf') return '';
                 const on = _shelfFronts().includes(b.id);
                 return `<button type="button" class="bd-meta-row bd-meta-enrich bd-front-chip ${on ? 'bd-front-on' : ''}" id="bdFrontBtn" onclick="_bdFrontToggle(${JSON.stringify(b.id)})" aria-label="${on ? '책장 표지 전시 해제하기' : '책장에 표지로 전시하기'}">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5H2z"/><path d="M22 4h-6a3 3 0 0 0-3 3v13a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>
@@ -43786,6 +43921,7 @@ function renderBookDetail() {
       sheetEl.classList.add('bd-sheet-wash', 'palette-' + (b.palette || 'demian'));
       sheetEl.style.removeProperty('--w1'); sheetEl.style.removeProperty('--w2');
     }
+    paintDetailInks(b);
     _applyCoverWash(b);
     headEl.classList.toggle('bd-head-mini', (bodyEl.scrollTop || 0) > 300);
     document.getElementById('bdSheet')?.classList.toggle('bd-sheet-scrolled', (bodyEl.scrollTop || 0) > 120);
@@ -47254,18 +47390,11 @@ function ddayStatus(targetDateStr, todayStr) {
   return { days, label: `D-${days}`, severity: 'normal' };
 }
 
-/* 대여 알림 바에 노출할 책들 (D-3 이내 + 연체) */
+/* 기기 현지 날짜 기준, 반납 전날과 당일만 알림 */
 function getReturnAlertBooks() {
-  if (!Array.isArray(BOOKS)) return [];
-  const today = _todayStr();
-  return BOOKS
-    .filter(b => b.acquisition === 'rent' && b.acqReturnDate && b.status !== 'done' && b.status !== 'dropped')
-    .map(b => ({ book: b, dday: ddayStatus(b.acqReturnDate, today) }))
-    .filter(x => x.dday && x.dday.days >= 0 && x.dday.days <= 3)  // v1.x — 0~3일만, 연체 제외
-    .sort((a, b) => a.dday.days - b.dday.days);
+  return getActiveRentBooks().filter(({dday}) => dday.days === 0 || dday.days === 1);
 }
 
-/* 대여 중인 모든 책 (통계 탭 카드용 — D-N 무관) */
 function getActiveRentBooks() {
   if (!Array.isArray(BOOKS)) return [];
   const today = _todayStr();
@@ -49467,24 +49596,44 @@ function renderAllStats() {
   try { renderGoalsPane();        } catch(e) { console.error('[goals]', e); }
 }
 
-/* v1.x — 곧 반납할 책 카드 (통계 탭, B 시안)
-   - 대여 중인 책 1권 이상이면 노출, 0권이면 카드 자체 숨김
-   - severity 정렬: overdue → urgent → warning → normal */
+/* 자정, 앱 복귀 및 페이지 복원 시 알림만 갱신합니다. */
+(function bindRentDateRefresh(){
+  let last = _todayStr(), timer;
+  function refresh(){
+    clearTimeout(timer);
+    const now = new Date(), today = _todayStr();
+    const next = new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+    timer = setTimeout(refresh, Math.max(1000,next-now+100));
+    if (today === last) return;
+    last = today;
+    renderRentStatCard();
+    const lib = document.getElementById('libCards');
+    if (lib) {
+      lib.querySelector('.return-alert-bar')?.remove();
+      lib.insertAdjacentHTML('afterbegin',renderReturnAlertBar());
+    }
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+  window.addEventListener('pageshow',refresh);
+  refresh();
+})();
 function renderRentStatCard() {
   const card = document.getElementById('rentStatCard');
   const list = document.getElementById('rentStatList');
   const sub = document.getElementById('rentStatSub');
   if (!card || !list) return;
   
-  const items = getActiveRentBooks();
+  const items = getReturnAlertBooks();
   
   if (items.length === 0) {
+    list.replaceChildren();
+    if (sub) sub.textContent='';
     card.style.display = 'none';
     return;
   }
   
   card.style.display = '';
-  if (sub) sub.textContent = `대여 중 ${items.length}권`;
+  if (sub) sub.textContent = `오늘·내일 ${items.length}권`;
   
   const PALETTE_DARK_LOCAL = (typeof PALETTE_DARK !== 'undefined') ? PALETTE_DARK : {};
   
@@ -55070,7 +55219,7 @@ function _shelfPrefsForBackup() {
   const arr = (k) => { try { const a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
   return { shelfOrder: arr(SHELF_ORDER_KEY), shelfFronts: arr(SHELF_FRONTS_KEY) };
 }
-function _shelfPrefsRestore(d) {
+function _shelfPrefsRestore(d,strict=false) {
   // v3.9 — 복원은 전체 교체: 백업에 없으면 빈 값으로 초기화하고, 있으면 복원된 책에 실재하는 ID만 남김
   try {
     const books = Array.isArray(d && d.books) ? d.books : (Array.isArray(BOOKS) ? BOOKS : []);
@@ -55091,7 +55240,7 @@ function _shelfPrefsRestore(d) {
     });
     localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify(fronts));
     localStorage.setItem(SHELF_ORDER_KEY, JSON.stringify(order));
-  } catch (e) {}
+  } catch (e) {if(strict)throw e}
 }
 
 function _shelfFronts() {
@@ -55175,12 +55324,11 @@ function shelfGeometry({ front, width, height, pages, seed = 0 }) {
   const h = 39 + Math.abs(seed % 4);
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const measured = width > 0 && height > 0;
-  // 실제 책등은 이미지 폭을 기본으로 삼고 얇은 책은 입력한 쪽수로 상한을 둔다.
+  // 책등은 입력 쪽수 기준. 쪽수 미상일 때만 이미지 비율 사용.
   const p = Number(pages);
-  const estimate = p > 0 ? clamp(2.5 + p * .02, 3.7, 14) : 7.7;
   const w = front ? (measured ? clamp(h * width / height, 2.5, h * .8) : h * .68)
-    : measured ? clamp(h * width / height, 2.5, p > 0 ? estimate : 14)
-    : estimate;
+    : p > 0 ? clamp(2.5 + p * .02, 3.7, 14)
+    : measured ? clamp(h * width / height, 2.5, 14) : 7.7;
   return { h, w };
 }
 function shelfSeed(book) {
@@ -55345,7 +55493,7 @@ function _shelfLoadSpine(book, el, gen) {
     const g = shelfGeometry({ front: el.classList.contains('kbs-front'), width: w, height: h, pages: book.pages, seed: shelfSeed(book) });
     el.style.setProperty('--kbs-width', g.w + 'cqw');
     const restore = () => {  // 표시 단계 실패(간헐 네트워크) — 자동 디자인으로 복원
-      try { el.classList.remove('kbs-real', 'kbs-vol'); shelfFallback(book, el, _shelfHue(book)); } catch (e) {}
+      try { el.classList.remove('kbs-real', 'kbs-vol'); const g2 = shelfGeometry({ front: el.classList.contains('kbs-front'), pages: book.pages, seed: shelfSeed(book), width: 0, height: 0 }); el.style.setProperty('--kbs-width', g2.w + 'cqw'); shelfFallback(book, el, _shelfHue(book)); } catch (e) {}
     };
     const vol = kbVolume({
       title: book.title, spine: true, ratio: g.w / g.h,
@@ -55917,7 +56065,7 @@ function renderFinishedShelf() {
       el.style.setProperty('--kbs-width', g.w + 'cqw');
       el.style.setProperty('--kbs-height', g.h + 'cqw');
       el.setAttribute('aria-label', [b.title, b.author, SHELF.editing ? '끌어서 순서 바꾸기' : '상세 보기'].filter(Boolean).join(' · '));
-      el.addEventListener('click', () => { if (SHELF.editing) return; try { openBookDetail(b.id); } catch (e) {} });
+      el.addEventListener('click', () => { if (SHELF.editing) return; try { openBookDetail(b.id,'done-shelf'); } catch (e) {} });
       if (SHELF.editing) {
         el.addEventListener('pointerdown', _shelfDragDown);
         el.addEventListener('contextmenu', (e2) => e2.preventDefault());
@@ -56059,10 +56207,14 @@ function _shelfHue(b) {
 
 /* ═══ v3.1 — YES24 제휴 구매 링크 (링크프라이스 딥링크) ═══ */
 const _KB_AFF_Y24 = 'https://linkmoa.kr/click.php?m=yes24&a=A100711953&l=9999&l_cd1=3&l_cd2=0&tu=';
-function _kbBuyLink(b) {
-  if (!b || isWebnovel(b)) return '';
-  const target = b.y24link
-    || (b.isbn ? 'https://www.yes24.com/product/search?domain=BOOK&query=' + encodeURIComponent(String(b.isbn).replace(/[-\s]/g, '')) : '');
+function _kbBuyLink(b, detail=false) {
+  if (!b || (!detail && isWebnovel(b))) return '';
+  const isbn = String(b.isbn || '').replace(/[-\s]/g,'');
+  const title = detail ? String(b.title || '').trim() : '';
+  const query = isbn || title;
+  const target = String(b.y24link || '').trim() ||
+    (query ? 'https://www.yes24.com/product/search?domain=' + (isbn ? 'BOOK' : 'ALL') + '&query=' + encodeURIComponent(query)
+           : detail ? 'https://www.yes24.com/' : '');
   return target ? _KB_AFF_Y24 + encodeURIComponent(target) : '';
 }
 
@@ -56086,6 +56238,7 @@ async function _kbAutoBackup(reason) {
     const last = parseInt(localStorage.getItem('read.auth.lastAutoBackupAt') || '0', 10);
     if (reason !== 'boot' && now - last < 10 * 60000) return;  // 10분 스로틀
     _kbAutoBusy = true;
+    if(!READ_AUTH._ownerOK(true))return;
     const st = await KEEPBOOK_SYNC._fetchServerState(true);
     if (!st) return;
     const localUpdatedAt = READ_AUTH._getBaseUpdatedAt();
@@ -56096,6 +56249,8 @@ async function _kbAutoBackup(reason) {
       }
       return;
     }
+    // v4.1.3 — 빈 서재는 자동 백업 금지: 증발 직후 재방문 시 '0권 백업'이 유일한 흔적을 지우는 사고 방지 (성수 님 사례)
+    if ((((typeof BOOKS !== 'undefined' && BOOKS) || []).length) === 0) return;
     let dirty = false;
     try {
       const { payload } = READ_AUTH._buildSyncPayload();
@@ -56105,7 +56260,7 @@ async function _kbAutoBackup(reason) {
     } catch (e) { dirty = false; }  // 자동 모드에선 불확실하면 밀지 않는다
     if (!dirty) return;
     if (!st.updatedAt || st.updatedAt === localUpdatedAt) {
-      const r = await READ_AUTH.backupToCloud();
+      const r = await READ_AUTH.backupToCloud({auto:true});
       if (r && r.ok) {
         try { KEEPBOOK_SYNC.markClean(); } catch (e) {}
         localStorage.setItem('read.auth.lastAutoBackupAt', String(Date.now()));
@@ -59074,6 +59229,20 @@ function exportDataAsPdf() {
   .footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #eee; font-size: 10px; color: #999; text-align: center; }
   .empty { padding: 12px; color: #999; font-style: italic; font-size: 12px; }
   @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+#bdSheet #bdBody .bd-hero-top.detail-inks{
+ --detail-radius:clamp(120px,18svh,175px);
+ --detail-strength:26%;
+ background:
+ radial-gradient(ellipse 63% var(--detail-radius) at 20% var(--detail-radius),color-mix(in srgb,var(--detail-left) var(--detail-strength),transparent),transparent 100%),
+ radial-gradient(ellipse 63% var(--detail-radius) at 80% var(--detail-radius),color-mix(in srgb,var(--detail-right) var(--detail-strength),transparent),transparent 100%);
+}
+[data-theme=midnight] #bdSheet #bdBody .bd-hero-top.detail-inks{--detail-strength:31%}
+html:not([data-theme=midnight]) #bdSheet #bdBody .bd-hero-top.detail-inks{
+ background-image:radial-gradient(ellipse 63% var(--detail-radius) at 20% var(--detail-radius),color-mix(in srgb,var(--detail-left) 24%,transparent),transparent),
+ radial-gradient(ellipse 63% var(--detail-radius) at 80% var(--detail-radius),color-mix(in srgb,var(--detail-right) 24%,transparent),transparent),
+ linear-gradient(var(--w1,#C6CEDB),var(--c-surface) 72%);
+}
 </style></head>
 <body>
   <h1>keepbook · 독서 기록</h1>
@@ -60696,5 +60865,240 @@ function kbmOpenSupport() {
 <!-- v3.1 — 킵스트셀러 미리보기 북카드 -->
 <div class="kpv-backdrop" id="kpvBackdrop" onclick="closeKstPreview()"></div>
 <aside class="kpv-sheet" id="kpvSheet" aria-hidden="true" role="dialog" aria-label="책 미리보기"><div id="kpvBody"></div></aside>
+<style>
+html body [data-kb-off]{display:none!important}
+#kc{--a:var(--c-text);--soft:color-mix(in srgb,var(--a) 6%,var(--c-surface));--edge:color-mix(in srgb,var(--a) 11%,transparent);--dim:color-mix(in srgb,var(--a) 69%,var(--c-surface));padding:0;margin:auto auto 0;border:none;border-radius:26px 26px 0 0;width:min(100%,490px);max-width:100%;height:min(90dvh,810px);max-height:100dvh;background:var(--c-canvas);color:var(--a);font-size:14px;overflow:hidden}
+#kc[open]{display:flex;flex-direction:column}
+#kc::backdrop{background:#10172052;backdrop-filter:blur(6px)}
+#kc *{box-sizing:border-box}
+#kc button{border:none;cursor:pointer;font:inherit;font-weight:650;color:inherit;background:none;padding:0;letter-spacing:-.035em}
+#kc button:focus-visible{outline:2px solid var(--a);outline-offset:-3px}
+#kc .kc-head,#kc .kc-foot,.kc-line,.kc-dock,.kc-switch,.kc-trip{display:flex;align-items:center}
+#kc .kc-head{padding:12px 18px 7px;justify-content:space-between}
+.kc-head strong{font-size:20px;letter-spacing:-.85px}
+#kc .kc-head button{height:39px;min-width:40px;color:var(--dim);font-size:13px}
+#kc .kc-head button:first-child{font-size:24px;font-weight:400;text-align:center;border-radius:50%;background:var(--soft)}
+.kc-model{margin:3px 17px 14px;padding:17px 18px 11px;background:linear-gradient(125deg,color-mix(in srgb,var(--ink) 17%,var(--c-surface)),var(--c-surface) 48%,color-mix(in srgb,var(--tint) 26%,var(--c-surface)));border-radius:20px;box-shadow:inset 0 0 0 1px var(--edge)}
+.kc-stage{display:flex;align-items:center;gap:17px;height:91px;justify-content:center}
+.kc-paper{border-radius:2px 5px 5px 2px;height:87px;width:60px;box-shadow:0 6px 10px #171a2325;background:#182f44;color:#fff;position:relative;overflow:hidden;display:grid;place-items:center}
+.kc-paper img{width:100%;height:100%;object-fit:cover;position:absolute}
+.kc-paper:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0004,#fff4 4%,#0002 6%,transparent 10%)}
+.kc-copy{width:60%;max-width:220px;display:grid;gap:5px;min-width:0}
+.kc-copy small{font-size:11px;color:var(--dim)}
+.kc-copy b{font-size:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.kc-scale{height:11px;background:repeating-linear-gradient(90deg,var(--a) 0 2px,transparent 2px 5px);mask-image:linear-gradient(90deg,#000 60%,#0003 60%)}
+.kc-dock{margin:13px auto 0;background:var(--c-surface);border-radius:30px;padding:3px;box-shadow:0 3px 14px #1112;gap:2px}
+.kc-dock span{flex:1;display:grid;justify-items:center;gap:2px;padding:5px 0;border-radius:22px;font-size:10px;font-weight:650}
+.kc-dock svg{width:16px;height:16px}
+.kc-dock .sel{background:var(--a);color:var(--c-surface)}
+#kc .kc-trip{margin:0 18px;padding:4px;border-radius:14px;background:var(--soft)}
+#kc .kc-trip button{flex:1;height:36px;color:var(--dim);font-size:13px;border-radius:11px}
+#kc .kc-trip [aria-pressed=true]{background:var(--c-surface);box-shadow:0 2px 6px #1111;color:var(--a)}
+#kc-list{overflow:auto;overscroll-behavior:contain;flex:1;padding:0 18px 18px}
+#kc h3{font-size:14px;letter-spacing:-.5px;margin:20px 2px 10px}
+#kc small,#kc p{font-size:12px;color:var(--dim);line-height:1.5}
+#kc p{margin:14px 2px 11px}
+.kc-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#kc .kc-tile,#kc .kc-box{background:var(--c-surface);border-radius:16px;border:1px solid var(--edge);overflow:hidden}
+#kc .kc-tile{padding:12px;text-align:left;font-size:13px}
+#kc .kc-tile[aria-pressed=true],#kc .kc-pick[aria-pressed=true]{box-shadow:inset 0 0 0 1.6px var(--a)}
+.kc-colors{display:flex;height:29px;border-radius:8px;overflow:hidden;margin-bottom:9px}
+.kc-colors i{flex:1}
+#kc .kc-pick{flex:1;padding:13px 0;border-radius:15px;background:var(--c-surface);border:1px solid var(--edge);font-size:13px}
+.kc-line{min-height:51px;padding:0 12px;gap:6px}
+.kc-box .kc-line+.kc-line{border-top:1px solid var(--edge)}
+#kc .kc-switch{flex:1;justify-content:space-between;min-height:50px;font-size:14px;text-align:left}
+.kc-switch i{background:color-mix(in srgb,var(--a) 18%,var(--c-surface));width:40px;height:24px;border-radius:20px;padding:3px}
+.kc-switch i:before{content:'';display:block;width:18px;height:18px;border-radius:50%;background:var(--c-surface);box-shadow:0 1px 3px #0002;transition:transform .15s}
+.kc-switch[aria-checked=true] i{background:var(--a)}
+.kc-switch[aria-checked=true] i:before{transform:translateX(16px)}
+#kc .kc-grip{width:48px;height:48px;margin-right:-9px;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;color:var(--dim);border-radius:10px}
+#kc .kc-grip svg{pointer-events:none}
+#kc .kc-order{position:relative;isolation:isolate}
+#kc .kc-order .kc-line{height:54px;position:relative;background:var(--c-surface);transition:transform .15s ease}
+#kc .kc-order .lifting{transition:none;z-index:3;background:var(--soft);box-shadow:0 3px 16px #0002;border-radius:13px}
+#kc .lifting .kc-grip{cursor:grabbing;color:var(--a)}
+@media(prefers-reduced-motion:reduce){#kc .kc-order .kc-line{transition:none}}
+.kc-foot{padding:11px 18px max(14px,env(safe-area-inset-bottom));border-top:1px solid var(--edge);gap:10px}
+#kc .kc-foot button{height:47px;border-radius:15px;background:var(--soft);flex:1}
+#kc #kc-save{background:var(--a);color:var(--c-surface);flex:2}
+#kc-msg{color:var(--dim);text-align:center;font-size:12px}
+@media(max-height:700px){#kc{height:98dvh}.kc-stage{display:none}.kc-model{padding:8px;margin-bottom:7px}.kc-dock{margin:0}}
+@media(max-height:420px){.kc-model{display:none}}
+</style>
+<dialog id="kc" aria-label="킵북 꾸미기">
+<div class="kc-head"><button aria-label="닫기" data-do="cancel">×</button><strong tabindex="-1" autofocus style="outline:none">킵북 꾸미기</strong><button data-do="reset">초기화</button></div>
+<div class="kc-model" aria-label="화면 미리보기"></div>
+<div class="kc-trip"><button data-page="0">테마</button><button data-page="1">화면 구성</button><button data-page="2">하단 메뉴</button></div>
+<div id="kc-list"></div><div role="status" style="min-height:18px" id="kc-msg"></div>
+<div class="kc-foot"><button data-do="cancel">취소</button><button id="kc-save" data-do="save">저장하기</button></div>
+</dialog>
+<script>
+(()=>{
+const classic=true,store=localStorage,key='read.layout.v1',tk='read.bcTimerBtn',dlg=document.getElementById('kc'),list=dlg.querySelector('#kc-list'),msg=dlg.querySelector('#kc-msg');
+const groups=[
+ ['서재',['log','리딩로그'],['hall','명예의 전당'],['timer','타이머 시작'],['pace','독서 페이서','#nowPace'],['month','이번 달 독서','.kb-month,.month-strip'],['due','곧 반납할 책','#rentStatCard']],
+ ['책 상세',['stars','완독 별점','.bd-done-stars'],['own','소유 기록','#bdBody .bd-meta-row:has(.bd-meta-dot-acq)'],['review','독후감 카드','#bdBody .bd-section:has(#bdReviewCard)'],['session','타이머 세션','#bdBody .bd-section:has(#bdTmSessToggle,#bdTmSessAdd)']],
+ classic?['통계',['habit','독서 유형','#rtypeCard'],['discover','취향 추천','#tasteInsight']]:['통계',['activity','월간 활동','#kbActivity'],['habit','독서 습관','#st2,#stNav button:nth-child(2)'],['taste','독서 취향','#st3,#stNav button:nth-child(3)'],['discover','새로운 발견','#st4,#stNav button:nth-child(4)']],
+ ['목표',['monthly','이번 달 완독','#goalMonthly'],...classic?[]:[['plan','나의 완독 계획','#hgPlan'],['week','주간 · 연속 독서','#hgHabits'],['mine','나만의 목표','#hgMine']],['calendar','독서 캘린더','#pane-goals .heatmap-card'],['records','내 기록','#pane-goals .achv-card']],
+ ['노트',['quote','오늘 다시 만난 문장','#noteDaily']]
+];
+const fields=groups.flatMap(g=>g.slice(1)),names=['서재','통계','목표','노트','KEEP'],all=[0,1,2,3,4],valid=fields.map(f=>f[0]).concat(TAB_ORDER.slice(1));
+const presets=[['goals','sayu','timer','pace','month','due','own','session','discover','habit','quote'],['sayu','own'],[]];
+const css=document.createElement('style');document.head.append(css);
+let draft,theme,original,page,book,shown=0;
+function read(){
+ let v={};try{v=JSON.parse(store.getItem(key))||{}}catch{}
+ const order=[...new Set([...(Array.isArray(v.order)?v.order:[]),...all].filter(i=>all.includes(i)))];
+ const off=new Set(valid.filter(x=>Array.isArray(v.off)&&v.off.includes(x)));
+ try{if(store.getItem(tk)==='hide')off.add('timer');else off.delete('timer')}catch{}
+ return {order,off};
+}
+const visible=d=>d.order.filter(i=>!d.off.has(TAB_ORDER[i]));
+function apply(d){
+ kbVisible=visible(d);
+ for(const [i,b] of tabBtns.entries()){
+  for(const node of [b,panes[i]]){node.style.order=kbVisible.indexOf(i);node.toggleAttribute('data-kb-off',!kbVisible.includes(i))}
+ }
+ css.textContent=fields.filter(([k,l,q])=>q&&d.off.has(k)).map(([k,l,q])=>'html body :is('+q+'){display:none!important}').join('\n');
+ for(const v of ['hall','log']){
+  const b=document.querySelector('.vt-btn[data-view='+v+']');
+  if(d.off.has(v)){b.dataset.kbOff='1';if(b.classList.contains('active'))document.querySelector('.vt-btn[data-view=cards]').click()}
+  else delete b.dataset.kbOff;
+ }
+ document.querySelector('.view-toggle-3').toggleAttribute('data-kb-off',d.off.has('hall')&&d.off.has('log'));
+ if(!kbVisible.includes(currentTabIdx))switchTab(0);else snapToTab(currentTabIdx);
+ setTrackX(-kbVisible.indexOf(currentTabIdx)*paneWidth(),{instant:true});
+ requestAnimationFrame(()=>{track.classList.remove('is-dragging');positionTabThumb()});
+}
+apply(read());
+function toggle(k,label){return '<button role="switch" class="kc-switch" aria-checked="'+!draft.off.has(k)+'" data-flip="'+k+'">'+label+'<i></i></button>'}
+function preview(){
+ const t=THEMES.find(t=>t.id===theme)||THEMES[0],v=visible(draft),model=dlg.querySelector('.kc-model');
+ model.style.setProperty('--ink',t.swatches[0]);model.style.setProperty('--tint',t.swatches[2]);
+ if(!v.includes(shown))shown=0;
+ model.innerHTML='<div class="kc-stage"><div class="kc-paper"><svg width="42" height="60" viewBox="0 0 42 60"><circle cx="21" cy="23" r="13" fill="#efbe75"/><path d="M0 41Q10 27 23 40T46 37M0 46Q10 32 23 45T46 42" stroke="#fff" fill="none"/></svg></div><div class="kc-copy"><small></small><b></b><div class="kc-scale"></div><small></small></div></div><div class="kc-dock">'+v.map(i=>'<span class="'+(shown===i?'sel':'')+'">'+tabBtns[i].querySelector('.tab-icon').innerHTML+names[i]+'</span>').join('')+'</div>';
+ const [a,c]=model.querySelectorAll('small');
+ a.textContent=shown?names[shown]+' 미리보기':'지금 읽는 책';
+ model.querySelector('b').textContent=shown?['','독서 기록','올해의 독서 목표','독서 노트','KEEP'][shown]:book?.title||'나만의 서재';
+ c.textContent=shown? t.name : [!draft.off.has('timer')?'타이머 시작':'','쪽수 기록',!draft.off.has('month')?'이번 달 독서':''].filter(Boolean).join(' · ');
+ if(book?.coverUrl){const img=new Image();img.alt='';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();img.src=book.coverUrl;model.querySelector('.kc-paper').append(img)}
+}
+function render(top=false){
+ preview();
+ const scroll=top?0:list.scrollTop;
+ dlg.querySelectorAll('[data-page]').forEach((b,i)=>b.setAttribute('aria-pressed',i===page));
+ const preset=presets.findIndex(p=>valid.every(k=>draft.off.has(k)===p.includes(k))&&draft.order.every((n,i)=>n===i));
+ if(page===0)list.innerHTML='<h3>테마 선택</h3><div class="kc-grid">'+THEMES.map((t,i)=>'<button class="kc-tile" data-tone="'+i+'" aria-pressed="'+(theme===t.id)+'"><div class="kc-colors">'+t.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div>'+t.name+(theme===t.id?'　✓':'')+'</button>').join('')+'</div>';
+ if(page===1)list.innerHTML='<h3>화면 구성　<small>'+(preset<0?'사용자 설정':['미니멀','기본','풀옵션'][preset])+'</small></h3><div style="display:flex;gap:7px">'+['미니멀','기본','풀옵션'].map((l,i)=>'<button class="kc-pick" data-pick="'+i+'" aria-pressed="'+(preset===i)+'">'+l+'</button>').join('')+'</div><p>프리셋을 선택하면 메뉴 순서도 초기화돼요. 숨긴 항목의 기록은 그대로 남아요.</p>'+groups.map(([name,...items])=>'<h3>'+name+(draft.off.has(TAB_ORDER[names.indexOf(name)])?' · 메뉴 숨김':'')+'</h3><div class="kc-box">'+items.map(([k,l])=>'<div class="kc-line">'+toggle(k,l)+'</div>').join('')+'</div>').join('');
+ if(page===2)list.innerHTML='<p>오른쪽 세 줄을 잡고 위아래로 끌어 순서를 바꾸세요.</p><div class="kc-box kc-order">'+draft.order.map(i=>'<div class="kc-line">'+(i?toggle(TAB_ORDER[i],names[i]):'<b style="flex:1">서재　<small>필수</small></b>')+'<button class="kc-grip" aria-label="'+names[i]+' 순서 변경" aria-keyshortcuts="ArrowUp ArrowDown" data-grip="'+i+'"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>').join('')+'</div><p>위에서부터 차례로 왼쪽에 표시돼요. 앱은 항상 서재에서 시작해요.</p>';
+ list.scrollTop=scroll;
+}
+document.getElementById('customOpen').onclick=()=>{
+ closeKbMenu();draft=read();original=theme=document.documentElement.dataset.theme||'';page=0;shown=0;book=BOOKS.find(b=>b.status==='reading'&&b.coverUrl)||BOOKS.find(b=>b.coverUrl);
+ msg.textContent='';dlg.showModal();lockBodyScroll();render(true);
+};
+function finish(save){
+ stop(false);
+ if(save){
+  try{store.setItem(key,JSON.stringify({order:draft.order,off:[...draft.off]}));if(draft.off.has('timer'))store.setItem(tk,'hide');else store.removeItem(tk);applyTheme(theme)}
+  catch{msg.textContent='저장 공간을 확인해 주세요.';return}
+ }else applyTheme(original,false);
+ dlg.close();unlockBodyScroll();
+ if(save){
+  const st=document.getElementById('bcTimerState');if(st)st.textContent=draft.off.has('timer')?'숨김':'표시';
+  apply(draft);renderLibraryCards();window.dispatchEvent(new Event('resize'));showToast('꾸미기 설정을 저장했어요');
+ }else snapToTab(currentTabIdx)
+}
+let drag=null,frame=0;
+const handle=i=>list.querySelector('[data-grip="'+i+'"]');
+function place(i,pos){
+ const from=draft.order.indexOf(i);
+ if(from===pos||pos<0||pos>=draft.order.length)return;
+ draft.order.splice(from,1);draft.order.splice(pos,0,i);
+ shown=i;preview();
+ msg.textContent=names[i]+' · '+(pos+1)+'번째';
+}
+function stop(commit){
+ if(!drag)return;
+ const d=drag;drag=null;cancelAnimationFrame(frame);
+ if(!commit){draft.order=d.before;shown=d.shown;msg.textContent='이동을 취소했어요.'}
+ if(d.h.hasPointerCapture(d.pid))d.h.releasePointerCapture(d.pid);
+ if(d.moved){
+  const scroll=list.scrollTop;
+  render();list.scrollTop=scroll;
+  handle(d.i)?.focus({preventScroll:true});
+ }
+}
+function draw(){
+ const d=drag;if(!d||!d.moved)return;
+ const box=list.getBoundingClientRect();
+ const speed=d.y<box.top+33?-7:d.y>box.bottom-33?7:0;
+ if(speed)list.scrollTop+=speed;
+ const delta=Math.min((4-d.start)*d.step,Math.max(-d.start*d.step,d.y-d.y0+list.scrollTop-d.scroll));
+ const dest=d.start+Math.round(delta/d.step);
+ place(d.i,dest);
+ d.rows.forEach((r,n)=>{
+  const off=r===d.row?delta:(draft.order.indexOf(d.before[n])-n)*d.step;
+  r.style.transform='translateY('+off+'px)';
+ });
+ cancelAnimationFrame(frame);
+ if(speed)frame=requestAnimationFrame(draw);
+}
+list.addEventListener('pointerdown',e=>{
+ const h=e.target.closest('[data-grip]');
+ if(!h||drag||!e.isPrimary||e.button!==0)return;
+ const row=h.parentNode,rows=[...row.parentNode.children];
+ h.setPointerCapture(e.pointerId);
+ drag={h,row,rows,start:rows.indexOf(row),step:rows[1].offsetTop-rows[0].offsetTop,i:+h.dataset.grip,pid:e.pointerId,y0:e.clientY,y:e.clientY,scroll:list.scrollTop,before:draft.order.slice(),shown};
+});
+list.addEventListener('pointermove',e=>{
+ if(!drag||drag.pid!==e.pointerId)return;
+ drag.y=e.clientY;
+ if(!drag.moved&&Math.abs(drag.y-drag.y0)<3)return;
+ drag.moved=true;drag.row.classList.add('lifting');draw();
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])list.addEventListener(type,e=>{
+ if(drag?.pid===e.pointerId)stop(type==='pointerup');
+});
+window.addEventListener('blur',()=>stop(false));
+list.addEventListener('keydown',e=>{
+ const h=e.target.closest('[data-grip]');if(!h||drag)return;
+ const i=+h.dataset.grip,j=draft.order.indexOf(i);
+ const at={ArrowUp:j-1,ArrowDown:j+1,Home:0,End:4}[e.key];
+ if(at===undefined)return;
+ e.preventDefault();place(i,at);render();handle(i).focus();
+});
+
+dlg.oncancel=e=>{e.preventDefault();finish(false)};
+dlg.addEventListener('keydown',e=>e.stopPropagation());
+dlg.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(drag)return;const d=b.dataset;if(d.grip==null)msg.textContent='';
+ if(d.do==='cancel'||d.do==='save')return finish(d.do==='save');
+ if(d.do==='reset'){theme=THEMES[0].id;draft={order:all.slice(),off:new Set()};shown=0;applyTheme(theme,false);msg.textContent='처음 구성으로 돌아갑니다. 저장해야 적용돼요.'}
+ if(d.page!=null){page=+d.page;shown=0;return render(true)}
+ if(d.tone!=null){theme=THEMES[+d.tone].id;applyTheme(theme,false)}
+ if(d.pick!=null){draft={order:all.slice(),off:new Set(presets[+d.pick].filter(k=>valid.includes(k)))};shown=0}
+ if(d.flip){
+  if(!draft.off.delete(d.flip))draft.off.add(d.flip);
+  shown=0;
+  const name=fields.find(x=>x[0]===d.flip)?.[1]||names[TAB_ORDER.indexOf(d.flip)];
+  msg.textContent=name+(draft.off.has(d.flip)?' · 숨김':' · 표시');
+ }
+ if(d.grip!=null){
+  if(e.detail===0){
+   const i=+d.grip;
+   const j=draft.order.indexOf(i);
+   place(i,(j+1)%draft.order.length);render();handle(i).focus();
+  }
+  return;
+ }
+ const attr=['tone','pick','flip'].find(k=>d[k]!=null);
+ render();
+ if(attr&&e.detail===0)list.querySelector('[data-'+attr+'="'+d[attr]+'"]')?.focus({preventScroll:true})
+}
+})();
+</script>
 </body>
 </html>
