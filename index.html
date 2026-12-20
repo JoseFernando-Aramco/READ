@@ -24625,46 +24625,42 @@ body.sayu-active #pane-sayu{ background:transparent; }
       <button class="bas-close" id="basClose1" aria-label="닫기"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="bas-body">
-      <!-- 사진으로 추가 (바코드 스캔) + 웹소설 직접 입력 (v1.11.0) -->
-      <div class="scan-row">
-        <button class="scan-launch-btn" id="scanLaunchBtn" type="button">
-          <svg class="scan-launch-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="6" width="18" height="12" rx="1"/>
-            <path d="M7 6v12M11 6v12M15 6v12M19 6v12"/>
-          </svg>
-          <div class="scan-launch-text">
-            <div class="scan-launch-ttl">바코드로 추가</div>
-            <div class="scan-launch-sub">책 뒷면 바코드를 찍어서 빠르게 등록</div>
-          </div>
-          <svg class="scan-launch-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m9 18 6-6-6-6"/>
+      <div class="bc-find">
+        <div class="bc-field">
+          <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+          <input id="bookSearchInput" type="text" placeholder="제목, 저자, ISBN 검색" aria-label="제목, 저자, ISBN 검색" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+          <button id="bcClear" type="button" aria-label="검색어 지우기"><svg class="ic"><use href="#i-x"/></svg></button>
+        </div>
+        <button id="bookSearchBtn" type="button">검색</button>
+      </div>
+      <div class="bc-paths">
+        <button id="scanLaunchBtn" type="button" aria-label="ISBN 바코드 스캔">
+          <span class="bc-camera"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg><span class="bc-full">바코드로 책 찾기</span><span class="bc-short">스캔</span></span>
+          <span class="bc-sub">책 뒷면의 ISBN 바코드를 비춰주세요</span>
+          <svg class="bc-art" aria-hidden="true" viewBox="0 0 98 96" fill="none">
+            <g transform="translate(22 13) rotate(9 28 36)">
+              <rect x="1" y="3" width="53" height="69" rx="4" fill="currentColor" opacity=".13"/>
+              <rect x="0" y="0" width="53" height="69" rx="4" fill="currentColor"/>
+              <path d="M6 1v66" stroke="#fff" opacity=".24"/>
+              <path d="M13 14h30m-30 6h19" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".92"/>
+              <path d="M37 -1h8v12l-4-3-4 3Z" fill="#edbb78"/>
+              <rect x="13" y="41" width="32" height="19" rx="2" fill="#fffdf6"/>
+              <path d="M17 45v11m3-11v11m7-11v11m3-11v11m5-11v11m6-11v11" stroke="currentColor"/>
+              <path d="M23 45v11m9-11v11m6-11v11" stroke="currentColor" stroke-width="2"/>
+            </g>
+            <path d="M9 23V13q0-5 5-5h10M74 8h10q5 0 5 5v10M9 73v10q0 5 5 5h10m50 0h10q5 0 5-5V73" stroke="currentColor" opacity=".65" stroke-width="2" stroke-linecap="round"/>
           </svg>
         </button>
-        <button class="webnovel-quick-btn" id="webnovelQuickBtn" type="button" aria-label="웹소설 직접 추가">
-          <svg class="ic webnovel-quick-icon" aria-hidden="true"><use href="#i-webnovel"/></svg>
-          <span class="webnovel-quick-lbl">웹소설</span>
-        </button>
+        <button id="btnManualInput" type="button"><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg>직접 입력</button>
+        <button id="webnovelQuickBtn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-book-open"/></svg>웹소설</button>
+      </div>
+      <div id="searchAddStatus" role="group" aria-label="빠른 추가 상태">
+        <span class="bc-label">빠른 추가</span>
+        <button type="button" class="sas-pill active" data-add-status="wish">위시</button>
+        <button type="button" class="sas-pill" data-add-status="reading">독서중</button>
+        <button type="button" class="sas-pill" data-add-status="done">완독</button>
       </div>
 
-      <div class="search-wrap">
-        <input class="search-input" id="bookSearchInput" type="text"
-               placeholder="제목, 저자, 또는 ISBN"
-               autocomplete="off" autocapitalize="off" spellcheck="false">
-        <button class="search-btn" id="bookSearchBtn">검색</button>
-      </div>
-      <!-- v2.2.x — [B] + 버튼이 추가할 상태 미리 선택 (기본 위시) -->
-      <div class="search-add-status" id="searchAddStatus">
-        <span class="sas-lbl">+ 누르면</span>
-        <button type="button" class="sas-pill active" data-add-status="wish"><svg class="sas-ic" aria-hidden="true"><use href="#i-bookmark-solid"/></svg>위시로</button>
-        <button type="button" class="sas-pill" data-add-status="reading"><svg class="sas-ic" aria-hidden="true"><use href="#i-book-solid"/></svg>독서중으로</button>
-        <button type="button" class="sas-pill" data-add-status="done"><svg class="sas-ic" aria-hidden="true"><use href="#i-check-solid"/></svg>완독으로</button>
-      </div>
-      <!-- v2.2.x — [제안] 직접 입력을 상단 상시 노출로 (키보드에 안 가리게) -->
-      <div class="search-fallback search-fallback-top">
-        <button class="fallback-btn" id="btnManualInput">
-          <span><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg></span> 검색 결과에 없는 책을 직접 입력
-        </button>
-      </div>
       <div class="search-results" id="searchResults">
         <!-- 초기: welcome state. 검색 후: result-item 리스트 -->
       </div>
@@ -24835,7 +24831,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
   <div class="bas-stage" data-stage="scan">
     <div class="bas-head">
       <button class="bas-back" data-back-to="search" aria-label="뒤로">←</button>
-      <div class="bas-ttl">바코드로 추가</div>
+      <div class="bas-ttl">바코드 스캔</div>
       <button class="bas-close" id="basCloseScan" aria-label="닫기"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="bas-body scan-body">
@@ -24844,23 +24840,23 @@ body.sayu-active #pane-sayu{ background:transparent; }
         <div class="scan-reader" id="scanReader"></div>
 
         <div class="scan-overlay" id="scanOverlay">
-          <div class="scan-frame">
+          <div class="scan-frame" id="bcFrame">
             <div class="scan-frame-corner tl"></div>
             <div class="scan-frame-corner tr"></div>
             <div class="scan-frame-corner bl"></div>
             <div class="scan-frame-corner br"></div>
-            <div class="scan-laser"></div>
+            
           </div>
         </div>
 
-        <div class="scan-status" id="scanStatus">
+        <div class="scan-status" id="scanStatus" role="status">
           <div class="scan-status-ico">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="6" width="18" height="12" rx="1"/>
               <path d="M7 6v12M11 6v12M15 6v12M19 6v12"/>
             </svg>
           </div>
-          <span class="scan-status-text" id="scanStatusText">책 뒷면 바코드를 비춰주세요</span>
+          <span class="scan-status-text" id="scanStatusText">ISBN 바코드를 테두리에 맞춰 주세요</span>
         </div>
 
         <div class="scan-loading" id="scanLoading" style="display:none">
@@ -24871,26 +24867,19 @@ body.sayu-active #pane-sayu{ background:transparent; }
         <div class="scan-error" id="scanError" style="display:none">
           <div class="scan-error-ico"><svg aria-hidden="true" viewBox="0 0 24 24" style="width:26px;height:26px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;"><use href="#i-camera"/></svg></div>
           <div class="scan-error-ttl" id="scanErrorTtl">카메라 권한이 필요해요</div>
-          <div class="scan-error-msg" id="scanErrorMsg">브라우저 설정에서 카메라를 허용해주세요</div>
+          <div class="scan-error-msg" id="scanErrorMsg">브라우저 설정에서 카메라를 허용해주세요</div><button id="bcRetry" type="button">다시 시도</button>
         </div>
       </div>
 
-      <div class="scan-controls">
-        <!-- 실시간 스캔이 잘 안 될 때 대체 동선 · 사진 한 장 찍기 -->
-        <label class="scan-photo-btn" id="scanPhotoBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-            <circle cx="12" cy="13" r="4"/>
-          </svg>
-          <span><svg aria-hidden="true" viewBox="0 0 24 24" style="width:14px;height:14px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;"><use href="#i-camera"/></svg> 사진 찍어서 인식</span>
-          <input type="file" accept="image/*" capture="environment" id="scanPhotoInput" style="display:none">
-        </label>
-
-        <div class="scan-hint" id="scanHint">
-          바코드를 비추면 자동으로 인식돼요.<br>
-          <strong>여러 권을 한 번에 등록</strong>할 수 있어요.
-        </div>
+      <div class="bc-controls">
+        <button id="bcAlbum" type="button" aria-label="사진에서 ISBN 바코드 찾기"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg>사진</button>
+        <button id="bcSnap" type="button" aria-label="바코드 촬영"><span></span></button>
+        <button id="bcSearch" type="button"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>검색</button>
+        <input type="file" accept="image/*" id="bcFile" hidden>
+        <input type="file" accept="image/*" capture="environment" id="scanPhotoInput" hidden>
       </div>
+      <div id="scanHint"></div>
+      <div class="bc-tip">바코드가 보이지 않으면 검색에서 ISBN을 입력하세요.</div>
 
       <div class="scan-recent" id="scanRecent" style="display:none">
         <div class="scan-recent-ttl">이번에 추가한 책</div>
@@ -30897,10 +30886,12 @@ function openBookAdd() {
   lockBodyScroll();
   goToStage('search');
   try { _resetSearchAddStatus(); } catch (e) {}  // v2.2.x — [B] 시트 열 때 위시로 리셋 (예측 가능성)
-  setTimeout(() => { if(BA.stage==='search' && sheet.classList.contains('open'))document.getElementById('bookSearchInput').focus(); }, 280);
+  SCAN.addedBooks=[];document.getElementById('scanRecent').style.display='none';
+  document.getElementById('scanRecentList').replaceChildren();
   renderSearchWelcome();
 }
 function closeBookAdd() {
+  ++_searchReqId;
   stopScanCamera();
   document.getElementById('basBackdrop').classList.remove('open');
   const sheet = document.getElementById('basSheet');
@@ -30989,6 +30980,7 @@ function closeBookAdd() {
   if (btnSubmitEl) btnSubmitEl.textContent = '다음 ›';
 }
 function goToStage(stage) {
+  document.getElementById('basSheet').classList.toggle('bc-home',stage==='search');
   BA.stage = stage;
   document.querySelectorAll('.bas-stage').forEach(s => {
     s.classList.toggle('active', s.dataset.stage === stage);
@@ -31001,8 +30993,7 @@ function goToStage(stage) {
   }
 }
 
-/* Keepbook ISBN reader · both camera frames and photos stay on this device.
-   Only the verified ISBN reaches the existing book lookup. */
+/* Only validated book ISBNs are used for camera lookup. */
 const SCAN = { current:null, assets:null, addedBooks:[] };
 const scanHosts = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'];
 async function scanAsset(path, hash, kind) {
@@ -31150,7 +31141,7 @@ function stopScanCamera() {
   SCAN.current=null;
   releaseCamera(s);releaseReader(s);
   clearTimeout(s.feedback);clearTimeout(s.restart);
-  document.getElementById('scanPhotoBtn').classList.remove('pulse');
+
   _setScanLoading(false);
 }
 function scanSession() {
@@ -31166,7 +31157,7 @@ function scanFailure(s) {
   _setScanError('스캐너를 준비하지 못했습니다','네트워크를 확인한 뒤 다시 열어 주세요.');
 }
 async function openScanStage() {
-  goToStage('scan');
+  ++_searchReqId;goToStage('scan');barcodeUI.status();
   const s=scanSession();
   _setScanStatus('카메라 여는 중…','default');
   const ready=prepareReader(s).catch(()=>scanFailure(s));
@@ -31193,11 +31184,11 @@ async function openScanStage() {
     _setScanStatus('바코드를 준비 중…','default');
     await ready;
     if(s!==SCAN.current)return;
-    _setScanStatus('책 뒷면 바코드를 비춰주세요','default');
+    _setScanStatus('ISBN 바코드를 테두리에 맞춰 주세요','default');
     s.hint=setTimeout(()=>{
       if(s!==SCAN.current||s.processing||s.blocked)return;
       _setScanStatus('바코드를 조금 더 가까이 비춰주세요','warn');
-      document.getElementById('scanPhotoBtn').classList.add('pulse');
+
     },10000);
     scanLoop(s);
   } catch(err) {
@@ -31295,7 +31286,7 @@ async function _onBarcodeDetected(isbn,s) {
   if(s!==SCAN.current||s.processing)return;
   s.processing=true;
   clearTimeout(s.hint);
-  document.getElementById('scanPhotoBtn').classList.remove('pulse');
+
   _setScanStatus('바코드 인식 완료','success');
   _setScanLoading(true,'책 정보를 불러오는 중…');
   try {
@@ -31322,7 +31313,7 @@ async function _onBarcodeDetected(isbn,s) {
       s.feedback=setTimeout(()=>{
         if(s!==SCAN.current)return;
         s.processing=false;
-        _setScanStatus(s.blocked?'다음 책 바코드를 비춰주세요':'책 뒷면 바코드를 비춰주세요','default');
+        _setScanStatus(s.blocked?'다음 책 바코드를 비춰주세요':'ISBN 바코드를 테두리에 맞춰 주세요','default');
       },s.blocked?1250:1800);
     }
   }
@@ -31429,6 +31420,7 @@ async function _autoAddBookFromScan(normalizedBook) {
     format: normalizedBook.format || 'paper',  // 매체 (paper | ebook)
   };
 
+  _applySearchAddStatus(newBook);
   BOOKS.unshift(newBook);
   try { STORE.set('books', BOOKS); } catch(e){}
   try { renderLibraryCards && renderLibraryCards(); } catch(e){}
@@ -31514,6 +31506,50 @@ async function processPhotoFile(file) {
     }
   }
 }
+
+const barcodeUI=(()=>{
+ const $=id=>document.getElementById(id);
+ const sheet=$('basSheet'),input=$('bookSearchInput'),snap=$('bcSnap');
+ const active=s=>SCAN.current===s&&sheet.classList.contains('open')&&BA.stage==='scan';
+ function status(){
+   const name={wish:'위시',reading:'독서중',done:'완독'}[SEARCH_ADD_STATUS];
+   $('scanHint').textContent='인식한 책은 '+name+'에 자동 추가';
+   for(const b of sheet.querySelectorAll('[data-add-status]'))b.setAttribute('aria-pressed',String(b.dataset.addStatus===SEARCH_ADD_STATUS));
+   for(const b of sheet.querySelectorAll('[data-quick-idx]'))b.setAttribute('aria-label',name+'에 추가')
+ }
+ function reset(){
+   sheet.classList.remove('bc-results');
+   $('searchResults').replaceChildren();status()
+ }
+ snap.onclick=()=>{
+   const s=SCAN.current,v=s?.video;
+   if(s?.processing||s?.taking)return;
+   if(!v||v.readyState<2||!v.videoWidth){$('scanPhotoInput').click();return}
+   const shot=document.createElement('canvas');
+   const ratio=v.clientWidth/Math.max(1,v.clientHeight);
+   const w=shot.width=Math.min(v.videoWidth,Math.round(v.videoHeight*ratio));
+   const h=shot.height=Math.min(v.videoHeight,Math.round(v.videoWidth/ratio));
+   shot.getContext('2d').drawImage(v,(v.videoWidth-w)/2,(v.videoHeight-h)/2,w,h,0,0,w,h);
+   s.taking=true;
+   shot.toBlob(blob=>{
+     s.taking=false;
+     if(!active(s)||s.processing)return;
+     if(blob)processPhotoFile(blob);
+     else _setScanStatus('바코드를 다시 촬영해 주세요','warn')
+   },'image/jpeg',.96)
+ };
+ $('bcAlbum').onclick=()=>$('bcFile').click();
+ $('bcFile').onchange=e=>{
+   const file=e.target.files?.[0];e.target.value='';
+   if(file)processPhotoFile(file)
+ };
+ $('bcRetry').onclick=()=>openScanStage();
+ $('bcSearch').onclick=()=>{goToStage('search');input.focus()};
+ $('searchAddStatus').addEventListener('click',()=>queueMicrotask(status));
+ input.addEventListener('input',()=>{++_searchReqId;if(!input.value.trim())reset()});
+ $('bcClear').onclick=()=>{++_searchReqId;input.value='';reset();input.focus()};
+ return {status,reset}
+})();
 
 /* ─── 이벤트 바인딩 ─── */
 document.addEventListener('DOMContentLoaded', () => {
@@ -31971,6 +32007,7 @@ async function searchBooks(query) {
   console.log('[search] 시작:', q);
   if (!q) { renderSearchWelcome(); return; }
 
+  document.getElementById('basSheet').classList.add('bc-results');
   const myId = ++_searchReqId;
   renderSearchLoading();
 
@@ -32029,13 +32066,9 @@ async function searchBooks(query) {
 
 /* ─── 검색 결과 상태별 렌더 ─── */
 function renderSearchWelcome() {
-  document.getElementById('searchResults').innerHTML = `
-    <div class="search-state">
-      <div class="search-state-emoji" style="color:var(--c-muted)"><svg class="ic ic-3xl" aria-hidden="true"><use href="#i-books"/></svg></div>
-      <div class="search-state-ttl">책 이름이나 저자를 검색해보세요</div>
-      <div class="search-state-sub">국내서 · 원서 동시 검색</div>
-    </div>`;
+   ++_searchReqId;barcodeUI.reset()
 }
+
 function renderSearchNoKey() {
   document.getElementById('searchResults').innerHTML = `
     <div class="search-state">
@@ -32109,7 +32142,7 @@ function renderSearchResults(items, errors, ctx) {
     const pages = b.pages ? `${b.pages}p` : '';
     const isOrig = b.language && b.language !== 'ko';
     const lang = isOrig ? `<span class="lang">${esc(b.language.toUpperCase())}</span>` : '';
-    const meta = [year, pages].filter(Boolean).join(' · ');
+    const meta = [b.publisher,year,pages].filter(Boolean).map(v=>esc(String(v))).join(' · ');
 
     // v1.6.1 — 이미 서재에 있는지 체크 (ISBN 우선, fallback 제목+저자)
     const existing = _findExistingBookFromSearch(b);
@@ -32139,6 +32172,7 @@ function renderSearchResults(items, errors, ctx) {
   }).join('');
 
   container.innerHTML = errorBanner + resultsHtml;
+  barcodeUI.status();
 
   // 카드 본체 클릭 → 기존 selectBook (이미 추가된 카드도 선택해서 상세 볼 수 있게)
   container.querySelectorAll('.result-item').forEach(el => {
@@ -60899,5 +60933,103 @@ function kbmOpenSupport() {
 <!-- v3.1 — 킵스트셀러 미리보기 북카드 -->
 <div class="kpv-backdrop" id="kpvBackdrop" onclick="closeKstPreview()"></div>
 <aside class="kpv-sheet" id="kpvSheet" aria-hidden="true" role="dialog" aria-label="책 미리보기"><div id="kpvBody"></div></aside>
+<style id="bcSheetStyles">
+#basSheet{
+ --bc-line:color-mix(in srgb,var(--c-text) 11%,transparent);
+ --bc-tint:color-mix(in srgb,var(--c-text) 5.5%,var(--c-canvas));
+ --bc-accent:var(--primary,var(--c-text));
+ border-radius:26px 26px 0 0!important;max-height:calc(100dvh - env(safe-area-inset-top,0px) - 10px)!important;
+ height:91dvh;letter-spacing:-.03em
+}
+#basSheet .bas-stage{min-height:0;height:auto;flex:1}
+#basSheet .bas-head{padding:7px 18px 10px;border:0}
+#basSheet .bas-head .bas-ttl{font-size:21px;font-weight:760;letter-spacing:-.055em;color:var(--c-text)}
+#basSheet .bas-head :is(.bas-back,.bas-close){color:var(--c-text);width:38px;height:38px;border:0;border-radius:50%;background:var(--bc-tint)}
+#basSheet .bas-head .bas-back{font-size:0}
+#basSheet .bas-back:after{content:"";width:10px;height:10px;border:solid currentColor;border-width:0 0 1.8px 1.8px;transform:translateX(2px) rotate(45deg)}
+#basSheet .bas-body{min-height:0;overscroll-behavior-y:contain;padding-bottom:max(24px,env(safe-area-inset-bottom,0px))}
+#basSheet [data-stage="search"] .bas-body{padding:6px 19px max(23px,env(safe-area-inset-bottom,0px))}
+#basSheet.bc-home:not(.bc-results){height:auto!important}
+#basSheet.bc-home:not(.bc-results) .bas-stage.active{flex:0 1 auto}
+#basSheet .bc-find,#basSheet .bc-field,#basSheet .bc-paths button,#basSheet .bc-camera,#basSheet #searchAddStatus,#basSheet .bc-controls button{display:flex;align-items:center}
+#basSheet :where(.bc-paths,.bc-find,.bc-controls) button{font:inherit;letter-spacing:inherit;cursor:pointer;border:0;color:inherit;background:transparent;padding:0;touch-action:manipulation}
+#basSheet .bc-find{gap:9px}
+#basSheet .bc-field{gap:9px;flex:1;min-width:0;padding:0 8px 0 15px;background:var(--bc-tint);border-radius:16px;height:51px;color:var(--c-text-2);box-shadow:inset 0 0 0 1px var(--bc-line)}
+#basSheet .bc-field:focus-within{box-shadow:inset 0 0 0 1.4px var(--c-text-2)}
+#basSheet .bc-field .ic{width:20px;height:20px}
+#basSheet .bc-field #bookSearchInput{flex:1;min-width:0;border:0!important;border-radius:0;padding:0;font:inherit;font-size:16px;letter-spacing:-.035em;background:transparent!important;outline:0;color:var(--c-text);box-shadow:none}
+#basSheet .bc-field #bookSearchInput::placeholder{color:var(--c-muted)}
+#basSheet #bcClear{width:32px;height:38px;color:var(--c-muted)}
+#basSheet #bookSearchInput:placeholder-shown+#bcClear{display:none}
+#basSheet #bookSearchBtn{border-radius:16px;width:68px;height:51px;background:var(--c-text);color:var(--c-canvas);font-size:15px;font-weight:700}
+#basSheet .bc-paths{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0}
+#basSheet .bc-paths button{justify-content:center;gap:8px;min-height:50px;font-size:15px;font-weight:630;background:var(--c-surface);border-radius:15px;box-shadow:inset 0 0 0 1px var(--bc-line);color:var(--c-text)}
+#basSheet .bc-paths button:active,#basSheet .bc-find button:active{opacity:.68}
+#basSheet .bc-paths .ic{width:19px;height:19px}
+#basSheet:not(.bc-results) .bc-paths #scanLaunchBtn{grid-column:span 2;position:relative;flex-direction:column;align-items:flex-start;min-height:110px;padding-left:20px;gap:7px;overflow:hidden;background:linear-gradient(115deg,color-mix(in srgb,var(--bc-accent) 6%,var(--c-canvas)),color-mix(in srgb,var(--bc-accent) 14%,var(--c-canvas)));border-radius:19px;box-shadow:none}
+#basSheet .bc-camera{gap:8px;font-size:18px;font-weight:740;letter-spacing:-.045em}
+#basSheet .bc-camera .ic{width:22px;height:22px}
+#basSheet .bc-sub{font-size:13px;font-weight:500;color:var(--c-text-2)}
+#basSheet .bc-art{position:absolute;width:86px;height:86px;right:19px;top:calc(50% - 43px);color:color-mix(in srgb,var(--bc-accent) 63%,var(--c-text))}
+#basSheet #searchAddStatus{gap:4px;border-top:1px solid var(--bc-line);padding:15px 0 0;margin:0;flex-wrap:nowrap}
+#basSheet .bc-label{font-size:14px;font-weight:650;margin-right:auto;white-space:nowrap}
+#basSheet #searchAddStatus .sas-pill{font:inherit;font-size:14px;font-weight:600;justify-content:center;min-height:38px;border:0;background:transparent;color:var(--c-text-2);border-radius:30px;padding:0 15px;white-space:nowrap}
+#basSheet #searchAddStatus .sas-pill.active{background:var(--c-text);color:var(--c-canvas)}
+#basSheet .bc-short,#basSheet #searchResults:empty,#basSheet.bc-results :is(.bc-art,.bc-full,.bc-sub){display:none}
+#basSheet.bc-results .bc-short{display:inline}
+#basSheet.bc-results .bc-paths{display:flex;gap:6px;margin:12px 0}
+#basSheet.bc-results .bc-paths :is(button,#scanLaunchBtn){flex:1;align-items:center;padding:0;min-height:42px;flex-direction:row;gap:5px;border-radius:13px}
+#basSheet.bc-results .bc-paths :is(button,.bc-camera){font-size:14px;font-weight:620;gap:6px}
+#basSheet.bc-results .bc-paths .ic{width:17px;height:17px}
+#basSheet.bc-results #searchAddStatus{padding-top:0;border:0}
+#basSheet #searchResults{gap:0;margin:12px 0 0;border-top:1px solid var(--bc-line)}
+#basSheet #searchResults .result-item{padding:15px 0;background:transparent;box-shadow:none;border:0;border-bottom:1px solid var(--bc-line);border-radius:0;align-items:center}
+#basSheet #searchResults .result-cover{width:53px;height:76px;border-radius:4px;object-fit:contain}
+#basSheet #searchResults .result-quick-add{border-radius:50%;width:40px;height:40px}
+#basSheet .scan-body{padding:2px 16px max(22px,env(safe-area-inset-bottom,0px))}
+#basSheet #scanViewport{height:min(56dvh,132vw,566px);aspect-ratio:auto;border-radius:22px;background:#161717}
+#basSheet #bcFrame .scan-frame-corner{border-width:2.5px;width:27px;height:27px}
+#basSheet #scanStatus{width:max-content;max-width:94%;white-space:normal;text-align:center;top:12px;font-size:13px}
+#basSheet #scanStatusText{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#basSheet #bcRetry{background:white;border:0;border-radius:25px;padding:12px 22px;font:inherit;font-size:14px;margin-top:18px;color:#191919}
+#basSheet .bc-controls{display:grid;grid-template-columns:1fr 1fr 1fr;justify-items:center;align-items:center;padding:15px 0 10px}
+#basSheet .bc-controls button{flex-direction:column;gap:5px;align-items:center;justify-content:center;font-size:12px;font-weight:600;width:58px;height:58px}
+#basSheet .bc-controls svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7}
+#basSheet .bc-controls #bcSnap{border-radius:50%;width:62px;height:62px;border:2px solid var(--c-text);padding:4px}
+#basSheet #bcSnap span{border-radius:50%;background:var(--c-text);width:100%;height:100%}
+#basSheet #bcSnap:disabled{opacity:.4}
+#basSheet #scanHint,#basSheet .bc-tip{text-align:center;color:var(--c-text);font-size:13px;font-weight:570;margin:4px 0 0;word-break:keep-all}
+#basSheet .bc-tip{color:var(--c-muted);font-size:11px;font-weight:450}
+@media(max-width:355px){
+ #basSheet .bc-art{width:65px;right:12px}
+ #basSheet #searchAddStatus .sas-pill{padding:0 11px}
+ #basSheet .bc-paths #scanLaunchBtn{padding-left:14px}
+ #basSheet .bc-camera{font-size:16px}
+ #basSheet .bc-sub{font-size:12px}
+}
+@media(max-height:680px){#basSheet #scanViewport{height:48dvh}}
+
+#basSheet.bc-results #scanLaunchBtn{background:var(--bc-tint);box-shadow:none}
+#basSheet .scan-frame-corner{filter:drop-shadow(0 1px 2px #0004)}
+#basSheet #scanHint{margin-top:7px}
+#basSheet .bc-tip{margin-top:6px}
+#basSheet .bc-find #bookSearchBtn{font-weight:670}
+#basSheet #searchResults .result-author{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#basSheet #searchResults .result-info{min-width:0}
+#basSheet .bc-camera,#basSheet .bc-label{color:var(--c-text)}
+#basSheet #scanStatus.warn{background:#4e3821ed}
+#basSheet .bc-controls input[hidden]{display:none!important}
+#basSheet .bc-controls button:active{transform:scale(.94)}
+/* Closed drawers above the active add sheet otherwise cast stacked shadows. */
+body:has(#basSheet.open) :is(.bd-sheet,.ms-sheet,.qn-sheet,.te-sheet,.na-sheet,.pcsh-sheet,.tm-sheet,.ts-sheet,.av-sheet,.dd-sheet,.acq-sheet,.drop-sheet,.kpv-sheet,.grp-sheet,.gra-sheet,.share-choice-sheet):not(.open){box-shadow:none!important}
+#basSheet #scanViewport:has(#scanError:not([style*="none"])) #scanStatus{display:none}
+@media(max-height:525px) and (orientation:landscape){
+ #basSheet #scanViewport{height:52dvh}
+ #basSheet .bc-controls{padding:6px 0}
+}
+#basSheet #bcFrame{position:relative;width:83%;max-width:370px;height:auto;aspect-ratio:2.1;max-height:54%;box-shadow:0 0 0 100vmax #0005;border-radius:12px}
+#basSheet .bc-sub{font-size:clamp(11px,3.25vw,13px)}
+@media(max-width:370px){#basSheet .bc-art{width:60px;right:11px}}
+</style>
 </body>
 </html>
