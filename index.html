@@ -8100,7 +8100,7 @@ html[data-theme="midnight"] #libShelf {
   width: 100%; height: 100%;
   position: relative;
 }
-/* html5-qrcode가 자체 생성하는 video를 스타일링 */
+/* ISBN camera preview */
 .scan-reader video {
   width: 100% !important;
   height: 100% !important;
@@ -25001,7 +25001,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
     </div>
     <div class="bas-body scan-body">
       <div class="scan-viewport" id="scanViewport">
-        <!-- html5-qrcode가 이 div 안에 video 엘리먼트 자동 생성 -->
+        <!-- ISBN camera -->
         <div class="scan-reader" id="scanReader"></div>
 
         <div class="scan-overlay" id="scanOverlay">
@@ -25052,13 +25052,6 @@ body.sayu-active #pane-sayu{ background:transparent; }
           <strong>여러 권을 한 번에 등록</strong>할 수 있어요.
         </div>
       </div>
-
-      <div class="scan-recent" id="scanRecent" style="display:none">
-        <div class="scan-recent-ttl">이번에 추가한 책</div>
-        <div class="scan-recent-list" id="scanRecentList"></div>
-      </div>
-    </div>
-  </div>
 
       <div class="scan-recent" id="scanRecent" style="display:none">
         <div class="scan-recent-ttl">이번에 추가한 책</div>
@@ -30948,10 +30941,11 @@ function openBookAdd() {
   lockBodyScroll();
   goToStage('search');
   try { _resetSearchAddStatus(); } catch (e) {}  // v2.2.x — [B] 시트 열 때 위시로 리셋 (예측 가능성)
-  setTimeout(() => document.getElementById('bookSearchInput').focus(), 280);
+  setTimeout(() => { if(BA.stage==='search' && sheet.classList.contains('open'))document.getElementById('bookSearchInput').focus(); }, 280);
   renderSearchWelcome();
 }
 function closeBookAdd() {
+  stopScanCamera();
   document.getElementById('basBackdrop').classList.remove('open');
   const sheet = document.getElementById('basSheet');
   sheet.classList.remove('open');
@@ -31051,194 +31045,237 @@ function goToStage(stage) {
   }
 }
 
-/* ═════════════════════════════════════════════
-   바코드로 추가 (실시간 스캔 + 사진 한 장 fallback)
-   - html5-qrcode: ISBN-13 (EAN-13) 바코드 인식
-   - iOS Safari/Android Chrome 호환
-   ═════════════════════════════════════════════ */
-
-// 스캔 상태 관리
-const SCAN = {
-  stream: null,        // MediaStream (구 ZXing 잔재)
-  html5qr: null,       // html5-qrcode 인스턴스 (실시간 스캔)
-  zxingReader: null,   // 구 ZXing 참조 (호환성)
-  zxingControls: null,
-  zxingActive: false,
-  hintTimer: null,
-  lastIsbn: null,
-  addedBooks: [],
-  libsLoaded: { zxing: false },
-  processing: false,
-};
-
-// 라이브러리 lazy 로드 (여러 CDN URL 순차 시도)
-async function _loadScript(src) {
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${src}"]`);
-    if (existing) {
-      // 이미 로드 완료된 경우
-      if (existing.dataset.loaded === '1') { resolve(); return; }
-      // 로드 중인 경우 기존 핸들러에 태워서
-      existing.addEventListener('load', () => resolve());
-      existing.addEventListener('error', () => reject(new Error('Load failed: ' + src)));
-      return;
+/* Keepbook ISBN reader · both camera frames and photos stay on this device.
+   Only the verified ISBN reaches the existing book lookup. */
+const SCAN = { current:null, assets:null, addedBooks:[] };
+const scanHosts = ['https://cdn.jsdelivr.net/npm/', 'https://unpkg.com/'];
+async function scanAsset(path, hash, kind) {
+  for (const host of scanHosts) {
+    const abort = new AbortController(), timer = setTimeout(()=>abort.abort(), 6000);
+    try {
+      const response = await fetch(host+path,{signal:abort.signal,integrity:'sha256-'+hash,credentials:'omit',referrerPolicy:'no-referrer'});
+      if (response.ok) return await response[kind]();
+    } catch (_) {} finally {clearTimeout(timer)}
+  }
+  throw Error('Scanner asset unavailable');
+}
+function scanWorkerMain() {
+  const options = {formats:['EAN13','ISBN'],eanAddOnSymbol:'Ignore',maxNumberOfSymbols:6,
+    minLineCount:2,tryRotate:true,tryHarder:true,tryInvert:false};
+  // A second pass for faint printing or uneven light. Run off the UI thread.
+  function contrast(frame) {
+    const {width:w,height:h,data}=frame, pixels=new Uint8ClampedArray(data.length);
+    let light=0;
+    for(let i=1;i<data.length;i+=128)light+=data[i];
+    if(light*128/data.length<168) {
+      // Denoise along the bars, then remove slow variations in lighting.
+      const stride=w+1, integral=new Uint32Array(stride*(h+1));
+      for(let y=0;y<h;y++){
+        let sum=0;
+        for(let x=0;x<w;x++){
+          sum+=data[(y*w+x)*4+1];
+          integral[(y+1)*stride+x+1]=sum+integral[y*stride+x+1];
+        }
+      }
+      function avg(x,y,dx,dy) {
+        const l=Math.max(0,x-dx),r=Math.min(w,x+dx+1),t=Math.max(0,y-dy),b=Math.min(h,y+dy+1);
+        return (integral[b*stride+r]+integral[t*stride+l]-integral[t*stride+r]-integral[b*stride+l])/((r-l)*(b-t));
+      }
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const i=4*(y*w+x);
+        pixels[i]=pixels[i+1]=pixels[i+2]=128+6*(avg(x,y,0,2)-avg(x,y,24,7));
+        pixels[i+3]=255;
+      }
+      return new ImageData(pixels,w,h);
     }
-    const s = document.createElement('script');
-    s.src = src;
-    s.async = true;
-    s.onload = () => { s.dataset.loaded = '1'; resolve(); };
-    s.onerror = () => reject(new Error('Load failed: ' + src));
-    document.head.appendChild(s);
+    for(let y=0;y<h;y++) {
+      const up=Math.max(0,y-4)*w, down=Math.min(h-1,y+4)*w;
+      for(let x=0;x<w;x++) {
+        const i=(y*w+x)*4;
+        const mean=(data[(up+x)*4+1]+data[(down+x)*4+1]+
+          data[(y*w+Math.max(0,x-4))*4+1]+data[(y*w+Math.min(w-1,x+4))*4+1])/4;
+        pixels[i]=pixels[i+1]=pixels[i+2]=128+(data[i+1]-mean)*3.5+(data[i+1]-128)*.65;
+        pixels[i+3]=255;
+      }
+    }
+    return new ImageData(pixels,w,h);
+  }
+  self.onmessage=async ({data})=>{
+    try {
+      if(data.wasm) {
+        await ZXingWASM.prepareZXingModule({overrides:{wasmBinary:data.wasm},fireImmediately:true});
+        self.postMessage({ready:true});return;
+      }
+      const read=async frame=>(await ZXingWASM.readBarcodes(frame,options)).map(x=>x.text);
+      let values=await read(data.frame);
+      if(data.retry && !values.some(s=>/^97[89]\d{10}$/.test(s))) values=await read(contrast(data.frame));
+      self.postMessage({values});
+    } catch (_) {self.postMessage({error:true})}
+  };
+}
+function scanRequest(s,data,transfer=[]) {
+  return new Promise((resolve,reject)=>{
+    const worker=s.worker;
+    const fail=()=>{clearTimeout(timer);s.cancel=null;reject(Error('Reader interrupted'))};
+    const timer=setTimeout(fail,5000);
+    s.cancel=fail;
+    worker.onerror=worker.onmessageerror=fail;
+    worker.onmessage=e=>{
+      if(e.data.error)return fail();
+      clearTimeout(timer);s.cancel=null;resolve(e.data.values);
+    };
+    worker.postMessage(data,transfer);
   });
 }
-
-/* 여러 URL 순차 시도 · 하나라도 성공하면 OK */
-async function _loadScriptFirst(urls) {
-  let lastErr = null;
-  for (const url of urls) {
-    try {
-      await _loadScript(url);
-      console.log('[scan] loaded:', url);
-      return url;
-    } catch (e) {
-      console.warn('[scan] load failed:', url, e && e.message);
-      lastErr = e;
-    }
+function releaseReader(s) {
+  s.cancel?.();s.worker?.terminate();s.worker=null;
+}
+async function scanFallback(s) {
+  releaseReader(s);
+  // One UI WebView: avoid native BarcodeDetector even in the fallback.
+  if(!window.Html5Qrcode) {
+    const code=await scanAsset('html5-qrcode@2.3.9/html5-qrcode.min.js','18Ye4Z4RglxzIlP93dEJwghn7/1b9wfR68Uh8BNqqBA=','text');
+    if(s!==SCAN.current)return;
+    const tag=document.createElement('script');
+    tag.textContent=code;document.head.appendChild(tag);tag.remove();
   }
-  throw lastErr || new Error('All CDN sources failed');
+  const lib=new Html5Qrcode('scanReader',{formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13],useBarCodeDetectorIfSupported:false});
+  s.compat=lib.qrcode;
+  if(!s.compat?.decodeAsync) throw Error('Reader unavailable');
 }
-
-async function _loadZxing() {
-  if (SCAN.libsLoaded.zxing) return;
-  // html5-qrcode로 교체 — ZXing을 내부적으로 쓰면서 iOS Safari 호환성 훨씬 좋음
-  // 네이티브 BarcodeDetector API도 자동 사용 (Android 지원)
-  await _loadScriptFirst([
-    'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js',
-    'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
-    'https://cdn.jsdelivr.net/npm/html5-qrcode/html5-qrcode.min.js',
-  ]);
-  SCAN.libsLoaded.zxing = true;
+async function prepareReader(s) {
+  try {
+    if(!window.Worker || !window.WebAssembly)throw Error();
+    const base='zxing-wasm@3.1.9/dist/';
+    if(!SCAN.assets)SCAN.assets=Promise.all([
+      scanAsset(base+'iife/reader/index.js','RWonoQnPxgGWlfGd5jToqsnpKwuYR1cDbeRno8TzEFc=','text'),
+      scanAsset(base+'reader/zxing_reader.wasm','mDVM1lPKRd2HVnPDSrSw6ZVnLz7adY1qt5oe2Ld4EfE=','arrayBuffer')
+    ]).catch(e=>{SCAN.assets=null;throw e});
+    const [script,wasm]=await SCAN.assets;
+    if(SCAN.current!==s)return;
+    const url=URL.createObjectURL(new Blob([script,'\n;(',scanWorkerMain.toString(),')();'],{type:'text/javascript'}));
+    try{s.worker=new Worker(url);await scanRequest(s,{wasm})}finally{URL.revokeObjectURL(url)}
+  } catch (_) {
+    if(s===SCAN.current)await scanFallback(s);
+  }
 }
-
-/* 스캔 스테이지 진입 */
+async function readIsbns(s,source,wide,photo=false) {
+  const w=photo?source.naturalWidth:source.videoWidth,h=photo?source.naturalHeight:source.videoHeight;
+  if(!w||!h)return [];
+  // Match object-fit:cover, then alternate a fast central strip and the entire visible preview.
+  const aspect=photo?w/h:(source.clientWidth/Math.max(1,source.clientHeight)||.75);
+  const sw=Math.min(w,h*aspect),sh=Math.min(h,w/aspect,wide?h:sw*.58);
+  const scale=Math.min(1,(photo?1920:wide?1050:800)/Math.max(sw,sh));
+  const cw=Math.max(1,Math.round(sw*scale)),ch=Math.max(1,Math.round(sh*scale));
+  const canvas=s.canvas;
+  if(canvas.width!==cw)canvas.width=cw;
+  if(canvas.height!==ch)canvas.height=ch;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(source,(w-sw)/2,(h-sh)/2,sw,sh,0,0,cw,ch);
+  let values;
+  if(s.worker) {
+    const frame=ctx.getImageData(0,0,cw,ch);
+    try{values=await scanRequest(s,{frame,retry:wide},[frame.data.buffer])}
+    catch(e){if(s!==SCAN.current)return [];await scanFallback(s)}
+  }
+  if(!values && s.compat) {
+    try{values=[(await s.compat.decodeAsync(canvas)).text]}catch(_){values=[]}
+  }
+  return [...new Set((values||[]).map(_normalizeIsbn).filter(Boolean))];
+}
+function releaseCamera(s) {
+  clearTimeout(s.startup);clearTimeout(s.timer);clearTimeout(s.hint);
+  s.stream?.getTracks().forEach(t=>t.stop());s.stream=null;
+  if(s.video){s.video.srcObject=null;s.video.remove();s.video=null}
+}
+function stopScanCamera() {
+  const s=SCAN.current;
+  if(!s)return;
+  SCAN.current=null;
+  releaseCamera(s);releaseReader(s);
+  clearTimeout(s.feedback);clearTimeout(s.restart);
+  document.getElementById('scanPhotoBtn').classList.remove('pulse');
+  _setScanLoading(false);
+}
+function scanSession() {
+  stopScanCamera();
+  const s={canvas:document.createElement('canvas'),count:0,last:null,hits:0,processing:false};
+  SCAN.current=s;
+  _setScanError(null);
+  return s;
+}
+function scanFailure(s) {
+  if(s!==SCAN.current)return;
+  stopScanCamera();
+  _setScanError('스캐너를 준비하지 못했습니다','네트워크를 확인한 뒤 다시 열어 주세요.');
+}
 async function openScanStage() {
   goToStage('scan');
-  SCAN.lastIsbn = null;
-  SCAN.processing = false;
-  _setScanStatus('바코드를 준비 중…', 'default');
-  _setScanLoading(false);
-  _setScanError(null);
-
+  const s=scanSession();
+  _setScanStatus('카메라 여는 중…','default');
+  const ready=prepareReader(s).catch(()=>scanFailure(s));
   try {
-    await _loadZxing();
-  } catch (e) {
-    console.error('[scan] ZXing load failed', e);
-    _setScanError('스캐너 로드 실패',
-      'CDN 연결에 문제가 있을 수 있어요. 네트워크를 확인하고 잠시 후 다시 시도해주세요.');
-    return;
-  }
-
-  // startScanCamera 내부에서 ZXing이 getUserMedia까지 처리
-  try {
-    await startScanCamera();
-  } catch (err) {
-    _handleCameraError(err);
+    const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
+      facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}
+    }});
+    if(s!==SCAN.current){stream.getTracks().forEach(t=>t.stop());return}
+    s.stream=stream;
+    const v=s.video=document.createElement('video');
+    v.playsInline=true;v.muted=true;v.autoplay=true;v.srcObject=stream;
+    document.getElementById('scanReader').replaceChildren(v);
+    const track=stream.getVideoTracks()[0];
+    try {
+      if(track?.getCapabilities?.().focusMode?.includes('continuous'))
+        track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+    } catch (_) { /* Older cameras may reject optional focus controls. */ }
+    s.startup=setTimeout(()=>{
+      if(s===SCAN.current){stopScanCamera();_setScanError('카메라를 시작하지 못했습니다','다시 열거나 사진으로 시도해 주세요.')}
+    },10000);
+    await v.play();
+    clearTimeout(s.startup);
+    if(s!==SCAN.current)return;
+    _setScanStatus('바코드를 준비 중…','default');
+    await ready;
+    if(s!==SCAN.current)return;
+    _setScanStatus('책 뒷면 바코드를 비춰주세요','default');
+    s.hint=setTimeout(()=>{
+      if(s!==SCAN.current||s.processing||s.blocked)return;
+      _setScanStatus('바코드를 조금 더 가까이 비춰주세요','warn');
+      document.getElementById('scanPhotoBtn').classList.add('pulse');
+    },10000);
+    scanLoop(s);
+  } catch(err) {
+    if(s!==SCAN.current)return;
+    stopScanCamera();_handleCameraError(err);
   }
 }
-
-async function startScanCamera() {
-  // html5-qrcode 인스턴스 생성 및 시작
-  _setScanStatus('카메라 여는 중…', 'default');
-  _startBarcodeScan();
-}
-
-function _startBarcodeScan() {
-  const Html5QrcodeLib = window.Html5Qrcode;
-  if (!Html5QrcodeLib) {
-    console.warn('[scan] html5-qrcode not available');
-    _setScanError('스캐너 초기화 실패', '페이지를 새로고침해주세요');
-    return;
+async function scanLoop(s) {
+  if(s!==SCAN.current)return;
+  const v=s.video;
+  if(!document.hidden && !s.processing) {
+    if(!s.stream.active){
+      stopScanCamera();_setScanError('카메라 연결이 끊겼습니다','다시 열거나 사진으로 시도해 주세요.');return;
+    }
+    if(v.paused)v.play().catch(()=>{});
   }
-
-  // 이전 인스턴스 정리
-  if (SCAN.html5qr) {
-    try { SCAN.html5qr.stop().catch(() => {}); } catch(e){}
-    SCAN.html5qr = null;
-  }
-
-  // ISBN용 formats만 제한 (속도·정확도 ↑)
-  const formats = window.Html5QrcodeSupportedFormats ? [
-    window.Html5QrcodeSupportedFormats.EAN_13,
-    window.Html5QrcodeSupportedFormats.EAN_8,
-    window.Html5QrcodeSupportedFormats.UPC_A,
-  ] : undefined;
-
-  try {
-    SCAN.html5qr = new Html5QrcodeLib('scanReader', {
-      formatsToSupport: formats,
-      experimentalFeatures: {
-        // v1.5.x — One UI 8.0 (갤럭시 S24+) WebView의 BarcodeDetector 구현 이슈로
-        // 스캔 시작 시 앱 다운 보고 → ZXing 폴리필 단일 경로로 통일 (CPU 디코드, 모든 환경 안전)
-        // 속도 차이는 무시 가능 수준 (ISBN-13/EAN-8/UPC-A만 지원이라 검색 공간 좁음)
-        useBarCodeDetectorIfSupported: false,
-      },
-      verbose: false,
-    });
-    SCAN.zxingActive = true;
-
-    const config = {
-      fps: 10,
-      // 스캔 영역 = 뷰포트의 70% (프레임 안쪽 위주)
-      qrbox: (vw, vh) => {
-        const minEdge = Math.min(vw, vh);
-        const width = Math.floor(minEdge * 0.85);
-        const height = Math.floor(width * 0.45); // 바코드는 가로로 길쭉
-        return { width, height };
-      },
-      aspectRatio: 1.333,
-      disableFlip: false,
-    };
-
-    const onSuccess = (decodedText) => {
-      if (!SCAN.zxingActive || SCAN.processing) return;
-      console.log('[scan] detected:', decodedText);
-      const isbn = _normalizeIsbn(decodedText);
-      if (isbn && isbn !== SCAN.lastIsbn) {
-        SCAN.lastIsbn = isbn;
-        _onBarcodeDetected(isbn);
-      } else if (!isbn) {
-        console.log('[scan] not a valid ISBN:', decodedText);
+  if(!document.hidden && !s.processing && v.readyState>=2 && !v.paused && s.at!==v.currentTime) {
+    s.at=v.currentTime;
+    try {
+      const codes=await readIsbns(s,v,++s.count%4===0);
+      if(s!==SCAN.current)return;
+      const isbn=codes.length===1?codes[0]:null;
+      if(codes.length>1)_setScanStatus('책 한 권의 바코드만 비춰주세요','warn');
+      if(isbn && isbn!==s.blocked) {
+        s.hits=isbn===s.last && performance.now()-s.seen<1500?s.hits+1:1;
+        s.seen=performance.now();
+        s.last=isbn;
+        if(s.hits>=2){s.hits=0;await _onBarcodeDetected(isbn,s)}
+      } else if(isbn || codes.length>1 || s.count%4===0) {
+        s.hits=0;s.last=null;
       }
-    };
-    const onError = () => { /* 매 프레임 실패는 무시 */ };
-
-    SCAN.html5qr.start(
-      { facingMode: 'environment' },
-      config,
-      onSuccess,
-      onError,
-    ).then(() => {
-      _setScanStatus('책 뒷면 바코드를 비춰주세요', 'default');
-      console.log('[scan] html5-qrcode started');
-
-      // 10초 후 힌트 강화
-      if (SCAN.hintTimer) clearTimeout(SCAN.hintTimer);
-      SCAN.hintTimer = setTimeout(() => {
-        if (SCAN.zxingActive && !SCAN.lastIsbn && !SCAN.processing) {
-          _setScanStatus('바코드를 더 가까이·밝게 비춰주세요', 'warn');
-          // 사진 버튼 강조 애니메이션
-          const photoBtn = document.getElementById('scanPhotoBtn');
-          if (photoBtn) photoBtn.classList.add('pulse');
-        }
-      }, 10000);
-    }).catch((err) => {
-      console.error('[scan] html5-qrcode start fail', err);
-      _handleCameraError(err);
-    });
-  } catch(e) {
-    console.error('[scan] init fail', e);
-    _handleCameraError(e);
+    } catch(e) {scanFailure(s);return}
   }
+  if(s===SCAN.current)s.timer=setTimeout(()=>scanLoop(s),s.processing||document.hidden?250:90);
 }
 
 function _handleCameraError(err) {
@@ -31254,36 +31291,6 @@ function _handleCameraError(err) {
   } else {
     _setScanError('카메라를 열 수 없어요', msg.slice(0, 80) || '잠시 후 다시 시도해주세요');
   }
-}
-
-function stopScanCamera() {
-  SCAN.zxingActive = false;
-  if (SCAN.hintTimer) { clearTimeout(SCAN.hintTimer); SCAN.hintTimer = null; }
-  // html5-qrcode 인스턴스 정지
-  if (SCAN.html5qr) {
-    try {
-      SCAN.html5qr.stop()
-        .then(() => { try { SCAN.html5qr.clear(); } catch(e){} })
-        .catch(() => {});
-    } catch(e){}
-    SCAN.html5qr = null;
-  }
-  // 구 ZXing 정리 (혹시 남아있으면)
-  try {
-    if (SCAN.zxingControls && typeof SCAN.zxingControls.stop === 'function') {
-      SCAN.zxingControls.stop();
-    }
-  } catch(e){}
-  SCAN.zxingControls = null;
-  try { SCAN.zxingReader && SCAN.zxingReader.reset && SCAN.zxingReader.reset(); } catch(e){}
-  SCAN.zxingReader = null;
-  if (SCAN.stream) {
-    try { SCAN.stream.getTracks().forEach(t => t.stop()); } catch(e){}
-    SCAN.stream = null;
-  }
-  // 사진 버튼 애니메이션 해제
-  const photoBtn = document.getElementById('scanPhotoBtn');
-  if (photoBtn) photoBtn.classList.remove('pulse');
 }
 
 /* ISBN 정규화 및 검증 */
@@ -31328,62 +31335,40 @@ function _isbn10To13(s10) {
 }
 
 /* 바코드 감지 → 책 정보 조회 → 확정 or 실패 안내 */
-async function _onBarcodeDetected(isbn) {
-  SCAN.processing = true;
-  _setScanStatus('바코드 인식 완료', 'success');
-  _setScanLoading(true, '책 정보를 불러오는 중…');
-
+async function _onBarcodeDetected(isbn,s) {
+  if(s!==SCAN.current||s.processing)return;
+  s.processing=true;
+  clearTimeout(s.hint);
+  document.getElementById('scanPhotoBtn').classList.remove('pulse');
+  _setScanStatus('바코드 인식 완료','success');
+  _setScanLoading(true,'책 정보를 불러오는 중…');
   try {
-    // 알라딘 프록시로 ISBN 조회 → 책 메타 가져오기
-    const book = await _fetchBookByIsbnForScan(isbn);
-    if (!book) {
-      _setScanLoading(false);
-      _setScanStatus('책을 찾지 못했어요 · 다시 시도', 'warn');
-      setTimeout(() => {
-        SCAN.lastIsbn = null;
-        SCAN.processing = false;
-        _setScanStatus('책 뒷면 바코드를 비춰주세요', 'default');
-      }, 1800);
+    const book=await _fetchBookByIsbnForScan(isbn);
+    if(s!==SCAN.current)return;
+    if(!book){_setScanStatus('책을 찾지 못했어요 · 다시 시도','warn');return}
+    const existing=typeof _findExistingBookFromSearch==='function' ? _findExistingBookFromSearch(book)
+      : BOOKS.find(b=>shelfIsbn(b.isbn)===isbn);
+    if(existing){
+      s.blocked=isbn;
+      _setScanStatus('이미 서재에 있어요 · '+existing.title,'warn');
       return;
     }
-
-    // 현재 서재에 이미 있는지 확인 — v1.0.2: title+author fallback 포함 (수동 입력 책도 잡음)
-    const existing = (typeof _findExistingBookFromSearch === 'function')
-      ? _findExistingBookFromSearch(book)
-      : (Array.isArray(BOOKS) ? BOOKS.find(b => b.isbn && b.isbn.replace(/[-\s]/g, '') === isbn) : null);
-    if (existing) {
-      _setScanLoading(false);
-      _setScanStatus(`이미 서재에 있어요 · ${existing.title}`, 'warn');
-      setTimeout(() => {
-        SCAN.lastIsbn = null;
-        SCAN.processing = false;
-        _setScanStatus('다음 책 바코드를 비춰주세요', 'default');
-      }, 1800);
-      return;
-    }
-
-    // 책 자동 추가 — 위시 상태로 빠르게 등록
     await _autoAddBookFromScan(book);
-
-    _setScanLoading(false);
-    _setScanStatus(`"${book.title}" 추가됨 ✓`, 'success');
+    if(s!==SCAN.current)return;
+    s.blocked=isbn;
+    _setScanStatus('“'+book.title+'” 추가됨 ✓','success');
     _appendRecentBook(book);
-
-    // 3초 후 다음 스캔 대기 상태로
-    setTimeout(() => {
-      SCAN.lastIsbn = null;
-      SCAN.processing = false;
-      _setScanStatus('다음 책 바코드를 비춰주세요', 'default');
-    }, 2200);
-  } catch (e) {
-    console.error('[scan] 처리 실패', e);
-    _setScanLoading(false);
-    _setScanStatus('조회 실패 · 다시 시도', 'warn');
-    setTimeout(() => {
-      SCAN.lastIsbn = null;
-      SCAN.processing = false;
-      _setScanStatus('책 뒷면 바코드를 비춰주세요', 'default');
-    }, 1800);
+  } catch(e) {
+    if(s===SCAN.current)_setScanStatus('조회 실패 · 다시 시도','warn');
+  } finally {
+    if(s===SCAN.current) {
+      _setScanLoading(false);
+      s.feedback=setTimeout(()=>{
+        if(s!==SCAN.current)return;
+        s.processing=false;
+        _setScanStatus(s.blocked?'다음 책 바코드를 비춰주세요':'책 뒷면 바코드를 비춰주세요','default');
+      },s.blocked?1250:1800);
+    }
   }
 }
 
@@ -31399,7 +31384,7 @@ async function _fetchBookByIsbnForScan(isbn) {
     if (res.ok) {
       const data = await res.json();
       const doc = (data.documents && data.documents[0]) || null;
-      if (doc) {
+      if (doc && String(doc.isbn || '').split(/\s+/).some(x=>shelfIsbn(x)===isbn)) {
         const year = (doc.datetime || '').slice(0, 4);
         let pages = null;
         try {
@@ -31546,62 +31531,31 @@ function _setScanError(title, msg) {
   el.style.display = '';
 }
 
-/* ─── 사진 한 장으로 바코드 인식 시도 ─── */
+/* Photos use the same reader, including when camera access is unavailable. */
 async function processPhotoFile(file) {
-  if (!file) return;
-  _setScanLoading(true, '사진에서 바코드 찾는 중…');
-  SCAN.processing = true;
-
+  if(!file || BA.stage!=='scan' || !document.getElementById('basSheet').classList.contains('open'))return;
+  const resume=!!(SCAN.current?.stream || SCAN.current?.restart);
+  const s=scanSession();
+  _setScanLoading(true,'사진에서 바코드 찾는 중…');
+  const image=new Image(), url=URL.createObjectURL(file);
   try {
-    if (!SCAN.libsLoaded.zxing) {
-      await _loadZxing();
+    image.src=url;
+    await Promise.all([image.decode(),prepareReader(s)]);
+    if(s!==SCAN.current)return;
+    const codes=await readIsbns(s,image,true,true);
+    if(s!==SCAN.current)return;
+    if(codes.length===1)await _onBarcodeDetected(codes[0],s);
+    else _setScanStatus(codes.length?'책 한 권의 바코드만 찍어주세요':'사진에서 바코드를 찾지 못했어요','warn');
+  } catch(e) {
+    if(s===SCAN.current)_setScanStatus('사진 처리 실패 · 다시 시도해주세요','warn');
+  } finally {
+    URL.revokeObjectURL(url);
+    if(s===SCAN.current) {
+      releaseReader(s);
+      _setScanLoading(false);
+      if(resume)s.restart=setTimeout(()=>{if(s===SCAN.current)openScanStage()},1900);
+      else clearTimeout(s.feedback);
     }
-    const Html5QrcodeLib = window.Html5Qrcode;
-    if (!Html5QrcodeLib) {
-      throw new Error('스캐너 라이브러리 로드 실패');
-    }
-
-    // 임시 인스턴스 생성 — 파일 디코딩 전용
-    const tmpDiv = document.createElement('div');
-    tmpDiv.id = '__tmpScanFile_' + Date.now();
-    tmpDiv.style.display = 'none';
-    document.body.appendChild(tmpDiv);
-
-    let decodedText = null;
-    try {
-      const tmpInst = new Html5QrcodeLib(tmpDiv.id);
-      decodedText = await tmpInst.scanFile(file, false);
-      tmpDiv.remove();
-      console.log('[scan] file decoded:', decodedText);
-    } catch (e) {
-      tmpDiv.remove();
-      console.log('[scan] no barcode in photo', e);
-    }
-
-    if (decodedText) {
-      const isbn = _normalizeIsbn(decodedText);
-      if (isbn) {
-        SCAN.lastIsbn = isbn;
-        await _onBarcodeDetected(isbn);
-        return;
-      }
-    }
-
-    // 바코드 못 찾음 · 사용자에게 안내
-    _setScanLoading(false);
-    SCAN.processing = false;
-    _setScanStatus('사진에서 바코드를 찾지 못했어요', 'warn');
-    setTimeout(() => {
-      _setScanStatus('바코드가 또렷하게 보이게 다시 찍어주세요', 'default');
-    }, 2200);
-  } catch (e) {
-    console.error('[scan] photo process fail', e);
-    _setScanLoading(false);
-    SCAN.processing = false;
-    _setScanStatus('사진 처리 실패 · 다시 시도해주세요', 'warn');
-    setTimeout(() => {
-      _setScanStatus('책 뒷면 바코드를 비춰주세요', 'default');
-    }, 2000);
   }
 }
 
@@ -31617,22 +31571,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       e.target.value = '';
-      // 사진 찍으면 실시간 스캔 중단
-      try { stopScanCamera(); } catch(e){}
       await processPhotoFile(file);
     });
   }
 
   const closeScanBtn = document.getElementById('basCloseScan');
-  const closeSheetFn = () => {
-    stopScanCamera();
-    const sheet = document.getElementById('basSheet');
-    const bd = document.getElementById('basBackdrop');
-    if (sheet) { sheet.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true'); }
-    if (bd) bd.classList.remove('open');
-    try { unlockBodyScroll && unlockBodyScroll(); } catch(e){}
-  };
-  if (closeScanBtn) closeScanBtn.addEventListener('click', closeSheetFn);
+  if (closeScanBtn) closeScanBtn.addEventListener('click',closeBookAdd);
+  window.addEventListener('pagehide',stopScanCamera);
+  window.addEventListener('pageshow',e=>{
+    if(e.persisted && BA.stage==='scan' && document.getElementById('basSheet').classList.contains('open'))openScanStage();
+  });
 });
 
 /* ─── Stage 1: 책 검색 (Google Books 직접 호출) ─── */
