@@ -23269,6 +23269,56 @@ body:has(#kbResult[open]){overflow:hidden}
 #kbResult .kg-view{display:block;width:100%;min-height:49px;border-radius:28px;font-size:15px;background:var(--kg);color:white}
 #kbResult .kg-close{font-size:14px;width:100%;margin-top:3px;color:var(--c-text-2)}
 </style>
+<style>
+/* 시리즈 권 범위 */
+#basSheet.vr-follow {z-index:762!important;height:auto;max-height:92vh;max-height:92dvh}
+#basBackdrop.vr-follow {z-index:761!important}
+#basSheet.vr-follow .bas-stage.active {height:auto;min-height:0}
+#basSheet.vr-follow .bas-body {min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#manualForm [hidden],#manualForm #bundleCountRow:not(.is-show),#basSheet.vr-follow .bundle-toggle-row,#basSheet.vr-follow .bas-back{display:none!important}
+#basSheet.vr-follow .bas-head:before {content:"";width:34px}
+#basSheet.vr-follow #bundleToggleCard {padding:0;border:0;background:transparent;box-shadow:none}
+#basSheet.vr-follow #bundleCountRow {border:0;margin:0;padding:0}
+#basSheet.vr-follow #manualForm:not(.vr-editing)>.form-field:not(.vr-name),
+#basSheet.vr-follow #manualForm:not(.vr-editing)>#manualWebnovelFields {display:none!important}
+#basSheet.vr-follow #manualForm>.vr-name {order:-2}
+#basSheet.vr-follow #manualForm.vr-editing>#bundleToggleCard {order:1}
+#manualForm #btnManualSubmit {order:2}
+#manualForm.vr-editing #vrInfo {order:-1}
+#vrInfo {display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--c-label);font-size:13px;line-height:1.5;margin:-4px 0 2px;order:-1}
+#vrInfo span {overflow-wrap:anywhere}
+#vrInfo button,.vr-next,.vr-new {background:var(--c-surface-2);color:var(--c-text);font-family:inherit;font-size:13px;font-weight:650;line-height:1.35;cursor:pointer;border:1px solid var(--c-border);border-radius:100px;padding:8px 13px;flex-shrink:0}
+#manualForm #bundleCountRow.is-show{max-height:none;overflow:visible;transition:none}
+#manualForm .vr-range {display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);gap:8px;align-items:end}
+#manualForm .vr-range label {margin:0;letter-spacing:0}
+#manualForm .vr-range>span {text-align:center;color:var(--c-muted);line-height:44px}
+#manualForm .vr-range input {display:block;height:44px;border-radius:12px;text-align:center;font-size:17px;font-weight:650;margin-top:6px;min-width:0;box-sizing:border-box}
+#manualForm .bundle-preview {background:var(--c-surface-2);border:none;border-radius:12px;padding:12px 14px;margin:12px 0 14px;font-size:13px;line-height:1.55;letter-spacing:-.02em;overflow-wrap:anywhere;color:var(--c-label)}
+#manualForm .bundle-preview b {display:block;color:var(--c-text);font-size:14px}
+#manualForm .bundle-preview.vr-error {color:var(--c-terra-700,#a43a31)}
+#manualForm .bundle-sas {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#manualForm .bundle-sas button {justify-content:center;min-height:41px;padding:8px 3px;min-width:0}
+#manualForm .bundle-dates {grid-template-columns:repeat(2,minmax(0,1fr))}
+#manualForm .bundle-dates>div,#manualForm .bundle-dates input {min-width:0;width:100%;box-sizing:border-box}
+#manualForm .bundle-dates input{padding:8px 5px;font-size:14px}
+#manualForm .vr-opts label {display:flex;gap:9px;align-items:center;min-height:39px;font-size:14px;color:var(--c-text)}
+#manualForm .vr-opts label:first-child {margin-top:10px}
+#manualForm .vr-opts input {appearance:auto;-webkit-appearance:checkbox;accent-color:var(--c-plum-700);width:18px;height:18px;margin:0}
+#vrChoose {display:block;margin-top:10px;font-size:13px;color:var(--c-label)}
+#vrChoose select {display:block;margin-top:5px;width:100%;max-width:100%;font-size:16px}
+#btnManualSubmit:disabled {opacity:.48}
+#bdSheet .vr-next {display:inline-flex;align-items:center;gap:4px;vertical-align:middle;font-size:12px;min-height:32px;padding:6px 11px;margin-left:9px;color:var(--c-text);background:var(--c-surface);white-space:nowrap}
+#bdSheet .vr-plain {display:block;width:calc(100% - 36px);margin:16px auto 0;padding:13px}
+.gra-sheet .vr-new {display:flex;align-items:center;justify-content:space-between;background:var(--c-surface-2);padding:14px 16px;border-radius:14px;font-size:15px;margin:0 0 16px;min-height:48px}
+.gra-sheet .vr-pick {font-size:13px;font-weight:650;color:var(--c-label);margin:0 0 9px}
+#basSheet.vr-follow .bas-head .bas-ttl{text-align:center}
+#basSheet.vr-follow .bas-body{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+#basSheet.vr-follow .bas-body .form-input:not([type=date]){font-size:16px}
+#manualForm #vrLink:disabled{opacity:.5}
+#basSheet .bas-stage>#btnManualSubmit{flex:0 0 auto;margin:8px 18px max(18px,env(safe-area-inset-bottom));min-height:48px;border-radius:14px;background:var(--c-text);color:var(--c-canvas);font-size:15px}
+#basSheet.vr-follow .bas-body{padding-bottom:8px}
+#basSheet .bas-stage>#btnManualSubmit:disabled{box-shadow:none}
+</style>
 </head>
 <body>
 
@@ -24676,12 +24726,13 @@ body.sayu-active #pane-sayu{ background:transparent; }
     </div>
     <div class="bas-body">
       <form class="manual-form" id="manualForm" onsubmit="return false;">
+        <div id="vrInfo" hidden><span></span><button id="vrEdit" type="button">정보 수정</button></div>
         <!-- v1.0.2 — 권 묶음 등록 토글 (시리즈 일괄 등록) -->
         <div class="bundle-toggle-card" id="bundleToggleCard">
           <label class="bundle-toggle-row" for="bundleToggleInput">
             <div class="bundle-label-wrap">
               <div class="bundle-label-main">권 묶음 등록</div>
-              <div class="bundle-label-sub" id="bundleSubLabel">시리즈를 1~N권으로 한 번에</div>
+              <div class="bundle-label-sub" id="bundleSubLabel">필요한 권만 범위로 한 번에</div>
             </div>
             <div class="bundle-switch">
               <input type="checkbox" id="bundleToggleInput">
@@ -24689,9 +24740,13 @@ body.sayu-active #pane-sayu{ background:transparent; }
             </div>
           </label>
           <div class="bundle-count-row" id="bundleCountRow">
-            <label class="form-label" for="bundleCountInput">총 권수 <span class="req">*</span></label>
-            <input class="bundle-count-input" type="number" id="bundleCountInput" min="2" max="200" placeholder="예: 10" inputmode="numeric">
-            <div class="bundle-preview" id="bundlePreview" hidden></div>
+            <div class="vr-range">
+              <label class="form-label">시작 권<input class="bundle-count-input" type="number" id="bundleStartInput" min="1" max="999999" value="1" inputmode="numeric"></label>
+              <span aria-hidden="true">–</span>
+              <label class="form-label">마지막 권<input class="bundle-count-input" type="number" id="bundleCountInput" min="1" max="999999" placeholder="예: 10" inputmode="numeric"></label>
+            </div>
+            <label id="vrChoose" hidden>등록할 묶음<select id="vrTarget" class="form-input"></select></label>
+            <div class="bundle-preview" id="bundlePreview" role="status" aria-live="polite"></div>
             <!-- v2.3.x — [제보] 묶음 등록 시 상태·독서 기간 일괄 지정 (전권 동일 적용) -->
             <div class="bundle-status-block" id="bundleStatusBlock">
               <label class="form-label" style="margin-top:10px;">등록할 상태</label>
@@ -24710,8 +24765,15 @@ body.sayu-active #pane-sayu{ background:transparent; }
                   <input class="form-input" type="date" id="bundleDateEnd">
                 </div>
               </div>
-              <div class="bundle-dates-hint" id="bundleDatesHint" hidden>시리즈 전체에 같은 기간이 기록돼요 — 비워두면 오늘로</div>
+              <div class="bundle-dates-hint" id="bundleDatesHint" hidden>새로 추가하는 권에만 같은 기간이 기록됩니다. 비워두면 오늘로 저장합니다.</div>
             </div>
+            <div class="vr-opts">
+              <label hidden><input type="checkbox" id="vrLink" checked> <span>기존 시리즈와 함께 묶기</span></label>
+              <label hidden><input type="checkbox" id="vrCover" checked> 기존 표지 사용</label>
+              <label hidden><input type="checkbox" id="vrPages"> <span>동일한 페이지 수 적용</span></label>
+              <label hidden><input type="checkbox" id="vrEdition"> 다른 판본으로 따로 등록</label>
+            </div>
+
           </div>
         </div>
         <div class="form-field">
@@ -24822,7 +24884,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
             </div>
           </div>
         </div>
-        <button class="form-submit" id="btnManualSubmit">다음 ›</button>
+        <button type="button" class="form-submit" id="btnManualSubmit">다음 ›</button>
       </form>
     </div>
   </div>
@@ -30635,7 +30697,7 @@ const BA = {
   bundleStatus: 'wish',        // v2.3.x — 묶음 일괄 상태 (wish/reading/done)
   bundleDateStart: '',         // v2.3.x — 묶음 일괄 시작일
   bundleDateEnd: '',           // v2.3.x — 묶음 일괄 완독일
-  bundleCount: 0,              // 총 권수 (2 이상)
+  seriesOrigin: null,
 };
 let _searchReqId = 0;   // stale 응답 버리기용 (AbortController 대체 · iframe 호환)
 
@@ -30953,7 +31015,7 @@ function closeBookAdd() {
   BA._submitting = false;  // v1.0.2 — 중복 등록 가드 해제
   // v1.0.2 — 권 묶음 토글 리셋
   BA.bundleEnabled = false;
-  BA.bundleCount = 0;
+  vrReset();
   const bundleToggleInput = document.getElementById('bundleToggleInput');
   const bundleToggleCard = document.getElementById('bundleToggleCard');
   const bundleCountRow = document.getElementById('bundleCountRow');
@@ -30964,7 +31026,7 @@ function closeBookAdd() {
   if (bundleToggleCard) bundleToggleCard.classList.remove('is-on');
   if (bundleCountRow) bundleCountRow.classList.remove('is-show');
   if (bundleCountInput) bundleCountInput.value = '';
-  if (bundleSubLabel) bundleSubLabel.textContent = '시리즈를 1~N권으로 한 번에';
+  if (bundleSubLabel) bundleSubLabel.textContent = '필요한 권만 범위로 한 번에';
   if (bundlePreview) { bundlePreview.hidden = true; bundlePreview.innerHTML = ''; }
   // v2.3.x — 묶음 상태·기간 리셋
   BA.bundleStatus = 'wish'; BA.bundleDateStart = ''; BA.bundleDateEnd = '';
@@ -30974,7 +31036,7 @@ function closeBookAdd() {
   const _bdr = document.getElementById('bundleDatesRow'); if (_bdr) _bdr.hidden = true;
   const _bdh = document.getElementById('bundleDatesHint'); if (_bdh) _bdh.hidden = true;
   // 제목 라벨 + 등록 버튼 텍스트 복원
-  const titleLblEl = document.querySelector('#manualForm .form-field:first-of-type .form-label');
+  const titleLblEl = document.querySelector('#manualForm .vr-name .form-label');
   if (titleLblEl) titleLblEl.innerHTML = '제목 <span class="req">*</span>';
   const btnSubmitEl = document.getElementById('btnManualSubmit');
   if (btnSubmitEl) btnSubmitEl.textContent = '다음 ›';
@@ -32869,7 +32931,7 @@ function submitManual() {
   BA.genreOff=false;
 
   // ─── v1.0.2 — 권 묶음 등록 분기 (confirm 건너뛰고 N권 일괄 등록) ───
-  if (BA.bundleEnabled && BA.bundleCount >= 2) {
+  if (BA.bundleEnabled) {
     submitManualBundle();
     return;
   }
@@ -32915,15 +32977,45 @@ function _bundleBatchMeta(st, ds, de, today) {
   return { status: 'wish', dateStart: undefined, dateEnd: undefined };
 }
 
-/* ═══════════════════════════════════════════════════════════
-   v1.0.2 — 권 묶음 일괄 등록
-   - submitManual 검증 통과 후 호출됨 (BA.selected에 단권 베이스 메타 채워진 상태)
-   - title은 시리즈명. 권 N개는 `시리즈명 1` ~ `시리즈명 N`으로 생성
-   - 공통 메타 (저자, 매체, 페이지/회차, 출판사, 표지, 연도) 동일 적용
-   - 일괄 상태 'wish' default
-   - _grpCreate로 그룹 자동 생성 (groupId/groupOrder 자동 부여)
-   - confirm 단계 건너뛰고 즉시 BOOKS에 추가 후 시트 닫고 토스트
-   ═══════════════════════════════════════════════════════════ */
+// 책과 묶음 저장이 모두 성공한 뒤에만 기존 객체에 변경을 반영한다.
+function vrCommit(plan,newBooks) {
+  const groups=_grpGet();
+  const existing=plan.target ? _grpBooksOf(plan.target) : [];
+  const members=[...new Set([...existing,...plan.members,...newBooks])];
+  const makeGroup=!plan.target && members.length>1;
+  const id=plan.target || (makeGroup?_grpGenId():null);
+  const changes=new Map();
+  if(id){
+    const sorted=members.map((b,i)=>({b,i,n:vrNumber(b,plan.base)}));
+    // 사용자 지정 혼합 묶음에서는 다른 작품의 위치와 상대 순서를 보존한다.
+    const numbered=sorted.filter(x=>x.n!=null).sort((a,b)=>a.n-b.n || a.i-b.i);
+    let at=0;
+    sorted.forEach((slot,i)=>{
+      const {b,n}=slot.n==null?slot:numbered[at++];
+      const fields={groupId:id,groupOrder:i};
+      if(n && vrNorm(b.title)===vrNorm(plan.base))fields.seriesVolume=n;
+      changes.set(b,fields);
+    });
+  }
+  const updated=[...newBooks,...BOOKS].map(b=>changes.has(b)?{...b,...changes.get(b)}:b);
+  let wroteGroup=false;
+  try{
+    if(makeGroup){
+      const next=groups.concat({id,name:plan.base,createdAt:Date.now()});
+      if(STORE.set('groups.v1',next)===false)throw Error('groups');
+      wroteGroup=true;
+    }
+    if(STORE.set('books',updated)===false)throw Error('books');
+  }catch(e){
+    if(wroteGroup)STORE.set('groups.v1',groups);
+    showToast('저장하지 못했습니다. 기기 저장 공간을 확인해 주세요.');
+    return false;
+  }
+  changes.forEach((fields,b)=>Object.assign(b,fields));
+  BOOKS.unshift(...newBooks);
+  return true;
+}
+
 function submitManualBundle() {
   // 중복 등록 가드
   if (BA._submitting) return;
@@ -32932,8 +33024,14 @@ function submitManualBundle() {
     const b = BA.selected;
     if (!b) { BA._submitting = false; return; }
 
-    const baseTitle = b.title;
-    const n = BA.bundleCount;
+    const plan=vrUpdate();
+    if(!plan || plan.error || !plan.added.length)return;
+    const baseTitle=plan.base, n=plan.added.length;
+    if(plan.seed){
+      if(!b.cover && vrEl('vrCover').checked)b.cover=plan.seed.coverUrl || '';
+      if(!b.pages && vrEl('vrPages').checked)b.pages=plan.seed.pages || 0;
+      b.language=plan.seed.language || 'ko';
+    }
     const today = todayStr();
     const isWebnov = b.format === 'webnovel';
     // v2.3.x — [제보] 묶음 일괄 상태·기간 (전권 동일)
@@ -32958,7 +33056,7 @@ function submitManualBundle() {
 
     // N권 책 객체 생성
     const newBooks = [];
-    for (let i = 1; i <= n; i++) {
+    for (const i of plan.added) {
       const volTitle = baseTitle + ' ' + i;
       const palette = pickPalette(volTitle + (b.author || ''));
       const newBook = {
@@ -32993,24 +33091,9 @@ function submitManualBundle() {
       newBooks.push(newBook);
     }
 
-    // BOOKS에 한 번에 추가 (최신이 위로 오도록 역순으로 unshift)
-    //   사용자가 1권부터 보고 싶을 가능성을 고려해 1권이 위에 오도록 역순으로 unshift
-    for (let i = newBooks.length - 1; i >= 0; i--) {
-      BOOKS.unshift(newBooks[i]);
-    }
-
-    // 그룹 생성 (groupId/groupOrder 자동 부여)
-    const ids = newBooks.map(x => x.id);
-    let grp = null;
-    try {
-      grp = _grpCreate(ids, baseTitle);
-    } catch (e) {
-      console.warn('[bundle] _grpCreate failed', e);
-    }
-
-    // 저장 (그룹 미생성 케이스 대비 안전 저장)
-    try { STORE.set('books', BOOKS); } catch(e){}
-
+    if(!vrCommit(plan,newBooks)) return;
+    if(BA.seriesOrigin?.fromGroup)_grpCloseAddSheet();
+    const returnGroup=BA.seriesOrigin?.fromGroup && plan.target;
     // UI 리렌더
     try { renderLibraryCards && renderLibraryCards(); } catch(e){}
     try { renderLogList && renderLogList(); } catch(e){}
@@ -33020,7 +33103,12 @@ function submitManualBundle() {
     // 시트 닫기 + 토스트
     closeBookAdd();
     const stLabel = batch.status === 'done' ? ' · 완독' : (batch.status === 'reading' ? ' · 독서중' : '');
-    showToast(baseTitle + ' 시리즈 ' + n + '권 등록 완료' + stLabel);
+    if(returnGroup){
+      const open=document.querySelector('.grp-sheet.open');
+      if(open)delete open.dataset.grpCategory;
+    }
+    _grpRefreshOpenSheetIfAny();
+    showToast(n+'권 추가 완료'+(plan.skipped.length?' · 기존 '+plan.skipped.length+'권 제외':'')+stLabel);
   } finally {
     BA._submitting = false;
   }
@@ -34791,7 +34879,7 @@ document.getElementById('basBackdrop').addEventListener('click', closeBookAdd);
 
 // 뒤로 가기 버튼들
 document.querySelectorAll('.bas-back').forEach(btn => {
-  btn.addEventListener('click', () => goToStage(btn.dataset.backTo || 'search'));
+  btn.addEventListener('click', () => BA.seriesOrigin ? closeBookAdd() : goToStage(btn.dataset.backTo || 'search'));
 });
 
 // 수동 입력 이동
@@ -34841,92 +34929,208 @@ document.getElementById('webnovelQuickBtn')?.addEventListener('click', () => {
 });
 document.getElementById('btnManualSubmit').addEventListener('click', submitManual);
 
-/* ═══════════════════════════════════════════════════════════
-   v1.0.2 — 권 묶음 등록 토글 wire
-   - 토글 ON/OFF: 카드 색상 + 권수 입력 행 펼침
-   - 권수 변경 + 시리즈명 변경: 미리보기 라이브 갱신
-   - 라벨 "제목 → 시리즈명" / 등록 버튼 "N권 한번에 등록" 동적 변경
-   ═══════════════════════════════════════════════════════════ */
-(function wireBundleToggle() {
-  const toggleInput = document.getElementById('bundleToggleInput');
-  const toggleCard = document.getElementById('bundleToggleCard');
-  const countRow = document.getElementById('bundleCountRow');
-  const countInput = document.getElementById('bundleCountInput');
-  const subLabel = document.getElementById('bundleSubLabel');
-  const previewEl = document.getElementById('bundlePreview');
-  const titleInput = document.querySelector('#manualForm input[name="title"]');
-  const titleLbl = document.querySelector('#manualForm .form-field:first-of-type .form-label');
-  const submitBtn = document.getElementById('btnManualSubmit');
-
-  if (!toggleInput || !toggleCard || !countRow || !countInput) return;
-
-  function updatePreview() {
-    const base = (titleInput && titleInput.value || '').trim() || '시리즈명';
-    const n = BA.bundleCount;
-    if (!BA.bundleEnabled || n < 2) {
-      previewEl.hidden = true;
-      previewEl.innerHTML = '';
-      return;
-    }
-    previewEl.hidden = false;
-    const safeBase = esc(base);
-    let listHtml;
-    if (n <= 3) {
-      const items = [];
-      for (let i = 1; i <= n; i++) items.push('<b>' + safeBase + ' ' + i + '</b>');
-      listHtml = items.join(', ');
-    } else {
-      listHtml = '<b>' + safeBase + ' 1</b>, <b>' + safeBase + ' 2</b>, ..., <b>' + safeBase + ' ' + n + '</b>';
-    }
-    previewEl.innerHTML = listHtml +
-      '<span class="bundle-preview-meta">총 ' + n + '권 · 자동 그룹화</span>';
+// 권 번호는 표시 순서(groupOrder)와 별개다. 숫자로 끝나는 작품명은 그대로 둔다.
+const vrEl = id => document.getElementById(id);
+const vrNorm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/\s+/gu,'');
+function vrSplit(title) {
+  const t = String(title || '').trim();
+  const m = t.match(/^(.+?)(?:\s+|\s*[(\[]\s*|\s*제\s*|(?=\d+\s*권$))(\d{1,6})\s*(?:권|편|부|화)?\s*[)\]]?$/u);
+  if (!m || !m[1].trim() || +m[2]<1) return {base:t, no:null};
+  return {base:m[1].trim(), no:+m[2]};
+}
+function vrNumber(book, base) {
+  const parsed = vrSplit(book.title);
+  if (vrNorm(book.title)===vrNorm(base)) return book.seriesVolume || 1;
+  return vrNorm(parsed.base)===vrNorm(base) ? parsed.no : null;
+}
+function vrSame(book, fields) {
+  return vrNorm(book.author)===vrNorm(fields.author) && (book.format || 'paper')===fields.format;
+}
+function vrFields() {
+  const fields = vrEl('manualForm').elements;
+  return {base:fields.title.value.trim(),author:fields.author.value.trim(),format:BA.manualFormat,
+    publisher:fields.publisher.value.trim()};
+}
+function vrRangeText(numbers) {
+  const parts=[];
+  for(let i=0;i<numbers.length;i++){
+    const a=numbers[i];
+    while(i+1<numbers.length && numbers[i+1]===numbers[i]+1)i++;
+    parts.push(a===numbers[i]?String(a):a+'~'+numbers[i]);
   }
+  return parts.length>6 ? parts.slice(0,5).join('·')+'권 외 '+(parts.length-5)+'개 구간' : parts.join('·')+'권';
+}
 
-  function applyToggleState() {
-    BA.bundleEnabled = !!toggleInput.checked;
-    toggleCard.classList.toggle('is-on', BA.bundleEnabled);
-    countRow.classList.toggle('is-show', BA.bundleEnabled);
-    // v2.x — 묶음 등록 시 가격 칸 숨김 (권당/총액 모호 → 등록 후 책별 소유 기록으로)
-    const priceField = document.getElementById('manualPriceField');
-    if (priceField) priceField.hidden = BA.bundleEnabled;
-
-    if (BA.bundleEnabled) {
-      if (titleLbl) titleLbl.innerHTML = '시리즈명 <span class="req">*</span>';
-      if (subLabel) {
-        subLabel.textContent = BA.bundleCount >= 2
-          ? ('시리즈를 1~' + BA.bundleCount + '권으로 한 번에')
-          : '시리즈를 1~N권으로 한 번에';
-      }
-      if (submitBtn) {
-        submitBtn.textContent = BA.bundleCount >= 2
-          ? (BA.bundleCount + '권 한번에 등록 ›')
-          : '다음 ›';
-      }
-    } else {
-      if (titleLbl) titleLbl.innerHTML = '제목 <span class="req">*</span>';
-      if (subLabel) subLabel.textContent = '시리즈를 1~N권으로 한 번에';
-      if (submitBtn) submitBtn.textContent = '다음 ›';
+// 미리보기와 저장은 같은 시점의 서재를 기준으로 같은 검사를 거친다.
+function vrPlan() {
+  const fields=vrFields(), {base, publisher}=fields;
+  const start=Number(vrEl('bundleStartInput').value), end=Number(vrEl('bundleCountInput').value);
+  const origin=BA.seriesOrigin;
+  const seed=origin && BOOKS.find(b=>b.id===origin.id);
+  const groups=_grpGet();
+  const available=new Map(groups.map(g=>[g.id,g]));
+  const same=base ? BOOKS.filter(b=>vrSame(b,fields) && vrNumber(b,base)!=null) : [];
+  const pubs=new Set(same.map(b=>vrNorm(b.publisher)).filter(Boolean));
+  const matches=same.filter(b=>!publisher || !b.publisher || vrNorm(publisher)===vrNorm(b.publisher));
+  const fixed=seed?.groupId || '';
+  const choices=[...new Set(matches.map(b=>b.groupId).filter(id=>id && available.has(id)))];
+  const select=vrEl('vrTarget');
+  const separate=!!same.length && vrEl('vrEdition').checked;
+  const multiple=!fixed && choices.length>1 && !separate;
+  vrEl('vrChoose').hidden=!multiple;
+  if (multiple) {
+    const signature=JSON.stringify(choices);
+    if (select.dataset.ids!==signature) {
+      select.dataset.ids=signature;
+      select.replaceChildren(new Option('기존 묶음을 선택하세요',''));
+      choices.forEach((id,i)=>{
+        const b=matches.find(x=>x.groupId===id);
+        select.add(new Option((i+1)+'. '+available.get(id).name+' · '+(b.publisher || '출판사 미상')+' · '+_grpBooksOf(id).length+'권',id));
+      });
     }
-    updatePreview();
   }
-
-  toggleInput.addEventListener('change', applyToggleState);
-
-  countInput.addEventListener('input', () => {
-    const raw = parseInt(countInput.value, 10);
-    if (isNaN(raw) || raw < 2) {
-      BA.bundleCount = 0;
-    } else {
-      BA.bundleCount = Math.min(200, raw);
-    }
-    applyToggleState();
+  const target=fixed || (multiple?select.value:choices[0]) || '';
+  const linked=!!(seed || matches.length) && !separate && vrEl('vrLink').checked;
+  const inSeries=separate ? [] : matches.filter(b=>!b.groupId || b.groupId===target);
+  const taken=new Set(inSeries.map(b=>vrNumber(b,base)));
+  const plan={base,start,end,seed,target:linked?target:'',members:linked?inSeries:[],existing:!!matches.length,
+    other:same.length>matches.length, separate, linked, added:[], skipped:[], hasMatch:same.length>0};
+  if (origin && (!seed || (fixed && !available.has(fixed)))) plan.error='서재가 변경됐습니다. 책을 다시 열어 주세요.';
+  else if (!base) plan.error='시리즈명을 입력하세요.';
+  else if (multiple && !target) plan.error='추가할 묶음을 선택하세요.';
+  else if (!separate && !publisher && !fixed && pubs.size>1 && !multiple) plan.error='판본이 여러 개입니다. 출판사를 입력하거나 다른 판본을 선택하세요.';
+  else if (!start || !end || ![start,end].every(v=>Number.isInteger(v)&&v>0&&v<=999999)) plan.error='시작 권과 마지막 권을 양의 정수로 입력하세요.';
+  else if (start>end) plan.error='마지막 권은 시작 권보다 작을 수 없습니다.';
+  else if (end-start>=200) plan.error='한 번에 최대 200권까지 등록할 수 있습니다.';
+  else {
+    for(let n=start;n<=end;n++) (taken.has(n)?plan.skipped:plan.added).push(n);
+  }
+  return plan;
+}
+function vrUpdate() {
+  const form=vrEl('manualForm'), enabled=BA.bundleEnabled=vrEl('bundleToggleInput').checked;
+  const submit=vrEl('btnManualSubmit');
+  const parent=enabled ? form.closest('.bas-stage') : form;
+  if(submit.parentElement!==parent)parent.appendChild(submit);
+  vrEl('bundleToggleCard').classList.toggle('is-on',enabled);
+  vrEl('bundleCountRow').classList.toggle('is-show',enabled);
+  vrEl('manualPriceField').hidden=enabled;
+  form.querySelector('.vr-name .form-label').innerHTML=(enabled?'시리즈명':'제목')+' <span class="req">*</span>';
+  submit.disabled=false;
+  if(!enabled){submit.textContent='다음 ›';return null}
+  const p=vrPlan(), seed=p.seed, count=p.added.length;
+  vrEl("vrLink").disabled=p.separate;
+  const fields=vrFields();
+  const preview=vrEl('bundlePreview');
+  preview.hidden=false;
+  const hasCover=seed?.coverUrl && !BA.manualCover;
+  vrEl('vrCover').parentElement.hidden=!hasCover;
+  vrEl('vrPages').parentElement.hidden=!(seed?.pages>0) || !!form.elements.pages.value;
+  vrEl('vrLink').parentElement.hidden=!(seed || p.existing) || p.separate || !!BA.seriesOrigin?.fromGroup;
+  vrEl('vrEdition').parentElement.hidden=!p.hasMatch || !!BA.seriesOrigin?.fromGroup;
+  if(!p.hasMatch || BA.seriesOrigin?.fromGroup) vrEl('vrEdition').checked=false;
+  if(seed){
+    const medium={paper:'종이책',ebook:'전자책',audio:'오디오북',webnovel:'웹소설'}[fields.format];
+    vrEl('vrInfo').querySelector('span').textContent=[fields.author,medium,fields.publisher].filter(Boolean).join(' · ');
+    vrEl('vrPages').nextElementSibling.textContent='동일한 페이지 수 적용 ('+seed.pages+'p)';
+  }
+  const hint=[];
+  if(p.skipped.length) hint.push('이미 등록한 '+vrRangeText(p.skipped)+' 제외');
+  if(p.separate) hint.push('기존 기록과 분리해 새 판본으로 등록합니다.');
+  else if(p.other) hint.push('출판사가 다른 책은 따로 유지합니다.');
+  if(count && p.linked)hint.push(p.skipped.length?'같은 묶음에 추가':'기존 기록 유지 · 같은 묶음에 추가');
+  else if(count>1)hint.push('새 묶음으로 등록');
+  preview.classList.toggle('vr-error',!!p.error && !!vrEl('bundleCountInput').value && !!p.base);
+  const summary=document.createElement('b');
+  summary.textContent=p.error || (count ? vrRangeText(p.added)+' · 총 '+count+'권 추가':'모두 서재에 있는 권입니다.');
+  preview.replaceChildren(summary, document.createTextNode(hint.join(' · ')));
+  const label=count?count+'권 추가하기':p.error?'등록 범위를 확인하세요':'추가할 권이 없습니다';
+  if(submit.textContent!==label)submit.textContent=label;
+  submit.disabled=!!p.error || !count;
+  return p;
+}
+function vrToggleEdit(edit) {
+  vrEl('manualForm').classList.toggle('vr-editing',edit);
+  vrEl('vrEdit').textContent=edit?'접기':'정보 수정';
+}
+function vrOpen(seed,fromGroup=false) {
+  if (!seed || vrEl('basSheet').classList.contains('open')) return;
+  const {base,no}=vrSplit(seed.title);
+  const wasLocked=document.body.dataset.locked==='1';
+  openBookAdd();
+  vrEl('btnManualInput').click();
+  BA.seriesOrigin={id:seed.id,fromGroup,wasLocked};
+  const sheet=vrEl('basSheet'), form=vrEl('manualForm'), fields=form.elements;
+  sheet.classList.add('vr-follow');
+  vrEl('basBackdrop').classList.add('vr-follow');
+  sheet.querySelector('[data-stage="manual"] .bas-ttl').textContent=fromGroup?'새 권 등록':'후속권 추가';
+  vrEl('vrInfo').hidden=false;
+  fields.title.value=base;
+  fields.author.value=seed.author || '';
+  fields.publisher.value=seed.publisher || '';
+  const fmt=['paper','ebook','webnovel','audio'].includes(seed.format)?seed.format:'paper';
+  form.querySelector('[data-fmt="'+fmt+'"]').click();
+  if(fmt==='webnovel'){
+    fields.episodes.value=seed.episodes || '';
+    form.querySelector('[data-novel-unit="'+(seed.episodeUnit==='volume'?'volume':'episode')+'"]')?.click();
+    form.querySelector('[data-novel-status="'+(seed.novelStatus==='completed'?'completed':'serial')+'"]')?.click();
+  }
+  vrToggleEdit(!fields.author.value || fmt==='webnovel');
+  const info=vrFields();
+  const groupChoice=vrPlan().target;
+  let highest=no || 1;
+  for(const b of BOOKS){
+    if (!vrSame(b,info) || (b.groupId && b.groupId!==groupChoice) ||
+        (b.publisher && info.publisher && vrNorm(b.publisher)!==vrNorm(info.publisher)))continue;
+    highest=Math.max(highest,vrNumber(b,base)||0);
+  }
+  vrEl('bundleStartInput').value=vrEl('bundleCountInput').value=highest+1;
+  vrEl('bundleToggleInput').checked=true;
+  vrUpdate();
+  form.closest('.bas-body').scrollTop=0;
+}
+function vrSortSeries(id) {
+  const books=_grpBooksOf(id);
+  if(books.length<2)return;
+  const base=vrSplit(books[0].title).base;
+  const nums=books.map(b=>vrNumber(b,base));
+  if(nums.some(n=>!n) || new Set(nums).size!==books.length)return;
+  books.sort((a,b)=>vrNumber(a,base)-vrNumber(b,base));
+  books.forEach((b,i)=>{b.groupOrder=i});
+}
+function vrFromGroup(id){
+  const books=_grpBooksOf(id);
+  if(!books.length)return;
+  vrOpen(books[books.length-1],true);
+}
+function vrReset(){
+  const origin=BA.seriesOrigin;
+  BA.seriesOrigin=null;
+  vrEl('vrInfo').hidden=true;
+  vrToggleEdit(false);
+  vrEl('basSheet').querySelector('[data-stage="manual"] .bas-ttl').textContent='직접 입력';
+  for(const id of ['basSheet','basBackdrop'])vrEl(id).classList.remove('vr-follow');
+  vrEl('vrTarget').value='';
+  vrEl('vrChoose').hidden=true;
+  vrEl('bundleStartInput').value='1';
+  vrEl('btnManualSubmit').disabled=false;
+  vrEl('manualForm').appendChild(vrEl('btnManualSubmit'));
+  vrEl('manualPriceField').hidden=false;
+  if(origin?.wasLocked && (vrEl('bdSheet').classList.contains('open')||document.querySelector('.grp-sheet.open')))lockBodyScroll();
+}
+(function wireBundleToggle(){
+  const form=vrEl('manualForm');
+  form.elements.title.closest('.form-field').classList.add('vr-name');
+  form.addEventListener('input',vrUpdate);
+  // 숫자 칸의 blur 때 다시 그리면 WebKit이 직후의 저장 탭을 취소한다.
+  form.addEventListener('change',e=>{if(e.target.matches('select,input[type=checkbox]'))vrUpdate()});
+  form.addEventListener('click',e=>{
+    if(e.target.closest('[data-fmt], #coverClearBtn'))queueMicrotask(vrUpdate);
   });
-
-  if (titleInput) {
-    titleInput.addEventListener('input', () => {
-      if (BA.bundleEnabled) updatePreview();
-    });
-  }
+  vrEl('vrEdit').onclick=()=>vrToggleEdit(!form.classList.contains('vr-editing'));
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && BA.seriesOrigin){e.stopImmediatePropagation();e.preventDefault();closeBookAdd()}
+  },true);
 })();
 
 // 표지 직접 첨부 (직접 입력 폼)
@@ -34940,6 +35144,7 @@ document.getElementById('coverFileInput').addEventListener('change', async (e) =
     showToast('표지 처리 중…');
     const dataUrl = await processCoverImage(file);
     BA.manualCover = dataUrl;
+    vrUpdate();
     document.getElementById('coverUploadPreview').innerHTML =
       `<img src="${dataUrl}" alt="표지 미리보기">`;
     document.getElementById('coverClearBtn').style.display = '';
@@ -39674,7 +39879,8 @@ function _libEditApplyGroup() {
       const b = BOOKS.find(x => x.id === bid);
       if (b) { b.groupId = targetGroupId; b.groupOrder = existingMaxOrder + idx + 1; }
     });
-    try { STORE.set('books', BOOKS); } catch(e){}
+    vrSortSeries(targetGroupId);
+      try { STORE.set('books', BOOKS); } catch(e){}
     if (typeof showToast === 'function') {
       const grpName = targetGroup.name || '묶음';
       showToast(`"${grpName}" 묶음에 ${addBookIds.length}권 추가했어요`);
@@ -40138,13 +40344,15 @@ function _grpOpenAddSheet(groupId) {
   sheet.className = 'gra-sheet';
   sheet.innerHTML =
     '<div class="gra-head"><div><div class="gra-ttl">' + esc(grp.name || '묶음') + '에 추가</div>' +
-    '<div class="gra-sub">묶이지 않은 책 중에서 고르세요</div></div>' +
+    '<div class="gra-sub">새 권을 등록하거나 서재의 책을 선택하세요.</div></div>' +
     '<button type="button" class="gra-x" aria-label="닫기"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
+    '<button type="button" class="vr-new"><span>＋ 새 권 등록</span><span aria-hidden="true">›</span></button>' +
+    '<div class="vr-pick">서재에서 선택</div>' +
     (cands.length
       ? '<input type="search" class="gra-search" placeholder="책 제목이나 작가 검색" aria-label="책 검색">' +
         '<div class="gra-list">' + cands.map(rowHTML).join('') + '</div>' +
         '<button type="button" class="gra-cta" disabled>추가할 책을 고르세요</button>' +
-        '<div class="gra-note">추가된 권은 맨 뒤 권번으로 들어가고, 각 책의 상태는 그대로 유지돼요.</div>'
+        '<div class="gra-note">같은 시리즈는 권 번호순으로 정리합니다. 각 책의 상태는 유지됩니다.</div>'
       : '<div class="gra-empty">묶이지 않은 책이 없어요</div>');
   document.body.appendChild(backdrop);
   document.body.appendChild(sheet);
@@ -40159,6 +40367,7 @@ function _grpOpenAddSheet(groupId) {
   };
   backdrop.addEventListener('click', _grpCloseAddSheet);
   sheet.addEventListener('click', (e) => {
+    if (e.target.closest('.vr-new')) { vrFromGroup(groupId);return; }
     if (e.target.closest('.gra-x')) { _grpCloseAddSheet(); return; }
     const row = e.target.closest('.gra-row[data-add-id]');
     if (row) {
@@ -40176,6 +40385,7 @@ function _grpOpenAddSheet(groupId) {
         const b = BOOKS.find(x => x.id === bid);
         if (b) { b.groupId = groupId; b.groupOrder = existingMaxOrder + idx + 1; }
       });
+      vrSortSeries(groupId);
       try { STORE.set('books', BOOKS); } catch (err) {}
       _grpCloseAddSheet();
       if (typeof showToast === 'function') showToast('"' + (grp.name || '묶음') + '" 묶음에 ' + ids.length + '권 추가했어요');
@@ -43443,7 +43653,7 @@ function renderBookDetail() {
             <div class="bd-hero-title">${esc(b.title)}</div>
             <button type="button" class="bd-title-edit" id="bdTitleEditBtn" aria-label="책 정보 수정" onclick="if (typeof BD !== 'undefined' && BD.book) openTitleEdit(BD.book.id)">✎</button>
           </div>
-          <div class="bd-hero-author">${esc(b.author)}</div>
+          <div class="bd-hero-author">${esc(b.author)}${b.groupId || vrSplit(b.title).no ? '<button type="button" class="vr-next" onclick="vrOpen(BD.book)">＋ 후속권 추가</button>' : ''}</div>
           ${done && (b.rating || b.dateEnd) ? (() => {
             // v2.4 — 커버 무드: 완독 기념 (별점 + 완독 pill, 시안 ③ 위치 = 저자 아래·칩 위)
             const r = Math.round(b.rating || 0);
@@ -43925,6 +44135,7 @@ function renderBookDetail() {
     ` : ''}
 
     <!-- 삭제 -->
+    ${!b.groupId && !vrSplit(b.title).no ? '<button type="button" class="vr-next vr-plain" onclick="vrOpen(BD.book)">＋ 후속권 추가</button>' : ''}
     <div class="bd-danger-zone">
       ${BD.confirmDelete ? `
         <div class="bd-danger-confirm">
