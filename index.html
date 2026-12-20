@@ -26266,14 +26266,19 @@ body.sayu-active #pane-sayu{ background:transparent; }
     <div class="im-step" data-step="preview" style="display:none;">
       <div class="im-head">
         <div class="im-ttl">미리보기</div>
-        <div class="im-desc"><span id="imPreviewCount">0</span>권이 다음과 같이 들어갑니다.</div>
+        <div class="im-desc"><span id="imPreviewCount">0</span>권을 확인했습니다. 열 연결을 수정하려면 이전을 누르세요.</div>
       </div>
       <div class="im-preview" id="imPreviewList"></div>
       <div class="im-opt-row">
         <label class="im-opt">
           <input type="checkbox" id="imOptSkipDupe" checked>
-          <span>제목+저자가 같은 책은 건너뛰기</span>
+          <span>ISBN 또는 제목과 저자가 같은 책 건너뛰기</span>
         </label>
+        <label class="im-opt" style="margin-top:8px">
+          <input type="checkbox" id="imRepairOnly">
+          <span>기존 책의 빈 진도·장르만 보완</span>
+        </label>
+        <div id="imRepairHint" hidden style="margin:6px 0 10px 24px;color:var(--c-muted);font-size:12px;line-height:1.55">일치하는 책만 확인합니다. 새 책을 추가하거나 기존 진도와 장르를 덮어쓰지 않습니다.</div>
         <label class="im-opt" style="margin-top:8px;">
           <input type="checkbox" id="imOptAutoPages" checked>
           <span>메타데이터 자동 찾기 <span id="imAutoPagesHint" style="color:var(--c-muted); font-weight:400;">(표지·페이지수·ISBN 등)</span></span>
@@ -26282,7 +26287,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
         <div class="im-opt-status" style="margin-top:12px;">
           <div class="im-opt-status-lbl">
             기본 상태
-            <span class="im-opt-status-hint">파일에 상태가 없는 책에 적용돼요</span>
+            <span class="im-opt-status-hint">상태가 없고 일부만 읽은 책은 독서중으로 표시합니다.</span>
           </div>
           <div class="im-status-toggle" id="imStatusToggle" role="group" aria-label="기본 상태 선택">
             <button type="button" data-status="done" class="active">
@@ -30900,6 +30905,7 @@ function getBookProgressPct(book) {
     const cur = Math.max(0, Math.min(book.episodes, Number(book.currentEpisode) || 0));
     return Math.round((cur / book.episodes) * 100);
   }
+  if(book.currentPage==null && book.importProgressPct!=null)return Math.round(book.importProgressPct);
   return pagesToPct(book.currentPage || 0, book.pages || 0);
 }
 
@@ -30911,7 +30917,8 @@ function formatProgressDisplay(book) {
   if (!book) return '';
   const cp = book.currentPage || 0;
   const tp = book.pages || 0;
-  const pct = pagesToPct(cp, tp);
+  const pct = getBookProgressPct(book);
+  if(!tp && book.importProgressPct!=null && book.currentPage==null)return pct+'%';
   if (isDigital(book)) {
     return tp > 0 ? `${pct}% · ≈ ${cp}p` : `${pct}%`;
   }
@@ -32041,7 +32048,7 @@ function _mergeByIsbn(arr) {
       cover, pages, isbn,
       source: primarySource,  // 정렬용 + 기존 코드 호환
       sources,                // 출처 set (UI 디버그·라벨용)
-      categoryName,           // v1.12.0 — 알라딘 카테고리 (자동 태그용)
+      categoryName, goodsSortNm:aladinItem?.goodsSortNm || '',
     });
   }
 
@@ -32613,7 +32620,7 @@ async function _backfillNewBook(newBookId, originalItem) {
         touched = true;
       }
       if ((!b.pages || b.pages === 0) && kbPageMatch(originalItem,wb) && typeof wb.pages === 'number' && wb.pages > 0) {
-        b.pages = wb.pages;
+        b.pages = wb.pages; _imActivatePending(b);
         touched = true;
       }
       if (!b.publisher && wb.publisher) { b.publisher = wb.publisher; touched = true; }
@@ -32663,7 +32670,7 @@ async function _backfillNewBook(newBookId, originalItem) {
       const r = shelfKey(originalItem) && await _enrichBookItem(enrichBook, 'pages');
       const b = find();
       if (b && (!b.pages || b.pages === 0) && r && r.value) {
-        b.pages = r.value;
+        b.pages = r.value; _imActivatePending(b);
         touched = true; commit();
       }
     } catch (e) {}
@@ -36907,7 +36914,7 @@ function renderLogEntry(b, isFirst, isLast) {
   const progPct  = reading
     ? (isWebnovel(b) && b.episodes
         ? Math.round((b.currentEpisode || 0) / b.episodes * 100)
-        : Math.round((b.currentPage || 0) / (b.pages || 1) * 100))
+        : getBookProgressPct(b))
     : 100;
   const elapsed  = reading ? daysBetween(b.dateStart, todayStr()) : null;
   const duration = !reading ? daysBetween(b.dateStart, b.dateEnd) : null;
@@ -37220,7 +37227,7 @@ function renderNowHero(arr) {
   if (_nowHeroIdx < 0) _nowHeroIdx = 0;
 
   const b = arr[_nowHeroIdx];
-  const pct = b.pages ? Math.round((b.currentPage || 0) / b.pages * 100) : 0;
+  const pct = getBookProgressPct(b);
   const timerRunning = TIMER.bookId === b.id;
   // v2.4 — [카페 건의] 타이머 비사용자용 숨김 옵션 (실행 중일 땐 항상 표시)
   const _bcHideTimer = localStorage.getItem('read.bcTimerBtn') === 'hide' && !timerRunning;
@@ -37257,9 +37264,9 @@ function renderNowHero(arr) {
         <div class="now-slim-row">
           <div class="now-slim-title-col">
             <div class="now-slim-title">${esc(b.title)}</div>
-            <div class="now-slim-meta">${esc(b.author)}${b.pages ? ` · ${b.currentPage || 0} / ${b.pages} p` : ''}</div>
+            <div class="now-slim-meta">${esc(b.author)}${b.pages ? ` · ${b.currentPage || 0} / ${b.pages} p` : b.currentPage>0 ? ' · '+Number(b.currentPage)+'p' : ''}</div>
           </div>
-          <div class="now-slim-pct">${pct}<span class="unit">%</span></div>
+          <div class="now-slim-pct">${!b.pages && b.currentPage>0 && !isWebnovel(b) ? `${Number(b.currentPage)}<span class="unit">p</span>` : `${pct}<span class="unit">%</span>`}</div>
         </div>
         <div class="now-slim-actions">
           ${primaryBtn}
@@ -41645,6 +41652,7 @@ function updateBook(id, partial) {
     partial = { ...partial, stagePass: _mergeStagePass(BOOKS[idx].stagePass, BOOKS[idx].status, partial.status) };
   }
   BOOKS[idx] = { ...BOOKS[idx], ...partial };
+  _imActivatePending(BOOKS[idx]);
   STORE.set('books', BOOKS);
   BD.book = BOOKS[idx]; // 참조 업데이트
   // v2.2.x — [성능] 순서·탭 소속에 영향 없는 수정은 해당 카드만 교체 (헤비 서재 1초 렉의 주범 완화)
@@ -43615,7 +43623,7 @@ function renderBookDetail() {
   const dropped = b.status === 'dropped';
   const reads   = getAllReads(b);
   const totalReads = reads.length;
-  const progPct = reading ? Math.round((b.currentPage || 0) / b.pages * 100) : 0;
+  const progPct = reading ? getBookProgressPct(b) : 0;
 
   // v1.9.1 — 메타 정보를 컬러 dot 리스트로 분리 (가독성 + 정보 위계)
   const hasPrice = (typeof b.priceSales === 'number' && b.priceSales > 0);
@@ -56735,7 +56743,10 @@ const IM_FIELDS = [
   { key: 'isbn',      label: 'ISBN',     required: false },
   { key: 'publisher', label: '출판사',   required: false },
   { key: 'year',      label: '출판연도', required: false },
-  { key: 'pages',     label: '페이지',   required: false },
+  { key: 'pages',     label: '총 페이지', required: false },
+  { key: 'currentPage',label: '현재 페이지', required: false },
+  { key: 'progress',  label: '진도율 (%)', required: false },
+  { key: 'genre',     label: '장르', required: false },
   { key: 'status',    label: '상태',     required: false },
   { key: 'dateStart', label: '시작일',   required: false },
   { key: 'dateEnd',   label: '완독일',   required: false },
@@ -56751,21 +56762,25 @@ const IM_HEADER_HINTS = {
   isbn:      ['isbn', 'isbn13', 'isbn-13', 'isbn10', 'isbn-10', 'isbn/uid', '국제표준도서번호', '도서번호'],
   publisher: ['출판사', '발행처', 'publisher', '출판', '출간사'],
   year:      ['출판연도', '출간연도', '발행연도', '발간연도', '연도', 'year published', 'original publication year', 'pubyear', 'year', '발행년'],
-  pages:     ['페이지', '쪽수', '분량', '페이지수', '페이지 수', 'pages', 'page', 'p', 'number of pages'],
-  status:    ['상태', '분류', '구분', 'status', '진행', 'exclusive shelf', 'read status'],
+  currentPage:['현재 페이지','읽는 페이지','읽은 페이지(쪽)','현재 쪽수','현재 읽은 쪽수','마지막으로 읽은 쪽수','진도 페이지','현재 독서량','읽고있는페이지수','읽은page','현재page','읽은p','책갈피 페이지','읽은 페이지','읽은 쪽수','읽은 쪽','읽던 페이지','읽고 있는 페이지','읽고있는쪽','독서 페이지','현재 읽은 페이지','진행 페이지','마지막 페이지','마지막 읽은 페이지','마지막으로 읽은 페이지','읽은페이지수','읽은쪽','현재쪽','읽은분량','현재페이지수','독서 위치','현재 위치','current page','pages read','read pages','page read','read page','last page','current position','last page read'],
+  progress:  ['진도','진도율','진행률','진행율','독서진행율','독서 진행률','독서율','독서량%','읽은 비율','독서 진도','독서 진도율','진척률','퍼센트','progress','progress%','reading progress','reading percentage','독서 진행도','진행도','진행 상황','진행%','읽은%','독서률','percent','percentage','percent read','percentage read','% read'],
+  genre:     ['장르','카테고리','분야','책 분류','도서 분류','도서 장르','분류명','장르명','도서 카테고리','genre','genres','category','categories','subject','goodsSortNm','categoryName'],
+  pages:     ['총 페이지','전체 페이지','총 페이지 수','전체 페이지 수','전체 쪽수','총 쪽수','총 분량','총쪽','전체쪽','total pages','page count','total page','페이지', '쪽수', '분량', '페이지수', '페이지 수', 'pages', 'page', 'p', 'number of pages'],
+  status:    ['상태','독서 상태','읽기 상태', '분류', '구분', 'status', 'exclusive shelf', 'read status'],
   dateStart: ['시작일', '시작', '시작날짜', '시작 날짜', 'start', '읽기시작', '독서시작', '개시'],
   dateEnd:   ['완독일', '완독', '완독날짜', '완독 날짜', '다읽은날', '다 읽은 날', '종료일', '종료', '끝', '끝난날',
               '독료', '독료일', 'end', 'finish', 'read', '읽은날', '읽은 날', 'date read', 'last date read'],
   rating:    ['별점', '평점', '점수', 'rating', 'score', 'stars', 'my rating', 'star rating'],
-  tags:      ['태그', '카테고리', '장르', '분야', 'tag', 'tags', 'category', 'genre', 'bookshelves', 'moods'],
+  tags:      ['태그', 'tag', 'tags', 'bookshelves', 'moods'],
   note:      ['메모', '감상', '리뷰', '후기', '한줄평', '코멘트', 'note', 'memo', 'review', 'comment', 'my review', 'private notes'],
 };
 
 // 상태 문자열 → BOOKS status 정규화
 const IM_STATUS_MAP = {
   done:    ['완독', '완료', '다읽음', '읽음', '읽었음', '끝', '완결', 'done', 'finished', 'read', 'complete', '독료'],
-  reading: ['독서중', '읽는중', '읽고있음', '진행중', '진행', 'reading', 'in-progress', 'ongoing', '독서 중'],
-  wish:    ['위시', '읽고싶음', '읽을것', '예정', '대기', '읽을예정', 'wish', 'want', 'todo', 'later', 'to-read', '구매'],
+  dropped: ['하차','중단','포기','dnf','did not finish','abandoned'],
+  reading: ['독서중', '읽는중','읽는 중','읽고 있는','읽고있는','읽고 있음','읽는 책','읽는책','읽고있어요','읽는중이에요', '읽고있음', '진행중', '진행', 'reading', 'in-progress', 'ongoing', '독서 중'],
+  wish:    ['위시', '읽고싶음','읽고 싶은','읽고싶은','읽을 책','읽을책','읽기 전','미독','want to read','to read', '읽을것', '예정', '대기', '읽을예정', 'wish', 'want', 'todo', 'later', 'to-read', '구매'],
 };
 
 let IM_STATE = {
@@ -56779,6 +56794,7 @@ let IM_STATE = {
   step: 'pick',     // pick | map | preview | done
 };
 
+document.getElementById('imRepairOnly').addEventListener('change',_imSyncMode);
 function _imOpen() {
   IM_STATE = {
     file: null, rawRows: [], headers: [], mapping: {},
@@ -56838,7 +56854,7 @@ function _imUpdateButtons() {
       back.style.display = '';
       break;
     case 'preview':
-      next.textContent = `${IM_STATE.parsedBooks.length}권 가져오기`;
+      next.textContent = _imRepairMode() ? "빈 진도·장르 보완" : `${IM_STATE.parsedBooks.length}권 가져오기`;
       next.disabled = !IM_STATE.parsedBooks.length;
       back.style.display = '';
       break;
@@ -56889,6 +56905,11 @@ async function _imHandleFile(file) {
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array', cellDates: true });
       const sheet = wb.Sheets[wb.SheetNames[0]];
+      // 엑셀에서 100%는 숫자 1로 저장된다. 퍼센트 서식의 단위를 유지한다.
+      for(const key of Object.keys(sheet)){
+        const cell=sheet[key];
+        if(cell?.t==='n' && /[%％]/.test(cell.w||''))sheet[key]={t:'s',v:(cell.v*100)+'%'};
+      }
       rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: false });
     }
 
@@ -56906,8 +56927,9 @@ async function _imHandleFile(file) {
     IM_STATE.mapping = _imAutoMap(IM_STATE.headers);
 
     // 템플릿 여부 자동 판정
-    const isTemplate = _imDetectTemplate(IM_STATE.headers);
-
+    const isTemplate = _imDetectTemplate(IM_STATE.headers) && IM_STATE.mapping.title!=null;
+    document.getElementById('imRepairOnly').checked=false;
+    _imSyncMode();
     if (isTemplate) {
       _imBuildPreview();
       _imShowStep('preview');
@@ -56978,7 +57000,7 @@ function _imParseCSV(text) {
 }
 
 function _imFindHeaderRow(rows) {
-  const allKeywords = Object.values(IM_HEADER_HINTS).flat().map(s => s.toLowerCase());
+  const allKeywords = Object.values(IM_HEADER_HINTS).flat().map(_imNormalizeHeader);
   let bestIdx = 0;
   let bestScore = -1;
 
@@ -57008,7 +57030,7 @@ function _imFindHeaderRow(rows) {
 
 function _imDetectTemplate(headers) {
   // 정규화 후 우리 라벨과 정확 매칭되는 개수로 판정
-  const labels = IM_FIELDS.map(f => f.label.toLowerCase());
+  const labels = IM_FIELDS.map(f => _imNormalizeHeader(f.label));
   let match = 0;
   for (const h of headers) {
     const n = _imNormalizeHeader(h);
@@ -57018,22 +57040,45 @@ function _imDetectTemplate(headers) {
 }
 
 function _imAutoMap(headers) {
-  const map = {};
-  const normalized = headers.map(h => _imNormalizeHeader(h));
-  for (const field of IM_FIELDS) {
-    const hints = IM_HEADER_HINTS[field.key] || [];
-    // 정확 일치 우선
-    for (let i = 0; i < normalized.length; i++) {
-      if (hints.some(h => h.toLowerCase() === normalized[i])) { map[field.key] = i; break; }
+  const clean=s=>_imNormalizeHeader(s).replace(/[_-]/g,'');
+  const hints=Object.fromEntries(IM_FIELDS.map(f=>[f.key,IM_HEADER_HINTS[f.key].map(clean)]));
+  const map={}, used=new Set();
+  const columns=headers.map((h,i)=>{
+    const n=clean(h);
+    if(/페이지|page|쪽수/.test(n) && /[%％]/.test(h))return '진도율';
+    if(/^(진행|진행상황|진도|독서진도|progress)$/.test(n)){
+      if(/쪽|페이지|page/i.test(h))return '현재페이지';
+      const values=IM_STATE.rawRows.slice(0,25).map(row=>row[i]).filter(v=>String(v??'').trim());
+      if(values.length && values.every(v=>_imParseStatus(v,'')!==''))return '상태';
+      return '진도율';
     }
-    // 없으면 포함 매칭
-    if (map[field.key] === undefined) {
-      for (let i = 0; i < normalized.length; i++) {
-        if (!normalized[i]) continue;
-        if (hints.some(h => normalized[i].includes(h.toLowerCase()))) { map[field.key] = i; break; }
+    if(n==='분류' || n==='구분'){
+      const values=IM_STATE.rawRows.slice(0,25).map(row=>row[i]).filter(v=>String(v??'').trim());
+      if(values.length && !values.some(v=>_imParseStatus(v,'')) && values.some(v=>_imGenreList(v).some(kbIsGenre)))return '장르';
+    }
+    return n;
+  });
+  const assign=(k,i)=>{map[k]=i;used.add(i)};
+  for(const {key} of IM_FIELDS) {
+    const idx=columns.findIndex((n,i)=>!used.has(i)&&n&&hints[key].includes(n));
+    if(idx!==-1)assign(key,idx);
+  }
+  // 부분 일치는 긴 키워드부터 검사한다. 'p'나 'read'로 출판사·진도 열을 오인하지 않는다.
+  const partial=[];
+  columns.forEach((n,i)=>{
+    if(used.has(i)||!n)return;
+    for(const [key,words] of Object.entries(hints)){
+      if(map[key]!=null)continue;
+      if(['pages','dateEnd','status'].includes(key) && /현재|읽[은던]|진도|진행률|progress|current|pagesread|readpages/.test(n))continue;
+      for(const word of words){
+        if(word.length<2 || ['read','분류','진행','page','start','end','name','도서'].includes(word))continue;
+        if(n.includes(word))partial.push({key,i,len:word.length});
       }
     }
-  }
+  });
+  partial.sort((a,b)=>b.len-a.len).forEach(({key,i})=>{
+    if(map[key]==null && !used.has(i))assign(key,i);
+  });
   return map;
 }
 
@@ -57192,7 +57237,7 @@ function _imParseStatus(v, defaultStatus = 'done') {
   // 순서 중요: wish > reading > done 검사 (substring 충돌 방지)
   // 예: 'to-read'에 'read'가 포함돼서 done으로 잘못 매칭되는 문제 회피
   // 'currently-reading'도 'read' 때문에 done으로 새던 버그 동일하게 해결
-  const ORDER = ['wish', 'reading', 'done'];
+  const ORDER = ['dropped','wish', 'reading', 'done'];
   for (const key of ORDER) {
     const keywords = IM_STATUS_MAP[key] || [];
     if (keywords.some(k => s.includes(k.toLowerCase()))) return key;
@@ -57200,10 +57245,176 @@ function _imParseStatus(v, defaultStatus = 'done') {
   return defaultStatus;
 }
 
-function _imParsePages(v) {
-  if (!v) return 0;
-  const match = String(v).match(/\d+/);
-  return match ? parseInt(match[0], 10) : 0;
+// 총 분량과 현재 위치를 분리한다. 퍼센트는 도서 매칭 후 총 쪽수가 확정된 시점에 환산한다.
+function _imReadProgress(get) {
+  const clean=v=>String(v??'').normalize('NFKC').replace(/(\d),(?=\d{3}(?:\D|$))/g,'$1').trim();
+  const count=s=>{
+    const match=clean(s).match(/^(?:총\s*|[pP]\.?\s*)?(\d+)(?:\.0+)?\s*(?:p(?:ages?)?|쪽|페이지)?$/i);
+    return match && Number.isSafeInteger(+match[1]) ? +match[1] : null;
+  };
+  let pages=0,currentPage=null,percent=null;
+  const split=s=>clean(s).match(/^(\d+)\s*(?:p|쪽|페이지)?\s*(?:\/|of)\s*(\d+)\s*(?:p|쪽|페이지)?(?:\s*\(.*\))?$/i);
+  const pair=split(get('currentPage')) || split(get('pages')) || split(get('progress'));
+  if(pair){currentPage=count(pair[1]);pages=count(pair[2])||0}
+  pages=count(get('pages')) || pages;
+  const current=clean(get('currentPage'));
+  if(count(current)!=null)currentPage=count(current);
+  let raw=clean(get('progress'));
+  if(!raw && current.includes('%'))raw=current;
+  if(!raw && clean(get('pages')).includes('%'))raw=clean(get('pages'));
+  if(raw && /(?:쪽|페이지|p)$/i.test(raw))currentPage??=count(raw);
+  else if(/^\d+(?:[.,]\d+)?\s*%?$/.test(raw)){
+    const n=Number(raw.replace('%','').replace(',','.'));
+    if(n>=0 && n<=100)percent=(!raw.includes('%') && n>0 && n<1)?n*100:n;
+  }
+  return {pages,currentPage,percent};
+}
+function _imPosition(book) {
+  if(book.status==='wish')return {};
+  if(book.status==='done')return book.pages>0?{currentPage:book.pages}:{};
+  if(book.currentPage!=null) {
+    if(book.pages>0 && book.currentPage>book.pages)return {};
+    return {currentPage:book.currentPage};
+  }
+  if(book.percent==null)return {};
+  return book.pages>0?{currentPage:Math.round(book.pages*book.percent/100)}:{importProgressPct:book.percent};
+}
+function _imGenreList(raw){
+  if(!raw)return [];
+  const parts=String(raw||'').normalize('NFKC').split(/[,，、;；|#\n]/).map(v=>v.trim()).filter(Boolean);
+  const genres=[];
+  for(const value of parts) {
+    const direct=Object.keys(TAGS).find(t=>kbIsGenre(t) && t.replace(/\s/g,'').toLowerCase()===value.replace(/\s/g,'').toLowerCase());
+    if(direct){if(!HIDDEN_TAGS.has(direct))genres.push(direct);continue}
+    const mapped=kbMap({categoryName:value});
+    if(mapped.length)genres.push(...mapped);
+    else genres.push(value);
+  }
+  return [...new Set(genres)].slice(0,10);
+}
+function _imClassification(book){
+  const manual=[...new Set([...(book.genre||[]),...(book.tags||[])])];
+  const auto=manual.some(kbIsGenre)?[]:kbMap(book);
+  return {tags:[...new Set([...manual,...auto])],artUserTags:manual,kbAuto:auto,
+    categoryName:book.categoryName||'',goodsSortNm:book.goodsSortNm||''};
+}
+function _imClassFields(row) {
+  return {goodsSortNm:typeof row?.goodsSortNm==='string'?row.goodsSortNm:'',
+          categoryName:typeof row?.categoryName==='string'?row.categoryName:''};
+}
+function _imRepairMode(){
+  return document.getElementById('imRepairOnly').checked;
+}
+function _imSyncMode(){
+  const repair=_imRepairMode();
+  document.querySelector('#imModal .im-opt-status').hidden=repair;
+  document.getElementById('imOptSkipDupe').closest('label').style.display=repair?'none':'';
+  document.getElementById('imRepairHint').hidden=!repair;
+  document.getElementById('imAutoPagesHint').textContent=repair?'(장르 보완)':'(표지·총 페이지·ISBN·장르 등)';
+  _imUpdateButtons();
+}
+// 기존 서재는 명확하게 한 권으로 확인된 경우에만 변경한다. 같은 파일 안의 중복도 보류한다.
+function _imRepairTargets(rows) {
+  const byId=new Map(),byTitle=new Map(),seen=new Map();
+  const key=b=>[b.title,b.author].map(s=>String(s||'').trim().normalize('NFKC').toLowerCase().replace(/\s+/g,' ')).join('\u001f');
+  const put=(map,k,b)=>{if(k)map.set(k,map.has(k)?null:b)};
+  for(const b of BOOKS){
+    put(byId,shelfKey(b),b);
+    if(b.title && b.author)put(byTitle,key(b),b);
+  }
+  const matches=rows.map(row=>{
+    const isbn=shelfKey(row);
+    let b=isbn && byId.has(isbn)?byId.get(isbn):byTitle.get(key(row));
+    if(!b || isWebnovel(b) || _isDemoBook(b))return null;
+    if(isbn && shelfKey(b) && isbn!==shelfKey(b))return null;
+    if((!isbn || !shelfKey(b)) && b.publisher && row.publisher && b.publisher.trim()!==row.publisher.trim())return null;
+    if(seen.has(b))seen.set(b,false);
+    else seen.set(b,true);
+    return b;
+  });
+  return matches.map(b=>seen.get(b)?b:null);
+}
+function _imRepairPatch(old,row) {
+  const patch={};
+  if(old.status==='reading' && old.currentPage==null && old.importProgressPct==null &&
+     row.status!=='wish' && (row.currentPage!=null || row.percent!=null) &&
+     !(old.pages && row.pages && +old.pages!==row.pages)) {
+    const pages=old.pages||row.pages;
+    const progress=_imPosition({...row,status:'reading',pages});
+    if(progress.currentPage!=null || progress.importProgressPct!=null){
+      Object.assign(patch,progress);
+      if(!old.pages && pages)patch.pages=pages;
+    }
+  }
+  if(kbNeeds(old)){
+    const data=_imClassification(row);
+    const tags=data.tags.filter(kbIsGenre);
+    if(tags.length){
+      patch.tags=[...new Set([...(old.tags||[]),...tags])];
+      patch.kbAuto=data.kbAuto;
+      if(data.kbAuto.length)patch.kbRecovered=true;
+      else patch.artUserTags=[...new Set([...(old.artUserTags||[]),...tags])];
+      for(const field of ['goodsSortNm','categoryName'])if(!old[field] && data[field])patch[field]=data[field];
+    }
+  }
+  return patch;
+}
+async function _imRepairExisting(){
+  const rows=IM_STATE.parsedBooks,targets=_imRepairTargets(rows);
+  const auto=document.getElementById('imOptAutoPages').checked;
+  const searched=new Map();
+  let paused=false;
+  _imShowStep('matching');
+  document.getElementById('imMatchingTotal').textContent=rows.length;
+  document.getElementById('imMatchingSub').textContent='기존 기록과 비교하고 있습니다.';
+  for(let i=0;i<rows.length;i++){
+    const b=targets[i], row=rows[i];
+    document.getElementById('imMatchingDone').textContent=i+1;
+    document.getElementById('imMatchingFill').style.width=((i+1)*100/rows.length)+'%';
+    if(!b || !kbNeeds(b) || kbPrimary(_imClassification(row)))continue;
+    if(kbMap(b).length){searched.set(b,_imClassFields(b));continue}
+    if(!auto || paused)continue;
+    const isbn=shelfKey(b)||shelfKey(row);
+    try {
+      if(isbn){
+        const hit=await kbLookup(isbn);
+        if(hit?.retry)paused=true;
+        if(hit?.item && shelfKey(hit.item)===isbn) searched.set(b,_imClassFields(hit.item));
+      } else if(row.author){
+        const hit=await _fetchBookFromWorker({title:row.title,author:row.author});
+        if(hit && _imNormalizeForMatch(hit.title)===_imNormalizeForMatch(row.title) &&
+           _imNormalizeForMatch(hit.author)===_imNormalizeForMatch(row.author) &&
+           (!b.publisher || !hit.publisher || b.publisher===hit.publisher)) searched.set(b,_imClassFields(hit));
+      }
+    } catch(e){ /* 검색 실패 시 파일의 진도는 보존 */ }
+    await new Promise(r=>setTimeout(r,180));
+  }
+  const fresh=_imRepairTargets(rows);
+  const edits=[];
+  let positions=0,genres=0;
+  rows.forEach((row,i)=>{
+    const b=fresh[i];
+    if(!b || b!==targets[i])return;
+    const patch=_imRepairPatch(b,{...row,...searched.get(b)});
+    if(!Object.keys(patch).length)return;
+    edits.push([b,patch]);
+    if(patch.currentPage!=null || patch.importProgressPct!=null)positions++;
+    if(patch.tags)genres++;
+  });
+  if(!kbCommit(edits)){_imShowStep('preview');showToast('저장하지 못했습니다. 서재와 저장 공간을 확인해 주세요.');return}
+  _imRefreshViews();
+  document.getElementById('imDoneDesc').innerHTML='<strong>'+edits.length+'권</strong>의 빈 정보를 보완했습니다.<br>진도 '+positions+'권 · 장르 '+genres+'권<br>변경 없음 '+(rows.length-edits.length)+'행 · 새 책 추가 없음'+(paused?'<br>도서 검색이 지연되어 파일에서 확인한 정보를 우선 반영했습니다.':'');
+  _imShowStep('done');
+}
+function _imRefreshViews(){
+  try { renderLibraryCards(); } catch(e){}
+  try { renderLogList(); } catch(e){}
+  try { renderAllStats(); } catch(e){}
+}
+function _imActivatePending(b){
+  if(b?.importProgressPct==null)return;
+  if(b.currentPage!=null || b.status!=='reading')delete b.importProgressPct;
+  else if(b.pages>0){b.currentPage=pctToPages(b.importProgressPct,b.pages);delete b.importProgressPct}
 }
 
 /* v1.10.0 — ISBN 파싱
@@ -57276,8 +57487,10 @@ function _imBuildPreview() {
       return;
     }
     const author = String(get('author') || '').trim();
-    const pages = _imParsePages(get('pages'));
-    const status = _imParseStatus(get('status'), defaultStatus);
+    const {pages,currentPage,percent} = _imReadProgress(get);
+    const partial = (currentPage>0 && (!pages || currentPage<pages)) || (percent>0 && percent<100 && currentPage==null);
+    const status = _imParseStatus(get('status'), partial && !get('dateEnd') ? 'reading' : defaultStatus);
+    const genre = _imGenreList(get('genre'));
     // 날짜 파싱 — 시작일/완독일 서로 연도 힌트 주고받기 (월만 적힌 경우 대비)
     const rawStart = get('dateStart');
     const rawEnd = get('dateEnd');
@@ -57291,7 +57504,7 @@ function _imBuildPreview() {
       dateStart = dateEnd;
     }
     const rating = _imParseRating(get('rating'));
-    const tags = _imParseTags(get('tags'));
+    const tags = kbIsGenre(String(get('tags')).trim()) ? [String(get('tags')).trim()] : _imParseTags(get('tags'));
     const note = String(get('note') || '').trim();
 
     // v1.10.0 — 외부 앱 메타데이터 받기 (자동 매칭 키)
@@ -57299,7 +57512,7 @@ function _imBuildPreview() {
     const publisher = _imParseText(get('publisher'), 60);
     const year = _imParseYear(get('year'));
 
-    parsed.push({ title, author, isbn, publisher, year, pages, status, dateStart, dateEnd, rating, tags, note, _rowIdx: idx + 2 });
+    parsed.push({ title, author, isbn, publisher, year, pages, currentPage, percent, genre, status, dateStart, dateEnd, rating, tags, note, _rowIdx: idx + 2 });
   });
 
   IM_STATE.parsedBooks = parsed;
@@ -57316,7 +57529,7 @@ function _imRenderPreview() {
 
   count.textContent = IM_STATE.parsedBooks.length;
 
-  const STATUS_LABEL = { done: '완독', reading: '독서중', wish: '위시' };
+  const STATUS_LABEL = { done: '완독', reading: '독서중', wish: '위시', dropped:'하차' };
   const shown = IM_STATE.parsedBooks.slice(0, 20);
   list.innerHTML = shown.map((b, i) => {
     const meta = [];
@@ -57326,7 +57539,12 @@ function _imRenderPreview() {
     meta.push(`<span class="im-badge">${STATUS_LABEL[b.status] || b.status}</span>`);
     if (b.dateEnd) meta.push(esc(b.dateEnd));
     if (b.rating !== null) meta.push(`★${b.rating}`);
-    if (b.pages) meta.push(`${b.pages}p`);
+    if(b.currentPage!=null && b.pages && b.currentPage>b.pages)meta.push('전체 쪽수 초과 · 진도 제외');
+    else if(b.currentPage!=null && b.status!=='wish' && b.status!=='done')meta.push(b.pages?`${b.currentPage} / ${b.pages}p`:`현재 ${b.currentPage}p`);
+    else if(b.percent!=null && b.status!=='wish' && b.status!=='done')meta.push((+b.percent.toFixed(2))+'%'+(b.pages?' · '+b.pages+'p':''));
+    else if(b.pages)meta.push(b.pages+'p');
+    const genre=kbPrimary(_imClassification(b))||b.genre?.[0];
+    if(genre)meta.push(esc(genre));
     if (b.isbn) meta.push(`<span class="im-badge" style="background:var(--c-surface-2);color:var(--c-muted);">ISBN</span>`);
     return `
       <div class="im-preview-item">
@@ -57357,6 +57575,7 @@ function _imRenderPreview() {
 /* ─── 실행 (BOOKS에 삽입) — v1.10.0에서 _imFinalize로 변경, 매칭 결과 적용 추가 ─── */
 async function _imFinalize() {
   // v1.9.1 — 진행 중 닫기 차단 + 페이지 이탈 경고
+  if(IM_STATE.finalizing)return;
   IM_STATE.finalizing = true;
   // X 버튼 시각적 비활성화
   const closeBtn = document.getElementById('imClose');
@@ -57374,7 +57593,8 @@ async function _imFinalize() {
   window.addEventListener('beforeunload', beforeUnloadHandler);
 
   try {
-    await _imFinalizeInner();
+    if(_imRepairMode())await _imRepairExisting();
+    else await _imFinalizeInner();
   } finally {
     // 어떤 경우에도 lock 해제
     IM_STATE.finalizing = false;
@@ -57432,6 +57652,9 @@ async function _imFinalizeInner() {
       if (!book.publisher && matched.publisher) book.publisher = matched.publisher;
       if (!book.year      && matched.year)      book.year      = matched.year;
       if (!book.isbn      && matched.isbn)      book.isbn      = matched.isbn;
+      if(shelfKey(book) && shelfKey(book)===shelfKey(matched)){
+        for(const [key,value] of Object.entries(_imClassFields(matched)))if(value && !book[key])book[key]=value;
+      }
     };
     if (didMatching && matchRes && matchRes.status !== 'skip') {
       try {
@@ -57467,7 +57690,7 @@ async function _imFinalizeInner() {
 
       await new Promise(r => setTimeout(r, 300));
     }
-    if (touchedAuto || (matchRes && matchRes.status === 'auto')) enriched++;
+
 
     const key = `${book.title.toLowerCase()}|${(book.author || '').toLowerCase()}`;
     const cleanIsbn = String(book.isbn || '').replace(/[-\s]/g, '');
@@ -57479,6 +57702,7 @@ async function _imFinalizeInner() {
     const palette = (typeof pickPalette === 'function')
       ? pickPalette(book.title + (book.author || ''))
       : 'ink';
+    if(touchedAuto || matchRes?.status==='auto')enriched++;
     newBooks.push({
       id: Date.now() + i,
       title: book.title,
@@ -57489,7 +57713,8 @@ async function _imFinalizeInner() {
       dateStart: book.dateStart || undefined,
       dateEnd: book.dateEnd || undefined,
       rating: (book.rating !== null && book.rating !== undefined) ? book.rating : undefined,
-      tags: book.tags || [],
+      ..._imPosition(book),
+      ..._imClassification(book),
       isbn: book.isbn || '',
       language: book.language || 'ko',
       coverUrl: book.coverUrl || '',
@@ -57506,16 +57731,22 @@ async function _imFinalizeInner() {
     added++;
   }
 
-  BOOKS.unshift(...newBooks);
-  try { STORE.set('books', BOOKS); } catch (e) {}
-  try { renderLibraryCards && renderLibraryCards(); } catch (e) {}
-  try { renderLogList && renderLogList(); } catch (e) {}
-  try { renderStats && renderStats(); } catch (e) {}
-
+  if(newBooks.length){
+    if(kbStale || STORE.set('books',[...newBooks,...BOOKS])===false){
+      _imShowStep('preview');showToast('저장하지 못했습니다. 다른 창과 저장 공간을 확인해 주세요.');return;
+    }
+    BOOKS.unshift(...newBooks);
+    _imRefreshViews();
+  }
   // 결과 화면
   const desc = document.getElementById('imDoneDesc');
   if (desc) {
     const parts = [`<strong>${added}권</strong>을 서재에 추가했어요`];
+    const positions=newBooks.filter(b=>b.status==='reading' && (b.currentPage!=null || b.importProgressPct!=null)).length;
+    const genres=newBooks.filter(b=>kbPrimary(b)).length;
+    if(added)parts.push('독서중 진도 '+positions+'권 · 장르 '+genres+'권 반영');
+    const unresolved=IM_STATE.parsedBooks.filter(b=>b.status==='reading' && b.currentPage!=null && b.pages>0 && b.currentPage>b.pages).length;
+    if(unresolved)parts.push('전체 쪽수를 넘은 진도 '+unresolved+'건은 반영하지 않았습니다.');
     if (enriched > 0) parts.push(`그중 <strong>${enriched}권</strong>은 메타데이터가 자동으로 채워졌어요`);
     if (dupe) parts.push(`중복 <strong>${dupe}권</strong>은 건너뛰었어요`);
     if (IM_STATE.skipped.length) parts.push(`오류 <strong>${IM_STATE.skipped.length}행</strong>은 건너뛰었어요`);
@@ -57526,6 +57757,8 @@ async function _imFinalizeInner() {
 
 /* ─── v1.10.0 · preview에서 Next 클릭 시 매칭 시작 ─── */
 async function _imStartMatching() {
+  if(IM_STATE.finalizing)return;
+  if(_imRepairMode()){await _imFinalize();return}
   const autoMatch = document.getElementById('imOptAutoPages')?.checked;
 
   if (!autoMatch) {
@@ -57640,7 +57873,7 @@ function _workerBookToCandidate(book) {
     priceList: (typeof book.priceList === 'number' && book.priceList > 0) ? book.priceList : null,
     language: book.language || 'ko',
     sideCover: shelfImageUrl(book.sideCover),   // v3.2
-    goodsSortNm: book.goodsSortNm || '',        // v4.0
+    ..._imClassFields(book),
     backCover: shelfImageUrl(book.backCover),   // v3.2
     source: 'worker_cache',
     sources: Array.isArray(book.sources) ? book.sources : [],
@@ -57785,7 +58018,7 @@ async function _imMatchOneBook(book) {
         title: book.title,
         author: book.author,
       });
-      if (workerBook && workerBook.isbn) {
+      if (workerBook && workerBook.isbn && (!shelfKey(book) || shelfKey(book)===shelfKey(workerBook))) {
         const candidate = _workerBookToCandidate(workerBook);
         // worker가 정확한 책 정보 줬으면 매칭 skip + 바로 적용
         return {
@@ -58118,7 +58351,7 @@ async function _imApplyCandidate(parsedBook, candidate, allResults) {
   if (!candidate) return parsedBook;
 
   // v1.10.0 — 페이지: best candidate(카카오)는 페이지 안 줌. allResults에서 별도 추출 (알라딘/구글).
-  let pages = candidate.pages || parsedBook.pages || 0;
+  let pages = parsedBook.pages || candidate.pages || 0;
   if ((!pages || pages <= 0) && Array.isArray(allResults)) {
     const pagesCand = _imExtractPagesCandidate(allResults, parsedBook);
     if (pagesCand) pages = pagesCand.pages;
@@ -58206,6 +58439,7 @@ async function _imApplyCandidate(parsedBook, candidate, allResults) {
 
   return {
     ...parsedBook,
+    ..._imClassFields(candidate),
     author:      parsedBook.author || candidate.author || '',
     publisher:   candidate.publisher || parsedBook.publisher || '',
     pages,
@@ -58383,7 +58617,7 @@ async function _imAutoFetchPages(books) {
       if (pages && pages > 0) {
         const target = BOOKS.find(x => x.id === b.id);
         if (target) {
-          target.pages = pages;
+          target.pages = pages; _imActivatePending(target);
           found++;
           // 10권마다 저장/리렌더
           if (found % 10 === 0) {
@@ -58452,20 +58686,22 @@ function _imDownloadTemplate() {
       'ISBN\n(없으면 패스\n자동 매칭 정확도 ↑)',
       '출판사\n(없으면 패스)',
       '출판연도\n(ex: 2020)',
-      '페이지\n(모르면 패스)',
+      '총 페이지\n(모르면 패스)',
       '상태\n(완독 / 독서중 / 위시)',
       '시작일\n(ex: 2025.01.15)',
       '완독일\n(ex: 2025.01.15)',
       '별점\n(0.5 단위, 1~5)',
       '태그 \n(ex: SF, 로맨스, 스릴러, 에세이 등)',
-      '메모'
+      '메모',
+      '현재 페이지\n(예: 125)',
+      '진도율 (%)\n(예: 40%)',
+      '장르\n(예: 한국소설)'
     ],
   ];
 
   const ws = XLSX.utils.aoa_to_sheet(data);
 
-  // 타이틀 행 병합 A1:L1 (12 컬럼)
-  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 11 } }];
+  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: data[1].length-1 } }];
 
   // 컬럼 너비 — 기존 9개 유지 + 새 3개(ISBN/출판사/출판연도) 끼워넣음
   ws['!cols'] = [
@@ -58480,7 +58716,8 @@ function _imDownloadTemplate() {
     { wch: 13.0 }, // 완독일
     { wch: 12.6 }, // 별점
     { wch: 33.8 }, // 태그
-    { wch: 33.8 }  // 메모
+    { wch: 33.8 }, // 메모
+    { wch: 17 }, { wch: 17 }, { wch: 22 }
   ];
 
   // 행 높이
@@ -58489,9 +58726,9 @@ function _imDownloadTemplate() {
     { hpt: 50 },  // 헤더 (2~3줄 줄바꿈)
   ];
 
-  // 스타일 적용 — A1 타이틀 + A2:L2 헤더 (12 컬럼)
+  // 제목과 열 머리글
   if (ws['A1']) ws['A1'].s = titleStyle;
-  ['A2','B2','C2','D2','E2','F2','G2','H2','I2','J2','K2','L2'].forEach(c => {
+  ['A2','B2','C2','D2','E2','F2','G2','H2','I2','J2','K2','L2','M2','N2','O2'].forEach(c => {
     if (ws[c]) ws[c].s = headerStyle;
   });
 
@@ -58776,7 +59013,7 @@ async function _bfStart() {
       if (opts.pages && (!b.pages || b.pages === 0)) {
         const r = await _enrichBookItem(b, 'pages');
         if (r && !b.pages) {
-          b.pages = r.value;
+          b.pages = r.value; _imActivatePending(b);
           cntPages++; touched = true;
           if (enrichExtras(b, r.matched)) touched = true;
         }
@@ -59104,7 +59341,7 @@ function _bdeApply() {
   //   다만 priceSource='manual'(사용자 수동 입력가)은 보호.
   const touchedFields = [];
   if (c.cover && c.cover !== book.coverUrl) { book.coverUrl = c.cover; touchedFields.push('표지'); }
-  if (c.pages && c.pages !== book.pages) { book.pages = c.pages; touchedFields.push('페이지'); }
+  if (c.pages && c.pages !== book.pages) { book.pages = c.pages; _imActivatePending(book); touchedFields.push('페이지'); }
   if (c.publisher && c.publisher !== book.publisher) { book.publisher = c.publisher; touchedFields.push('출판사'); }
   if (c.year && c.year !== book.year) { book.year = c.year; touchedFields.push('출판연도'); }
   // v3.2 — 판본(ISBN 체크섬 키) 변경 감지: 이전 판본의 책등·뒷표지는 제거
@@ -59175,7 +59412,7 @@ document.getElementById('bdeMiSave')?.addEventListener('click', () => {
   const pages = parseInt(document.getElementById('bdeMiPages')?.value, 10);
   const price = parseInt(document.getElementById('bdeMiPrice')?.value, 10);
   const touched = [];
-  if (pages > 0 && pages !== Number(book.pages)) { book.pages = pages; touched.push('페이지'); }
+  if (pages > 0 && pages !== Number(book.pages)) { book.pages = pages; _imActivatePending(book); touched.push('페이지'); }
   if (price > 0 && price !== Number(book.priceSales)) {
     book.priceSales = price;
     book.priceList = price;
@@ -59221,7 +59458,10 @@ if (dz) {
 document.getElementById('imBtnNext')?.addEventListener('click', () => {
   switch (IM_STATE.step) {
     case 'pick':   /* auto handled by _imHandleFile */ break;
-    case 'map':    _imBuildPreview(); _imShowStep('preview'); break;
+    case 'map':
+      if(IM_STATE.mapping.title==null){showToast('제목 열을 선택해 주세요.');return}
+      if(new Set(Object.values(IM_STATE.mapping)).size!==Object.keys(IM_STATE.mapping).length){showToast('같은 열을 두 번 연결했습니다. 열을 확인해 주세요.');return}
+      _imBuildPreview(); _imShowStep('preview'); break;
     case 'preview': _imStartMatching(); break;
     case "review":  _imFinalize(); break;  // 비동기지만 fire-and-forget OK (UI 업데이트는 함수 내부에서 처리)
     case 'done':   _imClose(); break;
@@ -59229,9 +59469,8 @@ document.getElementById('imBtnNext')?.addEventListener('click', () => {
 });
 document.getElementById('imBtnBack')?.addEventListener('click', () => {
   if (IM_STATE.step === 'preview') {
-    // 템플릿이면 pick, 아니면 map
-    const isTemplate = _imDetectTemplate(IM_STATE.headers);
-    _imShowStep(isTemplate ? 'pick' : 'map');
+    _imRenderMapUI();
+    _imShowStep('map');
   } else if (IM_STATE.step === 'map') {
     _imShowStep('pick');
   }
