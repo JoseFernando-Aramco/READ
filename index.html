@@ -8515,6 +8515,28 @@ html[data-theme="midnight"] #libShelf {
  #rcStory .rc-col>div{height:70px}
  #rcStory .rc-figure{font-size:46px}
 }
+/* 장르 리캡만 권수와 비율을 독립된 열로 정렬한다. */
+#rcStory .rc-genre-row{
+ display:grid;grid-template-columns:minmax(0,1fr) max-content 2.7em;
+ column-gap:10px;font-variant-numeric:tabular-nums;
+ padding-block:7px;padding-block:clamp(4px,2.5cqh - 7px,13px)
+}
+#rcStory .rc-genre-row span{max-width:none;display:flex;align-items:center;overflow-wrap:anywhere;word-break:keep-all}
+#rcStory .rc-genre-row i{flex:none}
+#rcStory .rc-genre-row b{max-width:none;white-space:nowrap;text-align:right}
+#rcStory .rc-genres .rc-note{border-top:1px solid var(--rule);padding-block:9px 4px}
+#rcStory[data-slide=genre] .rc-donut{width:clamp(106px,45cqh - 80px,230px)}
+@container (max-height:590px){
+ #rcStory[data-slide=genre] .rc-page{padding-block:5px;gap:9px}
+ #rcStory[data-slide=genre] h2{font-size:26px;margin-top:5px}
+ #rcStory .rc-genres{padding-block:5px}
+ #rcStory .rc-genres .rc-note{padding-block:6px 1px;font-size:12px}
+ #rcStory .rc-genre-row{font-size:14px}
+ #rcStory .rc-genre-row b{font-size:15px}
+ #rcStory[data-slide=genre] .rc-donut b{font-size:clamp(24px,6cqh,35px)}
+ #rcStory[data-slide=genre] .rc-donut div{font-size:12px}
+}
+
 
 .tab-bar .rc-tab-btn,.rc-banner{background:radial-gradient(ellipse at 88% 115%,#b96798,transparent 58%),linear-gradient(115deg,#20184b,#5e44b0);color:white}
 .toast-action-btn {
@@ -54962,7 +54984,7 @@ function _rcCalc(){
  const bestMCount=Math.max(...months),bestM=months.indexOf(bestMCount);
  const peak=sessions.filter(s=>Number(s.date.slice(5,7))===bestM+1);
  const bmAvgMin=peak.length?Math.round(peak.reduce((a,s)=>a+s.minutes,0)/new Set(peak.map(s=>s.date)).size):0;
- const gTop=Object.entries(gCounts).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([name,count])=>({name,count,pct:Math.round(100*count/done)}));
+ const gTop=Object.entries(gCounts).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name,count])=>({name,count,pct:Math.round(100*count/done)}));
  const weekdays=Array(7).fill(0);
  let streak=0,last=-2,start='',longest=0,span='';
  for(const day of [...dates].sort()){
@@ -55130,14 +55152,24 @@ function _rcBuildSections(d,{viewer}){
  if(genre){
    const top=d.gTop?.[0];
    if(top){
-     const colors=['#7751c1','#db779f','#efaa62','#d9cde0'];
-     let sum=0;
-     const list=d.gTop.slice(),other=d.done-list.reduce((a,g)=>a+g.count,0);
-     if(other)list.push({name:'기타·미분류',count:other,pct:Math.round(100*other/d.done)});
-     const stops=list.map((g,i)=>{const from=sum;sum+=g.count/d.done*100;return colors[i]+' '+from+'% '+sum+'%'}).join(',');
+     const colors=['#7751c1','#db779f','#efaa62','#46a59c','#6489d2'];
+     const list=d.gTop.map((g,i)=>({...g,color:colors[i]}));
+     const other=d.done-list.reduce((a,g)=>a+g.count,0);
+     if(other>0)list.push({name:'기타·미분류',count:other,pct:Math.round(100*other/d.done),color:'#d9cde0'});
+     let count=0;
+     const stops=list.map(g=>{
+       const from=100*count/d.done;
+       count+=g.count;
+       return g.color+' '+from+'% '+(100*count/d.done)+'%';
+     }).join(',');
+     const legend=list.map(g=>`<div class="rc-row rc-genre-row" role="listitem">
+       <span><i style="background:${g.color}"></i>${E(g.name)}</span>
+       <b>${fmt(g.count)}권</b><b>${g.pct?g.pct+'%':'&lt;1%'}</b>
+     </div>`).join('');
      add('genre','rose',head('가장 많이 읽은 장르',E(genre))+
-       `<div class="rc-donut" style="background:conic-gradient(${stops})"><div><b>${top.pct}%</b>전체 완독 중</div></div>`+
-       rows(list.map((g,i)=>['<i style="background:'+colors[i]+'"></i>'+E(g.name),fmt(g.count)+'권　'+g.pct+'%']),'완독한 책의 대표 장르 기준입니다.'));
+       `<div class="rc-donut" style="background:conic-gradient(${stops})"><div><b>${top.pct?top.pct+'%':'&lt;1%'}</b>전체 완독 중</div></div>
+       <div class="rc-panel rc-genres"><div role="list" aria-label="장르별 완독 권수와 비율">${legend}</div>
+       <p class="rc-note">완독한 책의 대표 장르 기준입니다.</p></div>`);
    }else add('genre','rose',head('가장 많이 읽은 장르',E(genre)));
  }
  if(!viewer&&(d.droppedN||d.retriedDone)){
