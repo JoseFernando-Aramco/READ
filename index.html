@@ -13332,7 +13332,7 @@ input.ts-input[type="time"]::-webkit-date-and-time-value {
 #ctModal .iqRow{min-width:0}
 #ctModal #ctSubmit:active{opacity:.85}
 
-/* ═══════════ 엑셀에서 가져오기 모달 ═══════════ */
+/* ═══════════ 독서 기록 가져오기 모달 ═══════════ */
 .im-backdrop {
   position: fixed; inset: 0;
   background: rgba(15, 17, 23, 0.65);
@@ -13366,6 +13366,46 @@ input.ts-input[type="time"]::-webkit-date-and-time-value {
   overflow: hidden;
 }
 .im-modal.open .im-card { transform: scale(1); }
+#imModal .im-card{border-radius:22px;max-height:min(91dvh,900px)}
+#imModal .im-step{padding:28px 20px 15px;overscroll-behavior:contain}
+#imModal .im-head{margin-bottom:16px;padding-bottom:0;border:0}
+#imModal .im-ttl{font-size:18px;letter-spacing:-.045em}
+#imModal .im-desc{font-size:13px;line-height:1.6;word-break:keep-all}
+#imModal [data-step="pick"]{padding:38px 20px 24px}
+#imModal .im-dropzone{border:1px dashed var(--c-border);background:var(--c-surface-2);border-radius:16px;padding:27px 10px;gap:6px}
+#imModal .im-dz-main{font-size:15px;color:var(--c-text)}
+#imModal .im-template-row{border:0;padding:0;margin-top:24px;background:transparent}
+#imModal .im-template-ttl{font-size:13px}
+#imModal .im-template-btn{border-radius:14px}
+#imModal .im-footer{padding:12px 18px max(16px,env(safe-area-inset-bottom))}
+#imModal .im-btn-primary,#imModal .im-btn-ghost{border-radius:24px;min-height:46px}
+#imModal .im-preview{padding:0;gap:0;max-height:28dvh}
+#imModal .im-preview-item{background:none;padding:11px 3px;border-radius:0;border-bottom:1px solid var(--c-border);gap:4px}
+#imModal .im-preview-ttl{font-size:14px}
+#imModal .im-preview-meta{font-size:12px;line-height:1.55;margin-top:4px;color:var(--c-label)}
+#imModal .im-opt-row{background:transparent;padding:0 2px;margin:12px 0 0}
+#imModal .im-opt{font-size:13px;min-height:32px;margin:0!important}
+#imModal .im-opt input{flex-shrink:0}
+#imModal .im-opt-status[hidden]{display:none}
+#imCounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:13px 0;background:var(--c-surface-2);border-radius:15px;margin-top:14px;color:var(--c-label);font-size:12px}
+#imCounts div+div{border-left:1px solid var(--c-border)}
+#imCounts strong{display:block;font-size:18px;color:var(--c-text);margin-bottom:3px;font-variant-numeric:tabular-nums}
+#imBreakdown:not(:empty),#imFileMsg:not(:empty){margin-top:10px;color:var(--c-label);font-size:12px;line-height:1.6;text-align:center;word-break:keep-all}
+#imUnknown:not(:empty){background:var(--c-surface-2);padding:12px;border-radius:12px;font-size:12px;line-height:1.55;text-align:left;margin-top:10px}
+#imUnknown label{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-top:7px}
+#imUnknown span{overflow-wrap:anywhere}
+#imUnknown select{max-width:50%;font-size:16px;background:var(--c-surface);color:var(--c-text);border:1px solid var(--c-border);border-radius:8px;padding:6px}
+#imSheets{display:grid;gap:9px}
+#imSheets button{overflow-wrap:anywhere}
+#imModal .im-map-list select{max-width:60%}
+#imModal .im-preview-meta{word-break:keep-all}
+#imModal .im-preview{scrollbar-width:thin;scroll-snap-type:y proximity}
+#imModal .im-preview-item{scroll-snap-align:start}
+#imModal .im-map-item select{font-size:16px}
+#imModal .im-opt{word-break:keep-all}
+#imModal .im-step[data-step="preview"]{padding-bottom:10px}
+#imModal #imPreviewList{max-height:min(28dvh,216px)}
+
 #imModal:not(.repair-entry) .im-repair-entry,
 #imModal.repair-entry [data-step="pick"] .im-head:not(.im-repair-entry),
 #imModal.repair-entry .im-template-row,
@@ -24637,8 +24677,8 @@ body.sayu-active #pane-sayu{ background:transparent; }
         <button class="settings-row" id="importRow">
           <div class="settings-row-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-download"/></svg></div>
           <div class="settings-row-main">
-            <div class="settings-row-ttl">엑셀에서 가져오기</div>
-            <div class="settings-row-sub">대용량 독서 기록 한 번에</div>
+            <div class="settings-row-ttl">독서 기록 가져오기</div>
+            <div class="settings-row-sub">엑셀·CSV 파일 자동 인식</div>
           </div>
           <div class="settings-row-right arrow">›</div>
         </button>
@@ -26239,12 +26279,17 @@ body.sayu-active #pane-sayu{ background:transparent; }
   </div>
 </div>
 
-<!-- ═══════════ 엑셀에서 가져오기 모달 ═══════════ -->
+<!-- ═══════════ 독서 기록 가져오기 모달 ═══════════ -->
 <div class="im-backdrop" id="imBackdrop"></div>
 <div class="im-modal" id="imModal" aria-hidden="true">
   <div class="im-card">
     <button class="im-close" id="imClose" aria-label="닫기">✕</button>
 
+    <div class="im-step" data-step="sheets" style="display:none">
+      <div class="im-head"><div class="im-ttl">가져올 시트 선택</div>
+      <div class="im-desc">책 목록이 여러 개입니다. 한 번에 한 시트씩 가져올 수 있습니다.</div></div>
+      <div id="imSheets"></div>
+    </div>
     <!-- Step 1: 파일 선택 -->
     <div class="im-step" data-step="pick">
       <div class="im-head im-repair-entry">
@@ -26252,18 +26297,18 @@ body.sayu-active #pane-sayu{ background:transparent; }
         <div class="im-desc">이전에 가져온 파일을 다시 선택해 주세요.<br>서재에 있는 책의 빈 정보만 채웁니다.</div>
       </div>
       <div class="im-head">
-        <div class="im-icon"><svg class="ic ic-2xl" aria-hidden="true"><use href="#i-download"/></svg></div>
-        <div class="im-ttl">엑셀에서 가져오기</div>
-        <div class="im-desc">기존에 쓰시던 엑셀/CSV 파일을 그대로 업로드하세요.<br/>컬럼 자동 매칭 후 미리보기로 확인할 수 있어요.</div>
+        <div class="im-ttl">독서 기록 가져오기</div>
+        <div class="im-desc">내보낸 파일을 그대로 선택해 주세요.<br>기록을 확인한 뒤 서재에 추가할 수 있습니다.</div>
       </div>
 
       <label class="im-dropzone" id="imDropzone">
         <input type="file" id="imFileInput" accept=".xlsx,.xls,.csv" hidden>
         <svg class="ic ic-2xl" aria-hidden="true"><use href="#i-upload"/></svg>
-        <div class="im-dz-main">파일을 끌어다 놓거나 탭해서 선택</div>
+        <div class="im-dz-main">독서 기록 파일 선택</div>
         <div class="im-dz-sub">.xlsx · .xls · .csv 지원</div>
       </label>
 
+      <div role="status" id="imFileMsg"></div>
       <div class="im-repair-entry im-repair-alt">
         <div class="im-ttl">원본 파일이 없으신가요?</div>
         <div class="im-desc">서재 전체에서 장르가 없는 책을 찾습니다.<br>읽던 쪽수는 원본 파일이 있어야 복구할 수 있습니다.</div>
@@ -26271,8 +26316,8 @@ body.sayu-active #pane-sayu{ background:transparent; }
       </div>
       <div class="im-template-row">
         <div class="im-template-txt">
-          <div class="im-template-ttl">처음이시거나 정리된 양식을 원하신다면</div>
-          <div class="im-template-sub">keepbook 템플릿을 받아서 채워 쓰세요</div>
+          <div class="im-template-ttl">직접 작성하려면</div>
+          <div class="im-template-sub">킵북 양식을 사용할 수 있습니다.</div>
         </div>
         <button type="button" class="im-template-btn" id="imTemplateBtn">
           <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>
@@ -26284,8 +26329,8 @@ body.sayu-active #pane-sayu{ background:transparent; }
     <!-- Step 2: 컬럼 매핑 (템플릿 아닐 때만) -->
     <div class="im-step" data-step="map" style="display:none;">
       <div class="im-head">
-        <div class="im-ttl">컬럼 연결하기</div>
-        <div class="im-desc">엑셀의 어떤 컬럼이 어떤 정보인지 알려주세요.<br/>자동으로 추측한 내용은 확인 후 바꿀 수 있어요.</div>
+        <div class="im-ttl">항목 확인</div>
+        <div class="im-desc">파일의 열과 서재 항목이 맞는지 확인해 주세요.</div>
       </div>
       <div class="im-map-list" id="imMapList"></div>
     </div>
@@ -26296,13 +26341,17 @@ body.sayu-active #pane-sayu{ background:transparent; }
         <div class="im-ttl im-repair-copy">보완할 책 미리보기</div>
         <div class="im-desc im-repair-copy" id="imRepairSummary"></div>
         <div class="im-ttl im-import-copy">미리보기</div>
-        <div class="im-desc im-import-copy"><span id="imPreviewCount">0</span>권을 확인했습니다. 열 연결을 수정하려면 이전을 누르세요.</div>
+        <div class="im-desc im-import-copy">서재에 추가할 책 <strong id="imPreviewCount">0</strong>권</div>
+        <div class="im-import-copy">
+          <div id="imCounts"></div><div id="imBreakdown"></div>
+        </div>
+        <div id="imUnknown"></div>
       </div>
       <div class="im-preview" id="imPreviewList"></div>
       <div class="im-opt-row">
         <label class="im-opt">
           <input type="checkbox" id="imOptSkipDupe" checked>
-          <span>ISBN 또는 제목과 저자가 같은 책 건너뛰기</span>
+          <span>이미 등록한 책 건너뛰기</span>
         </label>
         <label class="im-opt im-repair-toggle" style="margin-top:8px">
           <input type="checkbox" id="imRepairOnly">
@@ -26310,8 +26359,8 @@ body.sayu-active #pane-sayu{ background:transparent; }
         </label>
         <div id="imRepairHint" hidden style="margin:6px 0 10px 24px;color:var(--c-muted);font-size:12px;line-height:1.55"></div>
         <label class="im-opt" style="margin-top:8px;">
-          <input type="checkbox" id="imOptAutoPages" checked>
-          <span>메타데이터 자동 찾기 <span id="imAutoPagesHint" style="color:var(--c-muted); font-weight:400;">(표지·페이지수·ISBN 등)</span></span>
+          <input type="checkbox" id="imOptAutoPages">
+          <span>온라인 도서 정보 검색 <span id="imAutoPagesHint" style="color:var(--c-muted); font-weight:400;">(표지·쪽수·장르)</span></span>
         </label>
         <!-- v1.4.x — 기본 상태 (status 컬럼이 비었거나 인식 불가일 때만 적용) -->
         <div class="im-opt-status" style="margin-top:12px;">
@@ -56764,7 +56813,7 @@ const FAIRY_SUPPORT_URL = 'https://fairy.hada.io/@keepbook';
 })();
 
 /* ═══════════════════════════════════════════════════════════
-   엑셀에서 가져오기 (Import)
+   독서 기록 가져오기 (Import)
    ═══════════════════════════════════════════════════════════ */
 
 // READ 필드 정의 — 키는 BOOKS 스키마, 라벨은 UI 표시용
@@ -56786,12 +56835,18 @@ const IM_FIELDS = [
   { key: 'rating',    label: '별점',     required: false },
   { key: 'tags',      label: '태그',     required: false },
   { key: 'note',      label: '메모',     required: false },
+  { key: 'created',   label: '등록일', required:false },
+  { key: 'stopped',   label: '중단일', required:false },
+  { key: 'format',    label: '매체', required:false },
 ];
 
 // 한국어 헤더명 heuristic — 엑셀 컬럼명 → READ 필드 자동 추측
 const IM_HEADER_HINTS = {
-  title:     ['제목', '책제목', '책', '도서명', '도서', 'title', 'name', '책이름', '서명'],
-  author:    ['저자', '글쓴이', '지은이', '작가', 'author', 'writer'],
+  created:['생성일','등록일','추가일','date added','created at'],
+  stopped:['중단일','독서 중단일','하차일','date stopped','abandoned date'],
+  format:['매체','도서 형태','책 종류','book type','format','binding'],
+  title:     ['책 제목','book title','도서 제목','제목', '책제목', '책', '도서명', '도서', 'title', 'name', '책이름', '서명'],
+  author:    ['authors','저자명','저자', '글쓴이', '지은이', '작가', 'author', 'writer'],
   isbn:      ['isbn', 'isbn13', 'isbn-13', 'isbn10', 'isbn-10', 'isbn/uid', '국제표준도서번호', '도서번호'],
   publisher: ['출판사', '발행처', 'publisher', '출판', '출간사'],
   year:      ['출판연도', '출간연도', '발행연도', '발간연도', '연도', 'year published', 'original publication year', 'pubyear', 'year', '발행년'],
@@ -56799,11 +56854,11 @@ const IM_HEADER_HINTS = {
   progress:  ['진도','진도율','진행률','진행율','독서진행율','독서 진행률','독서율','독서량%','읽은 비율','독서 진도','독서 진도율','진척률','퍼센트','progress','progress%','reading progress','reading percentage','독서 진행도','진행도','진행 상황','진행%','읽은%','독서률','percent','percentage','percent read','percentage read','% read'],
   genre:     ['장르','카테고리','분야','책 분류','도서 분류','도서 장르','분류명','장르명','도서 카테고리','genre','genres','category','categories','subject','goodsSortNm','categoryName'],
   pages:     ['총 페이지','전체 페이지','총 페이지 수','전체 페이지 수','전체 쪽수','총 쪽수','총 분량','총쪽','전체쪽','total pages','page count','total page','페이지', '쪽수', '분량', '페이지수', '페이지 수', 'pages', 'page', 'p', 'number of pages'],
-  status:    ['상태','독서 상태','읽기 상태', '분류', '구분', 'status', 'exclusive shelf', 'read status'],
-  dateStart: ['시작일', '시작', '시작날짜', '시작 날짜', 'start', '읽기시작', '독서시작', '개시'],
-  dateEnd:   ['완독일', '완독', '완독날짜', '완독 날짜', '다읽은날', '다 읽은 날', '종료일', '종료', '끝', '끝난날',
+  status:    ['reading status','독서상태','상태','독서 상태','읽기 상태', '분류', '구분', 'status', 'exclusive shelf', 'read status'],
+  dateStart: ['독서 시작일','date started','start date','started reading','시작일', '시작', '시작날짜', '시작 날짜', 'start', '읽기시작', '독서시작', '개시'],
+  dateEnd:   ['독서 종료일','end date','finish date','date finished','완독일', '완독', '완독날짜', '완독 날짜', '다읽은날', '다 읽은 날', '종료일', '종료', '끝', '끝난날',
               '독료', '독료일', 'end', 'finish', 'read', '읽은날', '읽은 날', 'date read', 'last date read'],
-  rating:    ['별점', '평점', '점수', 'rating', 'score', 'stars', 'my rating', 'star rating'],
+  rating:    ['star ratings','별점', '평점', '점수', 'rating', 'score', 'stars', 'my rating', 'star rating'],
   tags:      ['태그', 'tag', 'tags', 'bookshelves', 'moods'],
   note:      ['메모', '감상', '리뷰', '후기', '한줄평', '코멘트', 'note', 'memo', 'review', 'comment', 'my review', 'private notes'],
 };
@@ -56835,9 +56890,15 @@ function _imOpen(repair=false) {
     parsedBooks: [], skipped: [], matchResults: [], step: 'pick',
   };
   IM_STATE.repairOnly=repair===true;
+  document.getElementById('imFileMsg').textContent='';
+  document.getElementById('imFileInput').disabled=false;
+  document.getElementById('imGenreOnly').disabled=false;
+  document.getElementById('imOptSkipDupe').checked=true;
+  document.getElementById('imOptAutoPages').checked=IM_STATE.repairOnly;
+  document.querySelectorAll('#imStatusToggle button').forEach(btn=>btn.classList.toggle('active',btn.dataset.status==='wish'));
   document.getElementById('imModal').classList.toggle('repair-entry',IM_STATE.repairOnly);
   document.getElementById('imRepairOnly').checked=IM_STATE.repairOnly;
-  document.querySelector('#imDropzone .im-dz-main').textContent=IM_STATE.repairOnly?'기존 엑셀·CSV 파일 선택':'파일을 끌어다 놓거나 탭해서 선택';
+  document.querySelector('#imDropzone .im-dz-main').textContent=IM_STATE.repairOnly?'기존 엑셀·CSV 파일 선택':'독서 기록 파일 선택';
   _imSyncMode();
   _imShowStep('pick');
   document.getElementById('imBackdrop').classList.add('open');
@@ -56847,7 +56908,7 @@ function _imOpen(repair=false) {
 }
 function _imClose() {
   // v1.9.1 — _imFinalize 진행 중엔 닫기 차단 (API 낭비 + 데이터 손실 방지)
-  if (IM_STATE.finalizing) {
+  if (IM_STATE.finalizing || IM_STATE.matching) {
     // 사용자에게 알림
     try {
       const subEl = document.getElementById('imMatchingSub');
@@ -56860,6 +56921,8 @@ function _imClose() {
     return;
   }
   IM_STATE.file=null;
+  IM_STATE.sheets=[]; IM_STATE.rawRows=[]; IM_STATE.parsedBooks=[]; IM_STATE.matchResults=[];
+  document.getElementById('imSheets').replaceChildren();
   document.getElementById('imBackdrop').classList.remove('open');
   document.getElementById('imModal').classList.remove('open');
   document.getElementById('imModal').setAttribute('aria-hidden', 'true');
@@ -56869,7 +56932,7 @@ function _imClose() {
 function _imShowStep(step) {
   IM_STATE.step = step;
   if(step==='pick')IM_STATE.genreOnly=false;
-  document.querySelector('#imModal .im-footer').style.display=step==='pick' && IM_STATE.repairOnly?'none':'';
+  document.querySelector('#imModal .im-footer').style.display=step==='pick'?'none':'';
   document.querySelectorAll('#imModal .im-step').forEach(el => {
     el.style.display = (el.dataset.step === step) ? '' : 'none';
   });
@@ -56885,6 +56948,8 @@ function _imUpdateButtons() {
   back.style.display = '';
   back.textContent='이전';
   switch (IM_STATE.step) {
+    case 'sheets':
+      next.style.display='none';back.textContent='다른 파일';break;
     case 'pick':
       next.textContent = '다음';
       next.disabled = !IM_STATE.rawRows.length;
@@ -56898,7 +56963,8 @@ function _imUpdateButtons() {
     case 'preview':
       next.textContent = _imRepairMode() ? "빈 진도·장르 보완" : `${IM_STATE.parsedBooks.length}권 가져오기`;
       if(IM_STATE.genreOnly)next.textContent='빈 장르 보완';
-      back.textContent=IM_STATE.repairOnly && !IM_STATE.genreOnly?'열 수정':'이전';
+      else if(!_imRepairMode() && !IM_STATE.parsedBooks.length)next.textContent='추가할 책 없음';
+      back.textContent=IM_STATE.genreOnly?'이전':'열 수정';
       next.disabled = _imRepairMode() ? !IM_STATE.repairCount : !IM_STATE.parsedBooks.length;
       back.style.display = '';
       break;
@@ -56930,70 +56996,204 @@ function _imUpdateButtons() {
 }
 
 /* ─── 파일 처리 ─── */
-async function _imHandleFile(file) {
-  if (!file) return;
-  try {
-    IM_STATE.file = file;
-
-    // v1.10.0 — CSV는 직접 UTF-8 파싱 (XLSX 라이브러리의 string 모드가 한글을 byte 변환 시 깨버림).
-    //   XLSX 파일만 라이브러리에 의존.
-    const isCSV = /\.csv$/i.test(file.name || '') || file.type === 'text/csv';
-    let rows;
-    if (isCSV) {
-      let text = await file.text();
-      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1); // BOM 제거
-      rows = _imParseCSV(text);
-    } else {
-      if (typeof XLSX === 'undefined') {
-        showToast('엑셀 라이브러리 로드 실패 · 네트워크 확인');
-        return;
+// Match structure and values only. File names and the exporting app are not part of the UI.
+const _imKey = s=>_imNormalizeHeader(String(s??'').normalize('NFKC')).replace(/[_\-:·*]/g,'');
+function _imProfile(headers,group=[]) {
+  const h=headers.map(_imKey), has=(...v)=>v.every(x=>h.includes(x));
+  if(has('제목','작가','독서상태','생성일','독서시작일','독서종료일','독서중단일'))return 'bookjuk';
+  if(has('bookid','title','author','exclusiveshelf','myrating'))return 'goodreads';
+  if(has('title','authors','isbn/uid','readstatus','moods'))return 'storygraph';
+  const grouped=group[0] && group[15] && group.every((v,i)=>!v || i===0 || (i>=15 && (i-15)%4===0));
+  const log=/^(readperiod|readingperiod|독서기간|읽은기간|읽기기간)$/.test(h[15]);
+  if(h.length>=19 && /^(제목|도서명|책제목|도서제목|책이름|title)$/.test(h[0]) && /^isbn/.test(h[8])
+    && (grouped || (log && /^(collections|컬렉션|모음|책장)$/.test(h[12])))
+    && (log || /^(readstatus|readingstatus|독서상태|읽기상태|상태)$/.test(h[14])))return 'bookmory';
+  return 'table';
+}
+function _imDecode(bytes) {
+  if(bytes[0]===255&&bytes[1]===254)return new TextDecoder('utf-16le').decode(bytes);
+  if(bytes[0]===254&&bytes[1]===255)return new TextDecoder('utf-16be').decode(bytes);
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+  catch{return new TextDecoder('euc-kr',{fatal:true}).decode(bytes)}
+}
+function _imTable(text) {
+  if(text.includes('\0'))throw Error('binary');
+  const lines=text.split(/\r?\n/,12);
+  const hints=new Set(Object.values(IM_HEADER_HINTS).flat().map(_imKey));
+  const weight=d=>Math.max(...lines.map(line=>{
+    const fields=line.slice(0,8000).split(d);
+    const known=fields.filter(v=>hints.has(_imKey(v.replace(/^"|"$/g,'')))).length;
+    return known*1000+Math.min(999,fields.length);
+  }));
+  const delimiter=[',','\t',';'].sort((a,b)=>weight(b)-weight(a))[0];
+  return _imParseCSV(text,delimiter);
+}
+function _imWorkbook(bytes){
+  if(typeof XLSX==='undefined')throw Error('xlsx');
+  const wb=XLSX.read(bytes,{type:'array',cellDates:true});
+  return wb.SheetNames.map(name=>{
+    const sheet=wb.Sheets[name];
+    if(!sheet || !sheet['!ref'])return null;
+    const range=XLSX.utils.decode_range(sheet['!ref']);
+    if((range.e.r+1)*(range.e.c+1)>4000000)throw Error('large');
+    for(const key of Object.keys(sheet)){
+      const cell=sheet[key];
+      if(cell?.t==='n' && /[%％]/.test(cell.w||''))sheet[key]={t:'s',v:(cell.v*100)+'%'};
+    }
+    return {name,rows:XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',blankrows:false})};
+  }).filter(x=>x?.rows.length);
+}
+function _imIdentify(table){
+  const {rows}=table;
+  const labels=new Set(Object.values(IM_HEADER_HINTS).flat().map(_imKey));
+  const titles=new Set(IM_HEADER_HINTS.title.map(_imKey));
+  let idx=0,score=0,profile='table';
+  rows.slice(0,20).forEach((r,i)=>{
+    const h=r.map(_imKey);
+    const type=_imProfile(r,rows[i-1]);
+    const n=new Set(h.filter(k=>labels.has(k))).size+(h.some(k=>titles.has(k))?8:0)+(type!=='table'?40:0);
+    if(n>score){idx=i;score=n;profile=type}
+  });
+  const headers=rows[idx].map(c=>String(c??'').trim());
+  return {...table,idx,score,profile,headers,book:headers.some(x=>titles.has(_imKey(x)))&&rows.length>idx+1};
+}
+function _imSafeDate(v,hint){
+  const str=String(v??'').trim();
+  const us=str.match(/^(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b/);
+  let d;
+  if(us){
+    const dayFirst=+us[1]>12 || (IM_STATE.dayFirst && +us[2]<=12);
+    d=us[3]+'-'+us[dayFirst?2:1].padStart(2,'0')+'-'+us[dayFirst?1:2].padStart(2,'0');
+  }else d=_imParseDate(typeof v==='string'?v.replace(/\.\s+/g,'.'):v,hint);
+  if(!d)return '';
+  const date=new Date(d+'T00:00:00Z');
+  return !isNaN(date) && date.toISOString().slice(0,10)===d ? d : '';
+}
+function _imBookmory(headers,rows,others){
+  const notes=new Map(),counts=new Map();
+  const key=v=>String(v??'').normalize('NFKC').trim().toLowerCase();
+  rows.forEach(r=>counts.set(key(r[0]),1+(counts.get(key(r[0]))||0)));
+  for(const sheet of others){
+    const title=key(sheet.name.match(/\((.+)\)\s*$/)?.[1]);
+    if(!title || counts.get(title)!==1 || sheet.book)continue;
+    const i=sheet.rows.slice(0,6).findIndex(r=>r.some(x=>/^(contents?|내용|노트내용|메모내용|본문)$/.test(_imKey(x))));
+    if(i<0)continue;
+    const c=sheet.rows[i].findIndex(x=>/^(contents?|내용|노트내용|메모내용|본문)$/.test(_imKey(x)));
+    const texts=sheet.rows.slice(i+1).filter(r=>String(r[c]??'').trim()).map(r=>{
+      const page=r.find(x=>/^(?:p\.\s*\d+|\d+쪽)$/i.test(String(x).trim()));
+      return (page?page+' · ':'')+String(r[c]).trim();
+    });
+    if(texts.length){notes.set(title,texts);IM_STATE.noteSheets++}
+  }
+  for(const row of rows){
+    for(let j=15;j<headers.length;j+=4){
+      const match=String(row[j]||'').match(/\b(\d{1,2})\/(\d{1,2})\/\d{4}/);
+      if(match && +match[1]>12)IM_STATE.dayFirst=true;
+    }
+  }
+  const start=headers.length;
+  headers.push('독서 시작일','독서 종료일','평점','메모','태그');
+  for(const row of rows){
+    const logs=[],comments=[];
+    for(let j=15;j<start;j+=4){
+      const period=String(row[j]||'').trim();
+      const [a,b]=period.split(/[~～–]|\s+-\s+/);
+      const rating=_imParseRating(row[j+1])||null;
+      const comment=String(row[j+2]??'').trim();
+      if(comment)comments.push(comment);
+      if(period || rating || comment){
+        const dateStart=_imSafeDate(a),dateEnd=_imSafeDate(b);
+        if((a?.trim()&&!dateStart)||(b?.trim()&&!dateEnd))IM_STATE.dateWarnings++;
+        logs.push({dateStart,dateEnd,rating});
       }
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array', cellDates: true });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      // 엑셀에서 100%는 숫자 1로 저장된다. 퍼센트 서식의 단위를 유지한다.
-      for(const key of Object.keys(sheet)){
-        const cell=sheet[key];
-        if(cell?.t==='n' && /[%％]/.test(cell.w||''))sheet[key]={t:'s',v:(cell.v*100)+'%'};
+    }
+    const last=logs.pop()||{};
+    row.imEarlier=logs.filter(x=>x.dateEnd && (!x.dateStart||x.dateStart<=x.dateEnd));
+    const body=[...comments,...(notes.get(key(row[0]))||[])].join('\n\n');
+    row[start]=last.dateStart||'';row[start+1]=last.dateEnd||'';
+    row[start+2]=last.rating||'';row[start+3]=body;row[start+4]=[row[11],row[12]].filter(Boolean).join(',');
+  }
+  return {title:0,author:1,publisher:5,year:6,isbn:8,format:9,pages:10,status:14,dateStart:start,dateEnd:start+1,rating:start+2,note:start+3,tags:start+4};
+}
+function _imUseSheet(sheet){
+  const state=IM_STATE;
+  state.profile=sheet.profile;
+  state.dayFirst=false;state.noteSheets=0;state.dateWarnings=0;
+  state.headers=[...sheet.headers];
+  state.rawRows=sheet.rows.slice(sheet.idx+1).filter(r=>r.some(v=>String(v??'').trim())).map(r=>r.slice());
+  state.firstRow=sheet.idx+2;
+  state.statusChoices=new Map();
+  state.matchResults=[];
+  const other=state.sheets.filter(s=>s!==sheet);
+  let map=_imAutoMap(state.headers);
+  if(state.profile==='bookmory'){
+    const fixed=_imBookmory(state.headers,state.rawRows,other);
+    const extra=Object.fromEntries(Object.entries(map).filter(([k,i])=>['currentPage','progress','genre'].includes(k)&&i<15&&!Object.values(fixed).includes(i)));
+    map={...fixed,...extra};
+  }
+  if(state.profile==='bookjuk'){
+    const keys=state.headers.map(_imKey);
+    for(const [key,label] of Object.entries({title:'제목',author:'작가',status:'독서상태',created:'생성일',dateStart:'독서시작일',dateEnd:'독서종료일',stopped:'독서중단일'}))map[key]=keys.indexOf(label);
+  }
+  if(state.profile==='goodreads'){
+    const idx=state.headers.findIndex(h=>_imKey(h)==='isbn13');
+    if(idx>=0)map.isbn=idx;
+  }
+  if(state.repairOnly)for(const k of ['note','rating','dateStart','dateEnd','year','created','stopped','format'])delete map[k];
+  state.mapping=map;
+  state.otherSheets=other.length-state.noteSheets;
+  document.getElementById('imRepairOnly').checked=state.repairOnly;
+  _imSyncMode();
+  const exact=k=>map[k]!=null && IM_HEADER_HINTS[k].some(h=>_imKey(h)===_imKey(state.headers[map[k]]));
+  const reliable=Object.values(map).every(i=>state.headers.filter(h=>_imKey(h)===_imKey(state.headers[i])).length===1);
+  const safe=(reliable||state.profile==='bookmory')&&map.title!=null && new Set(Object.values(map)).size===Object.keys(map).length &&
+    (state.profile!=='table'||(exact('title')&&['author','isbn','status','dateEnd','currentPage','genre'].some(exact)));
+  if(safe){
+    _imBuildPreview();
+    _imShowStep('preview');
+  }else{
+    _imRenderMapUI();
+    _imShowStep('map');
+  }
+}
+async function _imHandleFile(file){
+  if(!file || IM_STATE.finalizing || IM_STATE.scanning)return;
+  const state=IM_STATE;
+  const msg=document.getElementById('imFileMsg');
+  const pick=document.getElementById('imFileInput');
+  const alt=document.getElementById('imGenreOnly');
+  state.scanning=true;state.file=file;
+  msg.textContent='독서 기록을 확인하고 있습니다…';
+  pick.disabled=alt.disabled=true;
+  try{
+    await new Promise(r=>setTimeout(r,32));
+    if(file.size>32*1024*1024)throw Error('large');
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    if(state!==IM_STATE||state.file!==file)return;
+    const binary=(bytes[0]===0x50&&bytes[1]===0x4b)||(bytes[0]===0xd0&&bytes[1]===0xcf);
+    const tables=binary?_imWorkbook(bytes):[{name:'',rows:_imTable(_imDecode(bytes))}];
+    state.sheets=tables.filter(t=>t.rows.length).map(_imIdentify);
+    const found=state.sheets.filter(s=>s.book);
+    const choices=found.length?found:state.sheets.filter(s=>s.rows.length>1);
+    if(!choices.length)throw Error('empty');
+    msg.textContent='';
+    if(choices.length>1){
+      const box=document.getElementById('imSheets');
+      box.replaceChildren();
+      for(const s of choices){
+        const btn=document.createElement('button');btn.type='button';btn.className='im-btn-ghost';
+        btn.textContent=s.name+' · '+(s.rows.length-s.idx-1)+'행';
+        btn.onclick=()=>_imUseSheet(s);
+        box.append(btn);
       }
-      rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: false });
-    }
-
-    if(IM_STATE.file!==file)return;
-    if (!rows.length) { showToast('시트가 비어있어요'); return; }
-
-    // 헤더 행 탐지 (병합된 타이틀/안내 행 건너뛰고 진짜 헤더 찾기)
-    const headerIdx = _imFindHeaderRow(rows);
-    IM_STATE.headers = (rows[headerIdx] || []).map(h => String(h || '').trim());
-    IM_STATE.rawRows = rows.slice(headerIdx + 1);
-
-    // 모든 컬럼이 비어있는 행 제거
-    IM_STATE.rawRows = IM_STATE.rawRows.filter(r => r.some(c => String(c).trim()));
-
-    // 헤더 자동 매핑
-    IM_STATE.mapping = _imAutoMap(IM_STATE.headers);
-    if(IM_STATE.repairOnly){
-      for(const k of ['note','rating','dateStart','dateEnd','year'])delete IM_STATE.mapping[k];
-    }
-
-    // 템플릿 여부 자동 판정
-    const isTemplate = _imDetectTemplate(IM_STATE.headers) && IM_STATE.mapping.title!=null;
-    document.getElementById('imRepairOnly').checked=IM_STATE.repairOnly;
-    _imSyncMode();
-    const m=IM_STATE.mapping;
-    const repairMapped=IM_STATE.repairOnly && m.title!=null && (m.isbn!=null || m.author!=null) &&
-      (m.currentPage!=null || m.progress!=null || m.genre!=null) &&
-      new Set(Object.values(m)).size===Object.keys(m).length;
-    if (isTemplate || repairMapped) {
-      _imBuildPreview();
-      _imShowStep('preview');
-    } else {
-      _imRenderMapUI();
-      _imShowStep('map');
-    }
-  } catch (err) {
-    console.error('[import] 파일 처리 실패:', err);
-    showToast('파일을 읽지 못했어요. xlsx·xls·csv 만 지원해요');
+      _imShowStep('sheets');
+    }else _imUseSheet(choices[0]);
+  }catch(e){
+    if(state!==IM_STATE||state.file!==file)return;
+    msg.textContent=({large:'파일이 너무 큽니다. 여러 파일로 나눠 주세요.',empty:'가져올 기록이 없습니다. 제목이 있는 행을 확인해 주세요.',xlsx:'엑셀 도구를 불러오지 못했습니다. 연결을 확인해 주세요.'})[e.message]||'파일을 읽을 수 없습니다. 내보낸 엑셀 또는 CSV 파일을 선택해 주세요.';
+  }finally{
+    state.scanning=false;
+    if(state===IM_STATE)pick.disabled=alt.disabled=false;
   }
 }
 
@@ -57012,7 +57212,7 @@ function _imNormalizeHeader(raw) {
  * RFC 4180 기반: 따옴표 안의 콤마·줄바꿈·이스케이프된 따옴표 처리.
  * 반환: 행의 배열, 각 행은 셀(문자열)의 배열.
  */
-function _imParseCSV(text) {
+function _imParseCSV(text,delimiter=',') {
   const rows = [];
   let row = [];
   let cur = '';
@@ -57030,7 +57230,7 @@ function _imParseCSV(text) {
     } else {
       if (c === '"') {
         inQuote = true;
-      } else if (c === ',') {
+      } else if (c === delimiter) {
         row.push(cur); cur = '';
       } else if (c === '\r') {
         // CRLF의 CR — 다음에 LF 오면 같이 처리, 아니면 줄 끝
@@ -57043,6 +57243,7 @@ function _imParseCSV(text) {
       }
     }
   }
+  if(inQuote)throw Error('csv');
   // 마지막 셀/행 처리
   if (cur.length > 0 || row.length > 0) {
     row.push(cur);
@@ -57051,46 +57252,6 @@ function _imParseCSV(text) {
 
   // 빈 행 제거
   return rows.filter(r => r.some(cell => String(cell).trim().length > 0));
-}
-
-function _imFindHeaderRow(rows) {
-  const allKeywords = Object.values(IM_HEADER_HINTS).flat().map(_imNormalizeHeader);
-  let bestIdx = 0;
-  let bestScore = -1;
-
-  for (let i = 0; i < Math.min(rows.length, 15); i++) {
-    const row = rows[i] || [];
-    const filledCount = row.filter(c => String(c).trim()).length;
-    // 1셀만 찬 행은 거의 확실히 병합된 타이틀/안내 — 건너뛰기
-    if (filledCount < 2) continue;
-
-    // 키워드 매칭 점수
-    let kwScore = 0;
-    row.forEach(c => {
-      const n = _imNormalizeHeader(c);
-      if (!n) return;
-      if (allKeywords.some(k => n === k.toLowerCase())) kwScore += 5;
-      else if (allKeywords.some(k => n.includes(k.toLowerCase()))) kwScore += 2;
-    });
-
-    const score = filledCount + kwScore;
-    if (score > bestScore) {
-      bestScore = score;
-      bestIdx = i;
-    }
-  }
-  return bestIdx;
-}
-
-function _imDetectTemplate(headers) {
-  // 정규화 후 우리 라벨과 정확 매칭되는 개수로 판정
-  const labels = IM_FIELDS.map(f => _imNormalizeHeader(f.label));
-  let match = 0;
-  for (const h of headers) {
-    const n = _imNormalizeHeader(h);
-    if (labels.includes(n)) match++;
-  }
-  return match >= 4;  // 9개 중 4개 이상 매칭되면 템플릿으로 간주
 }
 
 function _imAutoMap(headers) {
@@ -57139,7 +57300,7 @@ function _imAutoMap(headers) {
 function _imRenderMapUI() {
   const list = document.getElementById('imMapList');
   if (!list) return;
-  const fields=IM_STATE.repairOnly ? IM_FIELDS.filter(f=>!['note','rating','dateStart','dateEnd','year'].includes(f.key)) : IM_FIELDS;
+  const fields=IM_STATE.repairOnly ? IM_FIELDS.filter(f=>!['note','rating','dateStart','dateEnd','year','created','stopped','format'].includes(f.key)) : IM_FIELDS;
   list.innerHTML = fields.map(f => {
     const selectedIdx = (IM_STATE.mapping[f.key] !== undefined) ? IM_STATE.mapping[f.key] : -1;
     const options = [`<option value="-1">(사용 안 함)</option>`]
@@ -57286,20 +57447,6 @@ function _imParseRating(v) {
   return Math.max(0, Math.min(5, Math.round(n * 10) / 10));
 }
 
-function _imParseStatus(v, defaultStatus = 'done') {
-  if (!v) return defaultStatus;
-  const s = String(v).trim().toLowerCase();
-  // 순서 중요: wish > reading > done 검사 (substring 충돌 방지)
-  // 예: 'to-read'에 'read'가 포함돼서 done으로 잘못 매칭되는 문제 회피
-  // 'currently-reading'도 'read' 때문에 done으로 새던 버그 동일하게 해결
-  const ORDER = ['dropped','wish', 'reading', 'done'];
-  for (const key of ORDER) {
-    const keywords = IM_STATUS_MAP[key] || [];
-    if (keywords.some(k => s.includes(k.toLowerCase()))) return key;
-  }
-  return defaultStatus;
-}
-
 // 총 분량과 현재 위치를 분리한다. 퍼센트는 도서 매칭 후 총 쪽수가 확정된 시점에 환산한다.
 function _imReadProgress(get) {
   const clean=v=>String(v??'').normalize('NFKC').replace(/(\d),(?=\d{3}(?:\D|$))/g,'$1').trim();
@@ -57367,11 +57514,13 @@ function _imSyncMode(){
   document.getElementById('imRepairHint').textContent=IM_STATE.genreOnly
     ? '서재의 분류 정보를 먼저 사용합니다. 필요한 경우 ISBN 또는 제목과 저자로 장르를 검색합니다. 진도는 변경하지 않습니다.'
     : '진도는 독서중인 책에만 반영합니다. 새 책을 추가하거나 기존 기록을 덮어쓰지 않습니다.';
-  if(IM_STATE.step==='preview')_imRenderPreview();
   document.querySelector('#imModal .im-opt-status').hidden=repair;
+  if(IM_STATE.step==='preview'){
+    if(IM_STATE.genreOnly)_imRenderPreview();else _imBuildPreview();
+  }
   document.getElementById('imOptSkipDupe').closest('label').style.display=repair?'none':'';
   document.getElementById('imRepairHint').hidden=!repair;
-  document.getElementById('imAutoPagesHint').textContent=repair?'(장르 보완)':'(표지·총 페이지·ISBN·장르 등)';
+  document.getElementById('imAutoPagesHint').textContent=repair?'(장르 보완)':'(표지·쪽수·장르)';
   _imUpdateButtons();
 }
 // 기존 서재는 명확하게 한 권으로 확인된 경우에만 변경한다. 같은 파일 안의 중복도 보류한다.
@@ -57434,7 +57583,12 @@ document.getElementById('imGenreOnly').addEventListener('click',()=>{
   _imShowStep('preview');
 });
 document.getElementById('imOptAutoPages').addEventListener('change',()=>{
-  if(IM_STATE.step==='preview' && _imRepairMode())_imSyncMode();
+  if(IM_STATE.step==='preview'){
+    if(_imRepairMode())_imSyncMode();else _imSummary();
+  }
+});
+document.getElementById('imOptSkipDupe').addEventListener('change',()=>{
+  if(IM_STATE.step==='preview')_imBuildPreview();
 });
 function _imRepairPreview(list,warn){
   const rows=IM_STATE.parsedBooks,targets=_imRepairTargets(rows);
@@ -57599,61 +57753,141 @@ function _imParseTags(v) {
 }
 
 /* ─── 미리보기용 파싱 ─── */
-function _imBuildPreview() {
-  const parsed = [];
-  const skipped = [];
-  const map = IM_STATE.mapping;
-
-  if (map.title === undefined) {
-    showToast('제목 컬럼을 선택해주세요');
-    _imShowStep('map');
-    return;
+function _imParseStatus(v, fallback='done'){
+  const s=String(v??'').normalize('NFKC').toLowerCase().replace(/[\s_!?.’'\-]/g,'');
+  if(!s)return fallback;
+  for(const [key,list] of Object.entries(IM_STATUS_MAP)){
+    if(list.some(x=>x.replace(/[\s_!?.’'\-]/g,'')===s))return key;
   }
-
-  // v1.4.x — 사용자가 선택한 기본 상태 (status 컬럼 비었거나 인식 불가일 때 적용)
-  const defaultStatusBtn = document.querySelector('#imStatusToggle button.active');
-  const defaultStatus = defaultStatusBtn?.dataset.status || 'done';
-
-  IM_STATE.rawRows.forEach((row, idx) => {
-    const get = (k) => (map[k] !== undefined) ? row[map[k]] : '';
-    const title = String(get('title') || '').trim();
-    if (!title) {
-      skipped.push({ row: idx + 2, reason: '제목 비어있음' });
-      return;
+  if(/^(읽은책|읽은|읽었어요|다읽었어요|다읽은책|다읽었음|완독한책|ive(?:already)?readitall|finishedreading|alreadyread|readit|已读)$/.test(s))return 'done';
+  if(/^(그만읽었어요|읽기를중단했어요|중단했어요|읽다만책|읽다가그만둔책|중단한책|중단한|읽다멈춘책|독서중단|중단함|읽기중단|읽다만|포기한책|포기했어요|stoppedreading|stopped|gaveup|igaveup|didntfinish|onhold|paused)$/.test(s))return 'dropped';
+  if(/^(읽고있어요|읽고있는책|읽는중인책|읽는중이에요|현재읽는책|currentlyreading|imreading|imreadingit|readingnow|started)$/.test(s))return 'reading';
+  if(/^(읽고싶은책|읽고싶어요|읽고싶다|읽기전인책|읽을예정인책|읽기예정|읽고싶은도서|tbr|wanttoreadit|iwanttoread(?:it)?|iwanttoreadthisbook|wishlist|unread|notstarted|notread|owned)$/.test(s))return 'wish';
+  return fallback;
+}
+const _imIdentity=b=>[b.title,b.author].map(x=>String(x||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()).join('|');
+function _imCopies(){
+  const ids=new Set(),names=new Map();
+  const add=b=>{
+    const id=shelfKey(b)||String(b.isbn||'').replace(/[-\s]/g,'');
+    const name=_imIdentity(b);
+    const set=names.get(name)||new Set();
+    const duplicate=!!(id && ids.has(id)) || (set.size>0 && (!id || set.has('')));
+    if(id)ids.add(id);
+    set.add(id);names.set(name,set);
+    return duplicate;
+  };
+  BOOKS.forEach(add);
+  return add;
+}
+function _imAssemble(parsed){
+  const state=IM_STATE, skip=document.getElementById('imOptSkipDupe').checked;
+  state.duplicates=0;
+  if(_imRepairMode()||!skip)return parsed;
+  const seen=_imCopies(),newRows=[],first=new Map();
+  for(const b of parsed){
+    const key=_imIdentity(b),old=first.get(key);
+    if(!seen(b)){first.set(key,b);newRows.push(b);continue}
+    // A second dated completion can represent a separate read. Never change a book already on the shelf.
+    const sameEdition=old && ((shelfKey(old)&&shelfKey(old)===shelfKey(b)) ||
+      (!old.isbn&&!b.isbn&&b.author&&b.publisher&&old.publisher===b.publisher));
+    if(sameEdition && old.status==='done' && b.status==='done' && !b.rereads.length &&
+       old.dateEnd && b.dateEnd && old.dateEnd!==b.dateEnd &&
+       !old.rereads.some(r=>r.dateEnd===b.dateEnd) && old.format===b.format &&
+       (old.dateEnd<(b.dateStart||b.dateEnd) || b.dateEnd<(old.dateStart||old.dateEnd))){
+      const [latest,earlier]=b.dateEnd>old.dateEnd?[b,old]:[old,b];
+      const reads=[...old.rereads,{dateStart:earlier.dateStart||earlier.dateEnd,dateEnd:earlier.dateEnd,rating:earlier.rating,format:earlier.format}].sort((x,y)=>x.dateEnd.localeCompare(y.dateEnd));
+      const note=[...new Set([earlier.note,latest.note].filter(Boolean))].join('\n\n');
+      Object.assign(old,latest,{rereads:reads,note});
+    }else state.duplicates++;
+  }
+  return newRows;
+}
+function _imSummary(){
+  const s=IM_STATE,books=s.parsedBooks;
+  const stats=[['wish','위시'],['reading','독서중'],['done','완독'],['dropped','하차']];
+  const grid=document.getElementById('imCounts');
+  grid.innerHTML=stats.map(([k,v])=>`<div><strong>${books.filter(b=>b.status===k).length.toLocaleString()}</strong>${v}</div>`).join('');
+  const info=[],again=books.reduce((n,b)=>n+b.rereads.length,0);
+  if(again)info.push('재독 '+again+'회');
+  const notes=books.filter(b=>b.note).length;
+  if(notes)info.push('메모 '+notes+'권');
+  if(s.duplicates)info.push('중복 제외 '+s.duplicates+'권');
+  if(s.otherSheets)info.push('다른 시트 '+s.otherSheets+'개 제외');
+  if(s.invalidDates)info.push('날짜 확인 필요 '+s.invalidDates+'건');
+  if(s.noteSheets)info.push('노트 시트는 책 메모에 포함');
+  if(s.profile==='bookmory' && s.rawRows.some(r=>r.some((v,i)=>i>=18 && (i-18)%4===0 && i<s.headers.length-5 && v)))info.push('독서 시간은 제외');
+  if(s.profile==='bookjuk' && s.mapping.currentPage==null && s.mapping.progress==null && books.some(b=>b.status==='reading'))info.push('파일에 진도 정보 없음');
+  if(books.length>=50&&!document.getElementById('imOptAutoPages').checked)info.push('표지 등은 설정에서 나중에 채울 수 있습니다.');
+  document.getElementById('imBreakdown').textContent=info.join(' · ');
+  const box=document.getElementById('imUnknown');
+  box.replaceChildren();
+  if(s.unknown.size){
+    const caption=document.createElement('div');
+    caption.textContent='확인되지 않은 독서 상태는 선택 전까지 제외합니다.';
+    box.append(caption);
+    for(const [name,n] of Array.from(s.unknown).slice(0,30)){
+      const lbl=document.createElement('label'),sel=document.createElement('select');
+      const cap=document.createElement('span');
+      cap.textContent=name+' · '+n+'권';
+      for(const [id,title] of [['','건너뛰기'],...stats])sel.add(new Option(title,id));
+      sel.value=s.statusChoices.get(name)||'';
+      sel.onchange=()=>{s.statusChoices.set(name,sel.value);_imBuildPreview()};
+      lbl.append(cap,sel);box.append(lbl);
     }
-    const author = String(get('author') || '').trim();
-    const {pages,currentPage,percent} = _imReadProgress(get);
-    const partial = (currentPage>0 && (!pages || currentPage<pages)) || (percent>0 && percent<100 && currentPage==null);
-    const status = _imParseStatus(get('status'), partial && !get('dateEnd') ? 'reading' : defaultStatus);
-    const genre = _imGenreList(get('genre'));
-    // 날짜 파싱 — 시작일/완독일 서로 연도 힌트 주고받기 (월만 적힌 경우 대비)
-    const rawStart = get('dateStart');
-    const rawEnd = get('dateEnd');
-    const yearFromStart = _imExtractYear(rawStart);
-    const yearFromEnd = _imExtractYear(rawEnd);
-    let dateStart = _imParseDate(rawStart, yearFromEnd);
-    let dateEnd = _imParseDate(rawEnd, yearFromStart);
-    // 시작일 없이 완독일만 있는 경우 → 시작일 = 완독일 (당일 완독으로 처리)
-    // 엑셀 정리형 유저 대부분이 "완독한 날짜"만 적어서 로그·시즌 그룹화가 깨지는 걸 방지
-    if (status === 'done' && !dateStart && dateEnd) {
-      dateStart = dateEnd;
+  }
+  document.querySelector('#imModal .im-opt-status').hidden=!s.missing;
+  document.querySelector('#imModal .im-opt-status-hint').textContent='상태가 비어 있는 '+s.missing+'권에 적용합니다.';
+}
+function _imBuildPreview() {
+  const state=IM_STATE, map=state.mapping, parsed=[],skipped=[];
+  if(map.title==null){_imShowStep('map');return}
+  const fallback=document.querySelector('#imStatusToggle button.active')?.dataset.status||'wish';
+  state.unknown=new Map();state.missing=0;state.invalidDates=state.dateWarnings||0;
+  state.rawRows.forEach((row,idx)=>{
+    const get=k=>map[k]==null?'':row[map[k]]??'';
+    const title=String(get('title')).trim(),num=idx+(state.firstRow||2);
+    if(!title){skipped.push({row:num,reason:'제목 없음'});return}
+    const author=String(get('author')).trim();
+    const {pages,currentPage,percent}=_imReadProgress(get);
+    const partial=(currentPage>0&&(!pages||currentPage<pages))||(percent>0&&percent<100&&currentPage==null);
+    const rawStart=get('dateStart'),rawEnd=get('dateEnd');
+    let dateStart=_imSafeDate(rawStart,_imExtractYear(rawEnd)),dateEnd=_imSafeDate(rawEnd,_imExtractYear(rawStart));
+    const stopped=_imSafeDate(get('stopped')),created=_imSafeDate(get('created'));
+    if((rawStart&&!dateStart)||(rawEnd&&!dateEnd)||(get('stopped')&&!stopped))state.invalidDates++;
+    if(dateStart && dateEnd && dateEnd<dateStart){state.invalidDates++;dateStart=''}
+    const raw=String(get('status')).trim();
+    let status=_imParseStatus(raw,'');
+    if(!status && raw){
+      state.unknown.set(raw,(state.unknown.get(raw)||0)+1);
+      status=state.statusChoices.get(raw);
+      if(!status){skipped.push({row:num,reason:'상태 미확인'});return}
     }
-    const rating = _imParseRating(get('rating'));
-    const tags = kbIsGenre(String(get('tags')).trim()) ? [String(get('tags')).trim()] : _imParseTags(get('tags'));
-    const note = String(get('note') || '').trim();
-
-    // v1.10.0 — 외부 앱 메타데이터 받기 (자동 매칭 키)
-    const isbn = _imParseIsbn(get('isbn'));
-    const publisher = _imParseText(get('publisher'), 60);
-    const year = _imParseYear(get('year'));
-
-    parsed.push({ title, author, isbn, publisher, year, pages, currentPage, percent, genre, status, dateStart, dateEnd, rating, tags, note, _rowIdx: idx + 2 });
+    if(!status){
+      if(stopped)status='dropped';
+      else if(dateEnd)status='done';
+      else if(partial||dateStart)status='reading';
+      else {status=fallback;state.missing++}
+    }
+    const format=/오디오|audio/i.test(get('format'))?'audio':/전자|e[- ]?book|digital/i.test(get('format'))?'ebook':'paper';
+    const droppedAt=stopped||(status==='dropped'?dateEnd:'');
+    if(status!=='done')dateEnd='';
+    if(status==='wish')dateStart='';
+    const rating=_imParseRating(get('rating'))||null;
+    const tags=kbIsGenre(String(get('tags')).trim())?[String(get('tags')).trim()]:_imParseTags(get('tags'));
+    const genre=_imGenreList(get('genre'));
+    let note=String(get('note')).trim();
+    if(state.profile==='goodreads'&&map.note!=null&&['myreview','privatenotes'].includes(_imKey(state.headers[map.note]))){
+      note=state.headers.flatMap((h,i)=>['myreview','privatenotes'].includes(_imKey(h))&&row[i]?[String(row[i]).trim()]:[]).join('\n\n');
+    }
+    const isbn=_imParseIsbn(get('isbn')),publisher=_imParseText(get('publisher'),60),year=_imParseYear(get('year'));
+    const rereads=(row.imEarlier||[]).map(r=>({...r,format}));
+    parsed.push({title,author,isbn,publisher,year,pages,currentPage,percent,genre,status,dateStart,dateEnd,rating,tags,note,format,created,droppedAt,rereads,_rowIdx:num});
   });
-
-  IM_STATE.parsedBooks = parsed;
-  IM_STATE.skipped = skipped;
-
+  state.parsedBooks=_imAssemble(parsed);
+  state.skipped=skipped;
   _imRenderPreview();
+  _imUpdateButtons();
 }
 
 function _imRenderPreview() {
@@ -57662,7 +57896,9 @@ function _imRenderPreview() {
   const warn = document.getElementById('imWarnList');
   if (!list || !count) return;
 
+  document.getElementById('imUnknown').replaceChildren();
   if(_imRepairMode())return _imRepairPreview(list,warn);
+  _imSummary();
   count.textContent = IM_STATE.parsedBooks.length;
 
   const STATUS_LABEL = { done: '완독', reading: '독서중', wish: '위시', dropped:'하차' };
@@ -57674,6 +57910,8 @@ function _imRenderPreview() {
     if (b.year) meta.push(String(b.year));
     meta.push(`<span class="im-badge">${STATUS_LABEL[b.status] || b.status}</span>`);
     if (b.dateEnd) meta.push(esc(b.dateEnd));
+    if (b.droppedAt) meta.push(esc(b.droppedAt));
+    if (b.rereads?.length) meta.push('재독 '+b.rereads.length+'회');
     if (b.rating !== null) meta.push(`★${b.rating}`);
     if(b.currentPage!=null && b.pages && b.currentPage>b.pages)meta.push('전체 쪽수 초과 · 진도 제외');
     else if(b.currentPage!=null && b.status!=='wish' && b.status!=='done')meta.push(b.pages?`${b.currentPage} / ${b.pages}p`:`현재 ${b.currentPage}p`);
@@ -57700,8 +57938,8 @@ function _imRenderPreview() {
 
   if (IM_STATE.skipped.length) {
     warn.style.display = '';
-    const lines = IM_STATE.skipped.slice(0, 10).map(s => `${s.row}행: ${s.reason}`);
-    const extra = IM_STATE.skipped.length > 10 ? ` 외 ${IM_STATE.skipped.length - 10}건` : '';
+    const lines = IM_STATE.skipped.slice(0, 6).map(s => `${s.row}행 · ${s.reason}`);
+    const extra = IM_STATE.skipped.length > 6 ? ` 외 ${IM_STATE.skipped.length - 6}건` : '';
     warn.innerHTML = `${IM_STATE.skipped.length}개 행 건너뜀${extra}<br/>${lines.join('<br/>')}`;
   } else {
     warn.style.display = 'none';
@@ -57746,13 +57984,7 @@ async function _imFinalize() {
 async function _imFinalizeInner() {
   const skipDupe = document.getElementById('imOptSkipDupe')?.checked;
   // v1.10.0 — 중복 체크: 제목+저자 + ISBN 양쪽으로. 옛 import의 깨진 책 + 새 import 충돌 방지
-  const existingKeys = new Set(
-    BOOKS.map(b => `${String(b.title || '').trim().toLowerCase()}|${String(b.author || '').trim().toLowerCase()}`)
-  );
-  const existingIsbns = new Set(
-    BOOKS.map(b => String(b.isbn || '').replace(/[-\s]/g, '')).filter(Boolean)
-  );
-
+  const duplicate=_imCopies();
   // v1.9.1 — 매칭 진행됐다면 누락 항목도 자동 보강 (Jason 요구: 200권 등록 시 한 번에 다 채우기)
   //   매칭 안 한 사용자(autoMatch off)는 보강도 안 함. matchResults가 있는 경우만 시도.
   const didMatching = IM_STATE.matchResults && IM_STATE.matchResults.some(r => r);
@@ -57765,7 +57997,7 @@ async function _imFinalizeInner() {
     if (subEl) subEl.textContent = '메타데이터 보강 중이에요. 닫지 말고 잠시 기다려주세요';
   }
 
-  let added = 0, dupe = 0, enriched = 0;
+  let added = 0, dupe = IM_STATE.duplicates||0, enriched = 0;
   const newBooks = [];
   for (let i = 0; i < IM_STATE.parsedBooks.length; i++) {
     const b = IM_STATE.parsedBooks[i];
@@ -57828,13 +58060,7 @@ async function _imFinalizeInner() {
     }
 
 
-    const key = `${book.title.toLowerCase()}|${(book.author || '').toLowerCase()}`;
-    const cleanIsbn = String(book.isbn || '').replace(/[-\s]/g, '');
-    const isDupTitle = skipDupe && existingKeys.has(key);
-    const isDupIsbn = skipDupe && cleanIsbn && existingIsbns.has(cleanIsbn);
-    if (isDupTitle || isDupIsbn) { dupe++; continue; }
-    existingKeys.add(key);
-    if (cleanIsbn) existingIsbns.add(cleanIsbn);
+    if(skipDupe && duplicate(book)){dupe++;continue}
     const palette = (typeof pickPalette === 'function')
       ? pickPalette(book.title + (book.author || ''))
       : 'ink';
@@ -57861,7 +58087,13 @@ async function _imFinalizeInner() {
       priceList: book.priceList || null,
       priceSource: book.priceSource || null,
       isLifeBook: false,
-      rereads: [],
+      rereads: book.rereads||[],
+      format: book.format||'paper',
+      ...(book.created?{createdAt:book.created}:{}),
+      ...(book.status==='dropped'&&book.droppedAt?{dropped:{
+        at:book.droppedAt, atPage:book.currentPage||0, reasons:[], customReasons:[],
+        note:'', rating:book.rating, wouldRetry:false, history:[]
+      }}:{}),
       readingNote: book.note || '',
     });
     added++;
@@ -57885,7 +58117,7 @@ async function _imFinalizeInner() {
     if(unresolved)parts.push('전체 쪽수를 넘은 진도 '+unresolved+'건은 반영하지 않았습니다.');
     if (enriched > 0) parts.push(`그중 <strong>${enriched}권</strong>은 메타데이터가 자동으로 채워졌어요`);
     if (dupe) parts.push(`중복 <strong>${dupe}권</strong>은 건너뛰었어요`);
-    if (IM_STATE.skipped.length) parts.push(`오류 <strong>${IM_STATE.skipped.length}행</strong>은 건너뛰었어요`);
+    if (IM_STATE.skipped.length) parts.push(`확인 필요 <strong>${IM_STATE.skipped.length}행</strong>은 건너뛰었어요`);
     desc.innerHTML = parts.join('<br/>');
   }
   _imShowStep('done');
@@ -57893,7 +58125,7 @@ async function _imFinalizeInner() {
 
 /* ─── v1.10.0 · preview에서 Next 클릭 시 매칭 시작 ─── */
 async function _imStartMatching() {
-  if(IM_STATE.finalizing)return;
+  if(IM_STATE.finalizing||IM_STATE.matching)return;
   if(_imRepairMode()){await _imFinalize();return}
   const autoMatch = document.getElementById('imOptAutoPages')?.checked;
 
@@ -57913,6 +58145,7 @@ async function _imStartMatching() {
   document.getElementById('imMatchingSub').textContent = '검색 시작...';
 
   try {
+    IM_STATE.matching=true;
     await _imAutoMatchAll(IM_STATE.parsedBooks, (p) => {
       document.getElementById('imMatchingDone').textContent = p.done;
       document.getElementById('imMatchingFill').style.width = ((p.done / p.total) * 100).toFixed(1) + '%';
@@ -57923,12 +58156,14 @@ async function _imStartMatching() {
       document.getElementById('imMatchingSub').textContent = subParts.length ? subParts.join(' · ') : '검색 중...';
     });
   } catch (e) {
+    IM_STATE.matching=false;
     console.warn('[im-finalize] matching error', e);
     showToast('매칭 중 오류 — 정보 없이 진행해요');
     await _imFinalize();
     return;
   }
 
+  IM_STATE.matching=false;
   // 모호한 책 있나?
   const hasAmbig = IM_STATE.matchResults.some(r => r && r.status === 'ambiguous');
 
@@ -59620,7 +59855,7 @@ document.getElementById('imBtnBack')?.addEventListener('click', () => {
     }
     _imRenderMapUI();
     _imShowStep('map');
-  } else if (IM_STATE.step === 'map') {
+  } else if (IM_STATE.step === 'map' || IM_STATE.step==='sheets') {
     _imShowStep('pick');
   }
 });
@@ -59630,7 +59865,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-/* 설정에서 "엑셀에서 가져오기" 행 클릭 → 모달 */
+/* 설정에서 "독서 기록 가져오기" 행 클릭 → 모달 */
 (function wireImportRow() {
   document.getElementById('imRepairRow').addEventListener('click',()=>{
     closeSettings();
