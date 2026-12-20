@@ -13366,6 +13366,17 @@ input.ts-input[type="time"]::-webkit-date-and-time-value {
   overflow: hidden;
 }
 .im-modal.open .im-card { transform: scale(1); }
+#imModal:not(.repair-entry) .im-repair-entry,
+#imModal.repair-entry [data-step="pick"] .im-head:not(.im-repair-entry),
+#imModal.repair-entry .im-template-row,
+#imModal.repair-entry .im-repair-toggle,
+#imModal.repair-mode .im-import-copy,
+#imModal:not(.repair-mode) .im-repair-copy { display:none }
+#imModal .im-repair-alt { text-align:center; border-top:1px solid var(--c-border); margin-top:20px; padding-top:18px }
+#imModal .im-repair-alt .im-ttl { font-size:14px }
+#imGenreOnly { width:100%; margin-top:14px }
+#imModal.repair-entry [data-step="pick"] { padding:40px 20px 22px }
+#imModal.repair-entry .im-dz-main { font-size:14px }
 .im-close {
   position: absolute;
   top: 14px; right: 14px;
@@ -24631,6 +24642,14 @@ body.sayu-active #pane-sayu{ background:transparent; }
           </div>
           <div class="settings-row-right arrow">›</div>
         </button>
+        <button class="settings-row" id="imRepairRow">
+          <div class="settings-row-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-books"/></svg></div>
+          <div class="settings-row-main">
+            <div class="settings-row-ttl">기존 책 진도·장르 보완</div>
+            <div class="settings-row-sub">이미 가져온 책의 빈 정보만 채우기</div>
+          </div>
+          <div class="settings-row-right arrow">›</div>
+        </button>
         <button class="settings-row" id="backfillRow">
           <div class="settings-row-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-refresh-cw"/></svg></div>
           <div class="settings-row-main">
@@ -26228,6 +26247,10 @@ body.sayu-active #pane-sayu{ background:transparent; }
 
     <!-- Step 1: 파일 선택 -->
     <div class="im-step" data-step="pick">
+      <div class="im-head im-repair-entry">
+        <div class="im-ttl">기존 책 진도·장르 보완</div>
+        <div class="im-desc">이전에 가져온 파일을 다시 선택해 주세요.<br>서재에 있는 책의 빈 정보만 채웁니다.</div>
+      </div>
       <div class="im-head">
         <div class="im-icon"><svg class="ic ic-2xl" aria-hidden="true"><use href="#i-download"/></svg></div>
         <div class="im-ttl">엑셀에서 가져오기</div>
@@ -26241,6 +26264,11 @@ body.sayu-active #pane-sayu{ background:transparent; }
         <div class="im-dz-sub">.xlsx · .xls · .csv 지원</div>
       </label>
 
+      <div class="im-repair-entry im-repair-alt">
+        <div class="im-ttl">원본 파일이 없으신가요?</div>
+        <div class="im-desc">서재 전체에서 장르가 없는 책을 찾습니다.<br>읽던 쪽수는 원본 파일이 있어야 복구할 수 있습니다.</div>
+        <button type="button" class="im-btn-ghost" id="imGenreOnly">파일 없이 빈 장르 찾기</button>
+      </div>
       <div class="im-template-row">
         <div class="im-template-txt">
           <div class="im-template-ttl">처음이시거나 정리된 양식을 원하신다면</div>
@@ -26265,8 +26293,10 @@ body.sayu-active #pane-sayu{ background:transparent; }
     <!-- Step 3: 미리보기 + 옵션 -->
     <div class="im-step" data-step="preview" style="display:none;">
       <div class="im-head">
-        <div class="im-ttl">미리보기</div>
-        <div class="im-desc"><span id="imPreviewCount">0</span>권을 확인했습니다. 열 연결을 수정하려면 이전을 누르세요.</div>
+        <div class="im-ttl im-repair-copy">보완할 책 미리보기</div>
+        <div class="im-desc im-repair-copy" id="imRepairSummary"></div>
+        <div class="im-ttl im-import-copy">미리보기</div>
+        <div class="im-desc im-import-copy"><span id="imPreviewCount">0</span>권을 확인했습니다. 열 연결을 수정하려면 이전을 누르세요.</div>
       </div>
       <div class="im-preview" id="imPreviewList"></div>
       <div class="im-opt-row">
@@ -26274,11 +26304,11 @@ body.sayu-active #pane-sayu{ background:transparent; }
           <input type="checkbox" id="imOptSkipDupe" checked>
           <span>ISBN 또는 제목과 저자가 같은 책 건너뛰기</span>
         </label>
-        <label class="im-opt" style="margin-top:8px">
+        <label class="im-opt im-repair-toggle" style="margin-top:8px">
           <input type="checkbox" id="imRepairOnly">
           <span>기존 책의 빈 진도·장르만 보완</span>
         </label>
-        <div id="imRepairHint" hidden style="margin:6px 0 10px 24px;color:var(--c-muted);font-size:12px;line-height:1.55">일치하는 책만 확인합니다. 새 책을 추가하거나 기존 진도와 장르를 덮어쓰지 않습니다.</div>
+        <div id="imRepairHint" hidden style="margin:6px 0 10px 24px;color:var(--c-muted);font-size:12px;line-height:1.55"></div>
         <label class="im-opt" style="margin-top:8px;">
           <input type="checkbox" id="imOptAutoPages" checked>
           <span>메타데이터 자동 찾기 <span id="imAutoPagesHint" style="color:var(--c-muted); font-weight:400;">(표지·페이지수·ISBN 등)</span></span>
@@ -26312,8 +26342,10 @@ body.sayu-active #pane-sayu{ background:transparent; }
     <div class="im-step" data-step="matching" style="display:none;">
       <div class="im-head" style="border-bottom: none; padding-bottom: 0;">
         <div class="im-icon im-icon-loading"><div class="im-step-spinner"></div></div>
-        <div class="im-ttl">메타데이터 찾는 중</div>
-        <div class="im-desc">검색해서 출판사·표지·페이지수를 채우고 있어요.<br/>잠시만 기다려주세요</div>
+        <div class="im-ttl im-repair-copy">빈 정보 확인 중</div>
+        <div class="im-desc im-repair-copy">확인이 끝나면 서재에 반영합니다.</div>
+        <div class="im-ttl im-import-copy">메타데이터 찾는 중</div>
+        <div class="im-desc im-import-copy">검색해서 출판사·표지·페이지수를 채우고 있어요.<br/>잠시만 기다려주세요</div>
       </div>
       <div class="im-matching-prog">
         <div class="im-matching-bar"><div class="im-matching-fill" id="imMatchingFill"></div></div>
@@ -26361,7 +26393,8 @@ body.sayu-active #pane-sayu{ background:transparent; }
     <div class="im-step" data-step="done" style="display:none;">
       <div class="im-head">
         <div class="im-icon im-icon-success"><svg class="ic ic-2xl" aria-hidden="true"><use href="#i-check"/></svg></div>
-        <div class="im-ttl">가져오기 완료!</div>
+        <div class="im-ttl im-repair-copy">보완 결과</div>
+        <div class="im-ttl im-import-copy">가져오기 완료!</div>
         <div class="im-desc" id="imDoneDesc">—</div>
       </div>
     </div>
@@ -56795,13 +56828,18 @@ let IM_STATE = {
 };
 
 document.getElementById('imRepairOnly').addEventListener('change',_imSyncMode);
-function _imOpen() {
+function _imOpen(repair=false) {
+  if(IM_STATE.finalizing)return;
   IM_STATE = {
     file: null, rawRows: [], headers: [], mapping: {},
     parsedBooks: [], skipped: [], matchResults: [], step: 'pick',
   };
+  IM_STATE.repairOnly=repair===true;
+  document.getElementById('imModal').classList.toggle('repair-entry',IM_STATE.repairOnly);
+  document.getElementById('imRepairOnly').checked=IM_STATE.repairOnly;
+  document.querySelector('#imDropzone .im-dz-main').textContent=IM_STATE.repairOnly?'기존 엑셀·CSV 파일 선택':'파일을 끌어다 놓거나 탭해서 선택';
+  _imSyncMode();
   _imShowStep('pick');
-  _imUpdateButtons();
   document.getElementById('imBackdrop').classList.add('open');
   document.getElementById('imModal').classList.add('open');
   document.getElementById('imModal').setAttribute('aria-hidden', 'false');
@@ -56821,6 +56859,7 @@ function _imClose() {
     } catch(e){}
     return;
   }
+  IM_STATE.file=null;
   document.getElementById('imBackdrop').classList.remove('open');
   document.getElementById('imModal').classList.remove('open');
   document.getElementById('imModal').setAttribute('aria-hidden', 'true');
@@ -56829,6 +56868,8 @@ function _imClose() {
 
 function _imShowStep(step) {
   IM_STATE.step = step;
+  if(step==='pick')IM_STATE.genreOnly=false;
+  document.querySelector('#imModal .im-footer').style.display=step==='pick' && IM_STATE.repairOnly?'none':'';
   document.querySelectorAll('#imModal .im-step').forEach(el => {
     el.style.display = (el.dataset.step === step) ? '' : 'none';
   });
@@ -56842,6 +56883,7 @@ function _imUpdateButtons() {
   // 기본값 복원 — matching step에서 숨겼다 다른 step으로 갈 때 안 보이는 문제 방지
   next.style.display = '';
   back.style.display = '';
+  back.textContent='이전';
   switch (IM_STATE.step) {
     case 'pick':
       next.textContent = '다음';
@@ -56855,12 +56897,16 @@ function _imUpdateButtons() {
       break;
     case 'preview':
       next.textContent = _imRepairMode() ? "빈 진도·장르 보완" : `${IM_STATE.parsedBooks.length}권 가져오기`;
-      next.disabled = !IM_STATE.parsedBooks.length;
+      if(IM_STATE.genreOnly)next.textContent='빈 장르 보완';
+      back.textContent=IM_STATE.repairOnly && !IM_STATE.genreOnly?'열 수정':'이전';
+      next.disabled = _imRepairMode() ? !IM_STATE.repairCount : !IM_STATE.parsedBooks.length;
       back.style.display = '';
       break;
     case 'matching':
-      // v1.10.0 — 매칭 진행 중. 사용자 조작 불가, 버튼 숨김.
-      next.style.display = 'none';
+      if(_imRepairMode()){
+        next.textContent='보완 취소';
+        next.disabled=false;
+      }else next.style.display='none';
       back.style.display = 'none';
       break;
     case 'review': {
@@ -56913,6 +56959,7 @@ async function _imHandleFile(file) {
       rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: false });
     }
 
+    if(IM_STATE.file!==file)return;
     if (!rows.length) { showToast('시트가 비어있어요'); return; }
 
     // 헤더 행 탐지 (병합된 타이틀/안내 행 건너뛰고 진짜 헤더 찾기)
@@ -56925,12 +56972,19 @@ async function _imHandleFile(file) {
 
     // 헤더 자동 매핑
     IM_STATE.mapping = _imAutoMap(IM_STATE.headers);
+    if(IM_STATE.repairOnly){
+      for(const k of ['note','rating','dateStart','dateEnd','year'])delete IM_STATE.mapping[k];
+    }
 
     // 템플릿 여부 자동 판정
     const isTemplate = _imDetectTemplate(IM_STATE.headers) && IM_STATE.mapping.title!=null;
-    document.getElementById('imRepairOnly').checked=false;
+    document.getElementById('imRepairOnly').checked=IM_STATE.repairOnly;
     _imSyncMode();
-    if (isTemplate) {
+    const m=IM_STATE.mapping;
+    const repairMapped=IM_STATE.repairOnly && m.title!=null && (m.isbn!=null || m.author!=null) &&
+      (m.currentPage!=null || m.progress!=null || m.genre!=null) &&
+      new Set(Object.values(m)).size===Object.keys(m).length;
+    if (isTemplate || repairMapped) {
       _imBuildPreview();
       _imShowStep('preview');
     } else {
@@ -57085,7 +57139,8 @@ function _imAutoMap(headers) {
 function _imRenderMapUI() {
   const list = document.getElementById('imMapList');
   if (!list) return;
-  list.innerHTML = IM_FIELDS.map(f => {
+  const fields=IM_STATE.repairOnly ? IM_FIELDS.filter(f=>!['note','rating','dateStart','dateEnd','year'].includes(f.key)) : IM_FIELDS;
+  list.innerHTML = fields.map(f => {
     const selectedIdx = (IM_STATE.mapping[f.key] !== undefined) ? IM_STATE.mapping[f.key] : -1;
     const options = [`<option value="-1">(사용 안 함)</option>`]
       .concat(IM_STATE.headers.map((h, i) =>
@@ -57303,10 +57358,16 @@ function _imClassFields(row) {
           categoryName:typeof row?.categoryName==='string'?row.categoryName:''};
 }
 function _imRepairMode(){
-  return document.getElementById('imRepairOnly').checked;
+  return IM_STATE.repairOnly || document.getElementById('imRepairOnly').checked;
 }
 function _imSyncMode(){
   const repair=_imRepairMode();
+  document.getElementById('imModal').classList.toggle('repair-mode',repair);
+  document.getElementById('imOptAutoPages').closest('label').style.display=IM_STATE.genreOnly?'none':'';
+  document.getElementById('imRepairHint').textContent=IM_STATE.genreOnly
+    ? '서재의 분류 정보를 먼저 사용합니다. 필요한 경우 ISBN 또는 제목과 저자로 장르를 검색합니다. 진도는 변경하지 않습니다.'
+    : '진도는 독서중인 책에만 반영합니다. 새 책을 추가하거나 기존 기록을 덮어쓰지 않습니다.';
+  if(IM_STATE.step==='preview')_imRenderPreview();
   document.querySelector('#imModal .im-opt-status').hidden=repair;
   document.getElementById('imOptSkipDupe').closest('label').style.display=repair?'none':'';
   document.getElementById('imRepairHint').hidden=!repair;
@@ -57359,42 +57420,115 @@ function _imRepairPatch(old,row) {
   }
   return patch;
 }
+document.getElementById('imGenreOnly').addEventListener('click',()=>{
+  const rows=BOOKS.filter(b=>kbNeeds(b) && !isWebnovel(b)).map(b=>({
+    title:b.title,author:b.author,publisher:b.publisher,isbn:shelfKey(b)
+  }));
+  if(!rows.length)return showToast('장르를 보완할 책이 없습니다.');
+  IM_STATE.file=null;
+  IM_STATE.genreOnly=true;
+  IM_STATE.parsedBooks=rows;
+  IM_STATE.skipped=[];
+  _imSyncMode();
+  _imRenderPreview();
+  _imShowStep('preview');
+});
+document.getElementById('imOptAutoPages').addEventListener('change',()=>{
+  if(IM_STATE.step==='preview' && _imRepairMode())_imSyncMode();
+});
+function _imRepairPreview(list,warn){
+  const rows=IM_STATE.parsedBooks,targets=_imRepairTargets(rows);
+  const auto=IM_STATE.genreOnly || document.getElementById('imOptAutoPages').checked;
+  const items=[];
+  IM_STATE.repairPlan=new Map();
+  let matched=0;
+  rows.forEach((row,i)=>{
+    const b=targets[i];
+    if(!b)return;
+    matched++;
+    const patch=_imRepairPatch(b,row);
+    const info=[];
+    if(patch.currentPage!=null)info.push('진도 '+patch.currentPage+'쪽');
+    if(patch.importProgressPct!=null)info.push('진도 '+Number(patch.importProgressPct.toFixed(2))+'%');
+    if(kbNeeds(b)){
+      const genre=kbPrimary(patch)||kbMap(b)[0];
+      if(genre)info.push('장르 '+genre);
+      else if(auto && (shelfKey(b)||shelfKey(row)||row.author))info.push('장르 검색 예정');
+    }
+    if(info.length){
+      items.push({b,info});
+      IM_STATE.repairPlan.set(i,b);
+    }
+  });
+  IM_STATE.repairCount=items.length;
+  const total=rows.length+IM_STATE.skipped.length;
+  const summary=document.getElementById('imRepairSummary');
+  summary.textContent=IM_STATE.genreOnly
+    ? '장르가 빈 '+total+'권 중 '+items.length+'권을 확인할 수 있습니다.'
+    : '파일 '+total+'행 중 서재와 일치 '+matched+'권 · 보완 대상 '+items.length+'권';
+  if(!items.length)summary.textContent+=matched?' 채울 수 있는 빈 정보가 없습니다.':
+    IM_STATE.genreOnly?' 정확한 도서 정보가 필요합니다.':' ISBN 또는 제목과 저자 열을 확인해 주세요.';
+  list.innerHTML=items.slice(0,30).map(({b,info},i)=>`
+    <div class="im-preview-item">
+      <div class="im-preview-idx">${i+1}</div>
+      <div class="im-preview-main">
+        <div class="im-preview-ttl">${esc(b.title)}${b.author?' · '+esc(b.author):''}</div>
+        <div class="im-preview-meta">${esc(info.join(' · '))}</div>
+      </div>
+    </div>`).join('');
+  if(items.length>30)list.insertAdjacentHTML('beforeend','<div class="im-desc">외 '+(items.length-30)+'권</div>');
+  warn.style.display=total===matched?'none':'';
+  warn.textContent='일치 여부가 불확실한 '+(total-matched)+'건은 제외합니다.';
+}
 async function _imRepairExisting(){
   const rows=IM_STATE.parsedBooks,targets=_imRepairTargets(rows);
-  const auto=document.getElementById('imOptAutoPages').checked;
+  const auto=IM_STATE.genreOnly || document.getElementById('imOptAutoPages').checked;
+  const plan=IM_STATE.repairPlan;
+  IM_STATE.cancelRepair=false;
+  IM_STATE.repairController=new AbortController();
   const searched=new Map();
   let paused=false;
   _imShowStep('matching');
   document.getElementById('imMatchingTotal').textContent=rows.length;
   document.getElementById('imMatchingSub').textContent='기존 기록과 비교하고 있습니다.';
   for(let i=0;i<rows.length;i++){
+    if(IM_STATE.cancelRepair)break;
     const b=targets[i], row=rows[i];
     document.getElementById('imMatchingDone').textContent=i+1;
     document.getElementById('imMatchingFill').style.width=((i+1)*100/rows.length)+'%';
-    if(!b || !kbNeeds(b) || kbPrimary(_imClassification(row)))continue;
+    if(!b || plan.get(i)!==b || !kbNeeds(b) || kbPrimary(_imClassification(row)))continue;
     if(kbMap(b).length){searched.set(b,_imClassFields(b));continue}
-    if(!auto || paused)continue;
+    if(!auto || paused || (!shelfKey(b) && !shelfKey(row) && !row.author))continue;
     const isbn=shelfKey(b)||shelfKey(row);
+    const timer=setTimeout(()=>{paused=true;IM_STATE.repairController.abort()},9000);
     try {
       if(isbn){
         const hit=await kbLookup(isbn);
         if(hit?.retry)paused=true;
         if(hit?.item && shelfKey(hit.item)===isbn) searched.set(b,_imClassFields(hit.item));
       } else if(row.author){
-        const hit=await _fetchBookFromWorker({title:row.title,author:row.author});
+        const hit=await _fetchBookFromWorker({title:row.title,author:row.author,signal:IM_STATE.repairController.signal});
         if(hit && _imNormalizeForMatch(hit.title)===_imNormalizeForMatch(row.title) &&
            _imNormalizeForMatch(hit.author)===_imNormalizeForMatch(row.author) &&
            (!b.publisher || !hit.publisher || b.publisher===hit.publisher)) searched.set(b,_imClassFields(hit));
       }
     } catch(e){ /* 검색 실패 시 파일의 진도는 보존 */ }
+    finally { clearTimeout(timer); }
     await new Promise(r=>setTimeout(r,180));
+  }
+  IM_STATE.repairController=null;
+  if(IM_STATE.cancelRepair){
+    _imRenderPreview();
+    _imShowStep('preview');
+    showToast('보완을 취소했습니다.');
+    return;
   }
   const fresh=_imRepairTargets(rows);
   const edits=[];
   let positions=0,genres=0;
   rows.forEach((row,i)=>{
     const b=fresh[i];
-    if(!b || b!==targets[i])return;
+    if(!b || plan.get(i)!==b || b!==targets[i])return;
     const patch=_imRepairPatch(b,{...row,...searched.get(b)});
     if(!Object.keys(patch).length)return;
     edits.push([b,patch]);
@@ -57403,7 +57537,8 @@ async function _imRepairExisting(){
   });
   if(!kbCommit(edits)){_imShowStep('preview');showToast('저장하지 못했습니다. 서재와 저장 공간을 확인해 주세요.');return}
   _imRefreshViews();
-  document.getElementById('imDoneDesc').innerHTML='<strong>'+edits.length+'권</strong>의 빈 정보를 보완했습니다.<br>진도 '+positions+'권 · 장르 '+genres+'권<br>변경 없음 '+(rows.length-edits.length)+'행 · 새 책 추가 없음'+(paused?'<br>도서 검색이 지연되어 파일에서 확인한 정보를 우선 반영했습니다.':'');
+  if(genres)kbRefresh();
+  document.getElementById('imDoneDesc').innerHTML='<strong>'+edits.length+'권</strong>의 빈 정보를 보완했습니다.<br>진도 '+positions+'권 · 장르 '+genres+'권<br>변경 없음 '+(rows.length+IM_STATE.skipped.length-edits.length)+(IM_STATE.genreOnly?'권':'행')+' · 새 책 추가 없음'+(paused?'<br>검색이 지연되어 확인한 정보만 반영했습니다.':'');
   _imShowStep('done');
 }
 function _imRefreshViews(){
@@ -57527,6 +57662,7 @@ function _imRenderPreview() {
   const warn = document.getElementById('imWarnList');
   if (!list || !count) return;
 
+  if(_imRepairMode())return _imRepairPreview(list,warn);
   count.textContent = IM_STATE.parsedBooks.length;
 
   const STATUS_LABEL = { done: '완독', reading: '독서중', wish: '위시', dropped:'하차' };
@@ -57841,7 +57977,7 @@ function _imAuthorMatches(searchAuthor, csvAuthor) {
  * 한 번 받은 책 데이터는 worker KV에 저장됨. 다음 사용자가 같은 책 찾으면 캐시에서 바로 줌.
  * import 시 매 책마다 worker /book 먼저 호출 → 캐시 hit이면 외부 API 4번 호출 skip.
  */
-async function _fetchBookFromWorker({ isbn, title, author }) {
+async function _fetchBookFromWorker({ isbn, title, author, signal }) {
   if (typeof ALADIN_PROXY_URL === 'undefined' || !ALADIN_PROXY_URL) return null;
   if (!isbn && !title) return null;
   const params = new URLSearchParams();
@@ -57849,7 +57985,7 @@ async function _fetchBookFromWorker({ isbn, title, author }) {
   if (title) params.set('title', title);
   if (author) params.set('author', author);
   try {
-    const res = await fetch(`${ALADIN_PROXY_URL}/book?${params.toString()}`);
+    const res = await fetch(`${ALADIN_PROXY_URL}/book?${params.toString()}`,{signal});
     if (!res.ok) return null;
     return await res.json();
   } catch (e) {
@@ -59462,6 +59598,14 @@ document.getElementById('imBtnNext')?.addEventListener('click', () => {
       if(IM_STATE.mapping.title==null){showToast('제목 열을 선택해 주세요.');return}
       if(new Set(Object.values(IM_STATE.mapping)).size!==Object.keys(IM_STATE.mapping).length){showToast('같은 열을 두 번 연결했습니다. 열을 확인해 주세요.');return}
       _imBuildPreview(); _imShowStep('preview'); break;
+    case 'matching':
+      if(_imRepairMode()){
+        IM_STATE.cancelRepair=true;
+        IM_STATE.repairController?.abort();
+        document.getElementById('imBtnNext').disabled=true;
+        document.getElementById('imBtnNext').textContent='취소 중…';
+      }
+      break;
     case 'preview': _imStartMatching(); break;
     case "review":  _imFinalize(); break;  // 비동기지만 fire-and-forget OK (UI 업데이트는 함수 내부에서 처리)
     case 'done':   _imClose(); break;
@@ -59469,6 +59613,11 @@ document.getElementById('imBtnNext')?.addEventListener('click', () => {
 });
 document.getElementById('imBtnBack')?.addEventListener('click', () => {
   if (IM_STATE.step === 'preview') {
+    if(IM_STATE.genreOnly){
+      _imShowStep('pick');
+      _imSyncMode();
+      return;
+    }
     _imRenderMapUI();
     _imShowStep('map');
   } else if (IM_STATE.step === 'map') {
@@ -59483,6 +59632,10 @@ document.addEventListener('keydown', (e) => {
 
 /* 설정에서 "엑셀에서 가져오기" 행 클릭 → 모달 */
 (function wireImportRow() {
+  document.getElementById('imRepairRow').addEventListener('click',()=>{
+    closeSettings();
+    setTimeout(()=>_imOpen(true),280);
+  });
   const row = document.getElementById('importRow');
   if (!row || row.dataset.importWired) return;
   row.dataset.importWired = '1';
