@@ -15158,6 +15158,35 @@ input.ts-input[type="time"]::-webkit-date-and-time-value {
   color: #fff;
 }
 .ex-btn.primary:active { background: var(--brand-primary-dk); }
+#exModal .ex-card{padding:24px 20px 18px;max-height:90dvh;overscroll-behavior:contain}
+#exModal .ex-format-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#exModal .ex-format-btn{color:var(--c-text);min-height:64px;padding:11px 12px;gap:9px;border-radius:13px}
+#exModal .ex-format-btn.active{border-color:var(--c-text);box-shadow:inset 0 0 0 .5px var(--c-text);background:var(--c-surface-2)}
+#exModal .ex-format-icon{display:flex}
+#exModal .ex-format-ttl,#exModal .ex-format-sub{display:block}
+#exModal .ex-format-ttl{font-size:15px}
+#exModal .ex-format-sub{font-size:11px;white-space:nowrap}
+#exDetail,#exModal .ex-guide{font-size:13px;color:var(--c-text-2);line-height:1.6;word-break:keep-all}
+#exDetail{margin:14px 0 10px;min-height:3.2em}
+#exDetail strong{color:var(--c-text)}
+#exModal summary::-webkit-details-marker{display:none}
+#exModal summary::after{content:'';float:right;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:3px 5px 0}
+#exModal details[open] summary::after{transform:rotate(225deg);margin-top:6px}
+#exModal summary{list-style:none;cursor:pointer;padding:9px 0;font-size:13px;color:var(--c-text);font-weight:600}
+#exModal .ex-tabs{margin:4px 0 8px}
+#exModal .ex-actions{display:grid;grid-template-columns:1fr 2fr;margin-top:7px}
+#exModal .ex-btn{min-height:44px;white-space:nowrap;border-radius:12px;padding:10px;font-size:13px}
+#exModal #exExportBtn{grid-area:1/1/2/3;font-size:15px;min-height:48px}
+#exModal #exImportBtn{grid-column:2}
+#exModal #exCancelBtn{grid-column:1}
+#exModal #exExportBtn:disabled{opacity:.6}
+@media(max-width:360px){
+ #exModal .ex-card{padding:19px 14px 14px}
+ #exModal .ex-format-btn{gap:6px;padding:9px}
+ #exModal .ex-format-sub{font-size:10px}
+}
+@media(max-height:680px){#exModal .ex-icon{display:none}#exModal .ex-head{margin:0 0 8px}}
+
 
 /* ═══════════ 온보딩 가이드 ═══════════ */
 .ob-backdrop {
@@ -24706,7 +24735,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
           <div class="settings-row-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-upload"/></svg></div>
           <div class="settings-row-main">
             <div class="settings-row-ttl">데이터 관리</div>
-            <div class="settings-row-sub">내보내기 · 가져오기 · 백업</div>
+            <div class="settings-row-sub">엑셀 · CSV · PDF · JSON 백업</div>
           </div>
           <div class="settings-row-right arrow">›</div>
         </button>
@@ -26694,66 +26723,56 @@ body.sayu-active #pane-sayu{ background:transparent; }
 </div>
 
 <div class="ex-backdrop" id="exBackdrop"></div>
-<div class="ex-modal" id="exModal" aria-hidden="true">
+<div class="ex-modal" id="exModal" role="dialog" aria-modal="true" aria-label="독서 기록 내보내기" aria-hidden="true">
   <div class="ex-card">
     <button class="ex-close" id="exClose" aria-label="닫기">✕</button>
 
     <div class="ex-head">
       <div class="ex-icon"><svg class="ic ic-2xl" aria-hidden="true"><use href="#i-upload"/></svg></div>
       <div class="ex-ttl">데이터 내보내기</div>
-      <div class="ex-desc">내 독서 기록을 JSON 파일로 저장해요.<br/>다른 기기에서 가져오거나 백업할 때 써요.</div>
-    </div>
-
-    <!-- 탭: iPhone · Android · PC -->
-    <div class="ex-tabs" id="exTabs">
-      <button class="ex-tab active" data-plat="ios">iPhone</button>
-      <button class="ex-tab" data-plat="android">Android</button>
-      <button class="ex-tab" data-plat="pc">PC</button>
-    </div>
-
-    <!-- 각 플랫폼별 안내 -->
-    <div class="ex-guide active" data-plat="ios">
-      <div class="ex-step"><span class="ex-step-n">1</span><div>아래에서 <strong>형식</strong>을 고르고 내보내기 버튼을 눌러요</div></div>
-      <div class="ex-step"><span class="ex-step-n">2</span><div>상단에 <strong>다운로드</strong> 알림이 뜨면 눌러서 열기</div></div>
-      <div class="ex-step"><span class="ex-step-n">3</span><div>공유 시트에서 <strong>"파일에 저장"</strong> → iCloud Drive 같은 곳에 저장</div></div>
-      <div class="ex-tip">iCloud Drive에 저장하면 다른 Apple 기기에서도 접근 가능해요</div>
-    </div>
-
-    <div class="ex-guide" data-plat="android">
-      <div class="ex-step"><span class="ex-step-n">1</span><div>아래에서 <strong>형식</strong>을 고르고 내보내기 버튼을 눌러요</div></div>
-      <div class="ex-step"><span class="ex-step-n">2</span><div><strong>파일 앱</strong>(My Files) → <strong>Download</strong> 폴더에서 확인</div></div>
-      <div class="ex-step"><span class="ex-step-n">3</span><div>파일을 길게 눌러 <strong>공유</strong> → Google Drive · Gmail 등으로 저장</div></div>
-      <div class="ex-tip">Google Drive에 올려두면 다른 기기에서 내려받을 수 있어요</div>
-    </div>
-
-    <div class="ex-guide" data-plat="pc">
-      <div class="ex-step"><span class="ex-step-n">1</span><div>아래에서 <strong>형식</strong>을 고르고 내보내기 버튼을 눌러요</div></div>
-      <div class="ex-step"><span class="ex-step-n">2</span><div>다운로드 폴더에서 저장된 파일 확인</div></div>
-      <div class="ex-step"><span class="ex-step-n">3</span><div>USB, 클라우드(Drive · Dropbox · iCloud), 이메일 등 원하는 곳으로 이동</div></div>
-      <div class="ex-tip">JSON 파일은 복원/백업용, PDF는 공유/보기용이에요</div>
+      <div class="ex-desc">독서 기록을 저장할 형식을 선택하세요.</div>
     </div>
 
     <!-- 형식 선택 -->
     <div class="ex-formats">
       <div class="ex-format-lbl">내보낼 형식</div>
-      <div class="ex-format-grid">
-        <button class="ex-format-btn active" data-format="json">
+      <div class="ex-format-grid" role="group" aria-label="내보낼 형식">
+        <button class="ex-format-btn active" data-format="json" aria-pressed="true">
           <div class="ex-format-icon"><svg aria-hidden="true" viewBox="0 0 24 24" style="width:18px;height:18px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;"><use href="#i-upload"/></svg></div>
           <div class="ex-format-text">
             <div class="ex-format-ttl">JSON</div>
             <div class="ex-format-sub">백업 · 복원용</div>
           </div>
         </button>
-        <button class="ex-format-btn" data-format="pdf">
+        <button class="ex-format-btn" data-format="pdf" aria-pressed="false">
           <div class="ex-format-icon"><svg aria-hidden="true" viewBox="0 0 24 24" style="width:18px;height:18px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;"><use href="#i-file-text"/></svg></div>
           <div class="ex-format-text">
             <div class="ex-format-ttl">PDF</div>
             <div class="ex-format-sub">읽기 · 공유용</div>
           </div>
         </button>
+        <button type="button" class="ex-format-btn" data-format="xlsx" aria-pressed="false">
+          <span class="ex-format-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 8h18M3 14h18M10 8v13M16 8v13"/></svg></span>
+          <span class="ex-format-text"><span class="ex-format-ttl">엑셀</span><span class="ex-format-sub">표 편집 · XLSX</span></span>
+        </button>
+        <button type="button" class="ex-format-btn" data-format="csv" aria-pressed="false">
+          <span class="ex-format-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 7h10M7 12h10M7 17h6"/></svg></span>
+          <span class="ex-format-text"><span class="ex-format-ttl">CSV</span><span class="ex-format-sub">데이터 이동</span></span>
+        </button>
       </div>
+      <div id="exDetail" aria-live="polite"></div>
     </div>
-
+    <details class="ex-help">
+      <summary>기기별 저장 방법</summary>
+      <div class="ex-tabs" id="exTabs">
+        <button class="ex-tab active" data-plat="ios">iPhone</button>
+        <button class="ex-tab" data-plat="android">Android</button>
+        <button class="ex-tab" data-plat="pc">PC</button>
+      </div>
+      <div class="ex-guide active" data-plat="ios">공유 메뉴에서 ‘파일에 저장’을 선택합니다. 바로 다운로드된 파일은 파일 앱의 다운로드 폴더에서 확인할 수 있습니다.</div>
+      <div class="ex-guide" data-plat="android">내 파일 앱의 다운로드 폴더에서 확인합니다. PDF는 인쇄 메뉴에서 ‘PDF로 저장’을 선택합니다.</div>
+      <div class="ex-guide" data-plat="pc">브라우저의 다운로드 폴더에서 확인합니다. PDF는 인쇄 창에서 ‘PDF로 저장’을 선택합니다.</div>
+    </details>
     <div class="ex-actions">
       <button class="ex-btn ghost small" id="exCancelBtn">취소</button>
       <button class="ex-btn secondary" id="exImportBtn" title="JSON 백업 파일 복원">
@@ -57158,7 +57177,15 @@ function _imTable(text) {
     return known*1000+Math.min(999,fields.length);
   }));
   const delimiter=[',','\t',';'].sort((a,b)=>weight(b)-weight(a))[0];
-  return _imParseCSV(text,delimiter);
+  const rows=_imParseCSV(text,delimiter);
+  // Undo only the escapes added by this app, never interpret a cell as a formula.
+  if(EX_COLUMNS.every(([name],i)=>rows[0]?.[i]===name)){
+    for(const row of rows)for(let i=0;i<row.length;i++){
+      const s=row[i];
+      if(s.startsWith("'")&&EX_UNSAFE.test(s.slice(1)))row[i]=s.slice(1);
+    }
+  }
+  return rows;
 }
 function _imWorkbook(bytes){
   if(typeof XLSX==='undefined')throw Error('xlsx');
@@ -58167,7 +58194,11 @@ function _imBuildPreview() {
       else if(partial||dateStart)status='reading';
       else {status=fallback;state.missing++}
     }
-    const format=/오디오|audio/i.test(get('format'))?'audio':/전자|e[- ]?book|digital/i.test(get('format'))?'ebook':'paper';
+    const novel=String(get('format')).trim()==='웹소설' && state.headers.includes('웹소설 단위');
+    const field=key=>row[state.headers.indexOf(key)];
+    const serial=novel?{episodes:_exNum(field('전체 회차'))||0,currentEpisode:_exNum(field('현재 회차')),
+      novelStatus:field('연재 여부')==='완결'?'completed':'serial',episodeUnit:field('웹소설 단위')==='권'?'volume':'episode'}:null;
+    const format=novel?'webnovel':/오디오|audio/i.test(get('format'))?'audio':/전자|e[- ]?book|digital/i.test(get('format'))?'ebook':'paper';
     const droppedAt=stopped||(status==='dropped'?dateEnd:'');
     if(status!=='done')dateEnd='';
     if(status==='wish')dateStart='';
@@ -58180,7 +58211,7 @@ function _imBuildPreview() {
     }
     const isbn=_imParseIsbn(get('isbn')),publisher=_imParseText(get('publisher'),60),year=_imParseYear(get('year'));
     const rereads=(row.imEarlier||[]).map(r=>({...r,format}));
-    parsed.push({title,author,isbn,publisher,year,pages,currentPage,percent,genre,status,dateStart,dateEnd,rating,tags,note,format,created,droppedAt,rereads,_rowIdx:num});
+    parsed.push({title,author,isbn,publisher,year,pages,currentPage,percent,genre,status,dateStart,dateEnd,rating,tags,note,format,created,droppedAt,rereads,_rowIdx:num,serial});
   });
   state.parsedBooks=_imAssemble(parsed);
   state.skipped=skipped;
@@ -58387,7 +58418,7 @@ async function _imFinalizeInner() {
       dateStart: book.dateStart || undefined,
       dateEnd: book.dateEnd || undefined,
       rating: (book.rating !== null && book.rating !== undefined) ? book.rating : undefined,
-      ..._imPosition(book),
+      ...(book.serial||_imPosition(book)),
       ..._imClassification(book),
       isbn: book.isbn || '',
       language: book.language || 'ko',
@@ -60259,7 +60290,8 @@ function _detectPlatform() {
 }
 
 function openExportModal() {
-  // 플랫폼 자동 선택
+  _exSelect(_currentExportFormat);
+  document.querySelector('#exModal .ex-help').open=false;
   const plat = _detectPlatform();
   document.querySelectorAll('#exTabs .ex-tab').forEach(t => {
     t.classList.toggle('active', t.dataset.plat === plat);
@@ -60278,6 +60310,141 @@ function closeExportModal() {
   document.getElementById('exModal').classList.remove('open');
   document.getElementById('exModal').setAttribute('aria-hidden', 'true');
   unlockBodyScroll();
+}
+
+// 파일 두 형식은 같은 열과 값을 사용합니다. 진도가 없는 책과 0쪽을 구분합니다.
+const EX_COLUMNS=[
+  ['제목',38],['저자',22],['독서 상태',13],['현재 페이지',16],['전체 페이지',16],['진도율',12,'percent'],
+  ['매체',13],['장르',24],['독서 시작일',16,'date'],['완독일',16,'date'],['하차일',16,'date'],
+  ['별점',9],['출판사',20],['출판연도',13],['ISBN',19],['태그',25],['등록일',16,'date'],
+  ['웹소설 단위',15],['현재 회차',13],['전체 회차',13],['연재 여부',13],['메모',48]
+];
+function _exBooks(){
+  // A sample that was personalized is a real record in the redesigned library.
+  if(typeof kbDemoPartition==='function'){
+    const samples=kbDemoPartition().books;
+    return BOOKS.filter(b=>!samples.has(b));
+  }
+  return BOOKS.filter(b=>!_isDemoBook(b));
+}
+function _exNum(v){
+  return v==null || String(v).trim()==='' || !Number.isFinite(+v) || +v<0 ? null : +v;
+}
+function _exDate(v){
+  if(!v)return null;
+  if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}$/.test(v))return v;
+  const d=new Date(v);
+  return Number.isNaN(d.getTime())?null:_localDateISO(d);
+}
+function _exProgress(b){
+  const novel=isWebnovel(b);
+  const total=_exNum(novel?b.episodes:b.pages)||null;
+  const done=b.status==='done',wish=b.status==='wish';
+  const value=novel?b.currentEpisode:b.currentPage;
+  const current=wish?null:done && total?total:_exNum(value)??(b.status==='dropped'&&!novel?_exNum(b.dropped?.atPage):null);
+  const imported=_exNum(b.importProgressPct);
+  const percent=wish?null:done?100:current!=null && total?Math.min(100,100*current/total):
+    current==null && imported!=null?Math.min(100,imported):null;
+  return {novel,total,current,percent};
+}
+function _exBookRow(b){
+  const {novel,total,current,percent}=_exProgress(b);
+  const tags=Array.isArray(b.tags)?b.tags.filter(Boolean):[];
+  const genres=[...new Set([kbPrimary(b),...tags.filter(kbIsGenre)].filter(Boolean))];
+  const states={reading:'독서중',wish:'위시',done:'완독',dropped:'하차'};
+  const formats={paper:'종이책',ebook:'전자책',audio:'오디오북',webnovel:'웹소설'};
+  return [String(b.title??''),String(b.author??''),states[b.status]||b.status||'',
+    novel?null:current,novel?null:total,percent,formats[getBookFormat(b)],genres.join(', '),
+    _exDate(b.dateStart),b.status==='done'?_exDate(b.dateEnd):null,b.status==='dropped'?_exDate(b.dropped?.at):null,
+    _exNum(b.rating)||null,String(b.publisher??''),_exNum(b.year)||null,String(b.isbn||b.isbn13||''),
+    tags.filter(t=>!genres.includes(t)).join(', '),_exDate(b.createdAt),
+    novel?getNovelUnitChar(b):'',novel?current:null,novel?total:null,
+    novel?(b.novelStatus==='completed'?'완결':'연재중'):'',String(b.readingNote??'')];
+}
+function _exPdfProgress(b){
+  if(b.status!=='reading')return '';
+  const {novel,current,percent}=_exProgress(b);
+  return [current==null?'':current+(novel?getNovelUnitChar(b):'쪽'),percent==null?'':Math.round(percent)+'%'].filter(Boolean).join(' · ');
+}
+// CSV quoting alone does not prevent a spreadsheet from evaluating user-entered text.
+const EX_UNSAFE=/^(?:[\r\n\t]|[\s\u0000-\u001f]*[=+@\-＝＋＠－]|')/u;
+function _exCsv(rows){
+  const line=row=>row.map((v,i)=>{
+    let s=v==null?'':String(v);
+    if(typeof v==='number' && EX_COLUMNS[i][2]==='percent')s=Number(v.toFixed(6))+'%';
+    if(typeof v==='string' && EX_UNSAFE.test(s))s="'"+s;
+    return '"'+s.replace(/"/g,'""')+'"';
+  }).join(',');
+  return new Blob(['\uFEFF',line(EX_COLUMNS.map(c=>c[0])),'\r\n',rows.map(line).join('\r\n'),'\r\n'],{type:'text/csv;charset=utf-8'});
+}
+function _exXlsx(rows){
+  const X=window.XLSX;
+  const head=EX_COLUMNS.map(c=>c[0]);
+  const values=rows.map(row=>row.map((v,i)=>{
+    if(v==null||v==='')return null;
+    if(EX_COLUMNS[i][2]==='percent')return v/100;
+    if(EX_COLUMNS[i][2]==='date'){
+      const t=Date.parse(v+'T00:00:00Z');
+      return Number.isFinite(t)?t/86400000+25569:null;
+    }
+    if(typeof v==='string' && v.length>32767)throw Error('long-cell');
+    return v;
+  }));
+  const sheet=X.utils.aoa_to_sheet([head,...values]);
+  sheet['!cols']=EX_COLUMNS.map(c=>({wch:c[1]}));
+  sheet['!rows']=[{hpt:29}];
+  sheet['!autofilter']={ref:sheet['!ref']};
+  const styles=new Map();
+  for(const addr of Object.keys(sheet)){
+    if(addr[0]==='!')continue;
+    const cell=sheet[addr],{r,c}=X.utils.decode_cell(addr);
+    const type=EX_COLUMNS[c][2],progress=c>=3 && c<=5;
+    const key=[r===0,r%2,progress,type,cell.t].join(':');
+    if(!styles.has(key)){
+      const bg=!r?(progress?'25685D':'223C39'):progress?(r%2?'EAF6F1':'E1F1EB'):(r%2?'FFFFFF':'F4F7F6');
+      styles.set(key,{
+        font:{name:'맑은 고딕',sz:10,bold:!r||progress,color:{rgb:!r?'FFFFFF':progress?'175E50':'243733'}},
+        fill:{patternType:'solid',fgColor:{rgb:bg}},
+        alignment:{horizontal:!r?'left':cell.t==='n'?'right':'left',vertical:'center'},
+        numFmt:!r?'General':type==='date'?'yyyy-mm-dd':type==='percent'?'0.0%':cell.t==='s'?'@':'General'
+      });
+    }
+    cell.s=styles.get(key);
+  }
+  const wb=X.utils.book_new();
+  X.utils.book_append_sheet(wb,sheet,'독서 기록');
+  return new Blob([X.write(wb,{type:'array',bookType:'xlsx',compression:true})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+async function exportReadingTable(fmt){
+  const button=document.getElementById('exExportBtn');
+  if(button.disabled)return;
+  const books=_exBooks();
+  if(!books.length)return showToast('내보낼 기록이 없습니다. 샘플 도서는 제외됩니다.');
+  if(fmt==='xlsx'&&!window.XLSX?.write)return showToast('엑셀 도구를 불러오지 못했습니다. 연결을 확인하거나 CSV를 선택해 주세요.');
+  const name='keepbook-books-'+todayStr()+'.'+fmt;
+  button.disabled=true;
+  button.setAttribute('aria-busy','true');
+  try{
+    const rows=books.map(_exBookRow);
+    const blob=fmt==='xlsx'?_exXlsx(rows):_exCsv(rows);
+    // iOS 홈 화면에서는 다운로드 대신 공유 메뉴의 ‘파일에 저장’을 우선 사용합니다.
+    if(_detectPlatform()==='ios' && navigator.share && navigator.canShare && typeof File==='function'){
+      try{
+        const files=[new File([blob],name,{type:blob.type})];
+        if(navigator.canShare({files})){
+          await navigator.share({files});
+          closeExportModal();return;
+        }
+      }catch(err){if(err.name==='AbortError')return}
+    }
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.download=name;a.href=url;document.body.appendChild(a);
+    try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+    closeExportModal();
+    showToast(books.length.toLocaleString('ko-KR')+'권의 기록을 내보냈습니다.');
+  }catch(e){
+    showToast(e.message==='long-cell'?'엑셀의 셀 글자 수 제한을 초과했습니다. CSV로 저장해 주세요.':'파일을 만들 수 없습니다. 다시 시도해 주세요.');
+  }finally{button.disabled=false;button.removeAttribute('aria-busy')}
 }
 
 /* 실제 JSON 내보내기 */
@@ -60335,12 +60502,13 @@ function exportDataAsPdf() {
       const rating = b.rating ? ` · ★${b.rating.toFixed(1)}` : '';
       const life = b.isLifeBook ? ' ★' : '';
       const dates = b.dateEnd ? `${fmtDate(b.dateStart)} – ${fmtDate(b.dateEnd)}` : (b.dateStart ? fmtDate(b.dateStart) + ' –' : '');
-      const prog = (b.status === 'reading' && b.pages) ? ` · ${Math.round((b.currentPage||0)/b.pages*100)}%` : '';
+      const progress=_exPdfProgress(b);
+      const prog=progress?(dates?' · ':'')+progress:'';
       return `
         <tr>
           <td class="t">${escHtml(b.title)}${life}</td>
           <td class="a">${escHtml(b.author)}</td>
-          <td class="p">${b.pages || '-'}p</td>
+          <td class="p">${isWebnovel(b)?(_exNum(b.episodes)||'-')+getNovelUnitChar(b):(_exNum(b.pages)||'-')+'p'}</td>
           <td class="d">${dates}${prog}${rating}</td>
         </tr>`;
     }).join('');
@@ -60413,7 +60581,7 @@ html:not([data-theme=midnight]) #bdSheet #bdBody .bd-hero-top.detail-inks{
   <h2>위시리스트 <span class="cnt">${wish.length}권</span></h2>
   <table>
     <thead><tr><th>제목</th><th>저자</th><th>쪽수</th><th>메모</th></tr></thead>
-    <tbody>${wish.map(b => `<tr><td class="t">${escHtml(b.title)}</td><td class="a">${escHtml(b.author)}</td><td class="p">${b.pages || '-'}p</td><td class="d">${escHtml(b.wishNote || '')}</td></tr>`).join('')}</tbody>
+    <tbody>${wish.map(b => `<tr><td class="t">${escHtml(b.title)}</td><td class="a">${escHtml(b.author)}</td><td class="p">${isWebnovel(b)?(_exNum(b.episodes)||'-')+getNovelUnitChar(b):(_exNum(b.pages)||'-')+'p'}</td><td class="d">${escHtml(b.wishNote || '')}</td></tr>`).join('')}</tbody>
   </table>` : ''}
 
   <div class="footer">keepbook · Made by Locadomingo · ${today}</div>
@@ -60455,6 +60623,7 @@ html:not([data-theme=midnight]) #bdSheet #bdBody .bd-hero-top.detail-inks{
 let _currentExportFormat = 'json';
 
 function handleExport() {
+  if(_currentExportFormat==='xlsx'||_currentExportFormat==='csv')return exportReadingTable(_currentExportFormat);
   if (_currentExportFormat === 'pdf') {
     exportDataAsPdf();
   } else {
@@ -60572,15 +60741,25 @@ document.getElementById('exFileInput')?.addEventListener('change', (e) => {
   e.target.value = ''; // 같은 파일 재선택 가능하게
 });
 
-// 포맷 전환
-document.querySelectorAll('.ex-format-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const fmt = btn.dataset.format;
-    _currentExportFormat = fmt;
-    document.querySelectorAll('.ex-format-btn').forEach(b => b.classList.toggle('active', b === btn));
-    const lbl = document.getElementById('exExportLbl');
-    if (lbl) lbl.textContent = fmt === 'pdf' ? 'PDF 내보내기' : 'JSON 내보내기';
-  });
+function _exSelect(fmt){
+  _currentExportFormat=fmt;
+  for(const b of document.querySelectorAll('#exModal .ex-format-btn')){
+    const active=b.dataset.format===fmt;
+    b.classList.toggle('active',active);
+    b.setAttribute('aria-pressed',String(active));
+  }
+  const name={json:'JSON',pdf:'PDF',xlsx:'엑셀',csv:'CSV'}[fmt];
+  document.getElementById('exExportLbl').textContent=name+' 내보내기';
+  const detail=document.getElementById('exDetail');
+  if(fmt==='json')detail.textContent='서재와 노트, 타이머 기록을 함께 백업합니다. 전체 기록을 복원할 때 사용하세요.';
+  else if(fmt==='pdf')detail.textContent='독서 중인 책의 현재 페이지와 진도율, 완독 도서와 위시리스트를 인쇄용으로 정리합니다.';
+  else{
+    const count=_exBooks().length;
+    detail.innerHTML='<strong>내 서재 '+count.toLocaleString('ko-KR')+'권</strong> · 현재 페이지, 전체 페이지, 진도율과 도서별 메모를 포함합니다. 샘플과 노트 본문은 제외합니다.';
+  }
+}
+document.querySelectorAll('#exModal .ex-format-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>_exSelect(btn.dataset.format));
 });
 
 // 탭 전환
