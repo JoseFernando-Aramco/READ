@@ -8405,6 +8405,7 @@ html[data-theme="midnight"] #libShelf {
 #rcStory h2,#rcWelcome h2{font-size:clamp(28px,8vw,40px);line-height:1.21;letter-spacing:-.045em;margin-top:12px;font-weight:800;text-wrap:balance}
 #rcStory .rc-sub{font-size:16px;font-weight:500;color:var(--muted);margin-top:10px}
 #rcStory .rc-year{font-size:clamp(76px,min(25vw,13vh),127px);line-height:1;letter-spacing:-.07em;font-weight:800;color:#fff3d5}
+#rcStory .rc-asof{font-size:clamp(12px,3.35vw,14px);line-height:1.5;color:var(--muted);margin:8px 0 0;word-break:keep-all}
 #rcStory .rc-intro h2{font-size:clamp(23px,7.1vw,34px)}
 .rc-nick{display:inline-block;vertical-align:bottom;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rc-illustration{display:block;width:100%;max-height:min(31vh,310px);overflow:visible}
@@ -27184,6 +27185,7 @@ const STORE = {
       const toStore = (key === 'books' && typeof _booksForStore === 'function') ? _booksForStore(v) : v;
       localStorage.setItem('read.' + key, JSON.stringify(toStore));
       if(key==='books' && window.kbGenreReady) kbSchedule();
+      if((key==='books'||key==='notes') && window._rcOnSave)window._rcOnSave();
       return true;
     } catch (e) {
       // v1.5.x — quota 초과 등 실패 감지. 사용자에게 알릴 수 있게 false 반환
@@ -54759,13 +54761,13 @@ function _renderPriceCard(b) {
 
 /* ═══════════════════════════════════════════════════════════
    v3.0 — 2026 연말 리캡 (코스믹 드림)
-   공개 12/15 ~ 1/31 재관람. 집계 1/1~12/15 고정 컷(열람 시점과 무관하게 동일 수치 — 공유 카드·상위% 일관성).
+   12/15 공개. 열람 시 현지 날짜까지 집계하고 다음 해 1월에는 전년도 말일로 제한합니다.
    상위%는 로그인 유저만: 내 집계값을 /recap/stats로 전송(유저당 1키 멱등), /recap/dist 분포로 백분위를 클라가 계산.
    표본 30명 미만이면 '평균 대비 N배', 비로그인은 해당 장 생략. 완독 3권 미만이면 팝업 없이 통계탭 배너 + 미니 5장.
    ═══════════════════════════════════════════════════════════ */
 const RECAP_CFG = {
   year: 2026,
-  cutoff: '2026-12-15',            // 집계 컷 (포함)
+  yearEnd: '2026-12-31',           // 마지막 날 포함
   openAt: '2026-12-15',            // 공개일
   closeAt: '2027-02-01',           // 이 날부터 비노출 (1/31까지 재관람)
 };
@@ -54773,7 +54775,16 @@ const _RC = { data: null, dist: null, sections: [], cur: 0, t: 0, run: false, ra
 
 function _rcToday() { return (typeof _localDateISO === 'function') ? _localDateISO(new Date()) : new Date().toISOString().slice(0, 10); }
 function _rcInPeriod() { const t = _rcToday(); return t >= RECAP_CFG.openAt && t < RECAP_CFG.closeAt; }
-function _rcInWindow(d) { return !!d && d >= RECAP_CFG.year + '-01-01' && d <= RECAP_CFG.cutoff; }
+function _rcPeriod(today=_rcToday()){
+  const final=today>RECAP_CFG.yearEnd;
+  return {asOf:final?RECAP_CFG.yearEnd:today,final};
+}
+function _rcSharedDate(value){
+  // Earlier links captured the opening-day cutoff. Some workers only keep known fields.
+  const valid=v=>typeof v==='string' && v>=RECAP_CFG.openAt && v<=RECAP_CFG.yearEnd && _rcDate(v)===v;
+  const param=new URLSearchParams(location.search).get('asOf');
+  return valid(value)?value:valid(param)?param:RECAP_CFG.openAt;
+}
 function _rcNick() {
   try { const u = READ_AUTH.getUser(); if (u && u.nickname) return u.nickname; } catch (e) {}
   return '';
@@ -54870,14 +54881,16 @@ function _rcPrepareLogo(){
 }
 
 function _rcCalc(){
+ const {asOf,final}=_rcPeriod();
+ const inWindow=date=>!!date && date>=RECAP_CFG.year+'-01-01' && date<=asOf;
  const year=RECAP_CFG.year,months=Array(12).fill(0),dates=new Set(),sessions=[],timerDates=new Set();
- const doneBooks=_rcCompletions().map(b=>({...b,dateEnd:_rcDate(b.dateEnd)})).filter(b=>_rcInWindow(b.dateEnd)).sort((a,b)=>a.dateEnd.localeCompare(b.dateEnd));
+ const doneBooks=_rcCompletions().map(b=>({...b,dateEnd:_rcDate(b.dateEnd)})).filter(b=>inWindow(b.dateEnd)).sort((a,b)=>a.dateEnd.localeCompare(b.dateEnd));
  const done=doneBooks.length,ids=new Set(doneBooks.map(b=>String(b.id)));
  const notesByBook=new Map(),gCounts=Object.create(null),reasons=new Map(),authors=new Set();
  let noteTotal=0,minutes=0,pages=0,known=0,droppedN=0,rrCount=0,retriedDone=0;
  const rated=[],concurrent=new Int32Array(368);
  const index=s=>Math.round((Date.parse(s)-Date.UTC(year,0,1))/86400000);
- const cutoff=index(RECAP_CFG.cutoff);
+ const cutoff=index(asOf);
  for(const b of BOOKS){
    const rounds=(b.rereads||[]).filter(Boolean).slice();
    if(b.status==='done')rounds.push(b);
@@ -54885,10 +54898,10 @@ function _rcCalc(){
    let prior=false;
    for(const r of rounds){
       const end=_rcDate(r.dateEnd);if(!end)continue;
-      if(prior&&_rcInWindow(end))rrCount++;
+      if(prior&&inWindow(end))rrCount++;
       prior=true;
    }
-   if(b.status==='reading')rounds.push({dateStart:b.dateStart,dateEnd:RECAP_CFG.cutoff});
+   if(b.status==='reading')rounds.push({dateStart:b.dateStart,dateEnd:asOf});
    for(const r of rounds){
      const st=_rcDate(r.dateStart),en=_rcDate(r.dateEnd);
      if(!st||!en)continue;
@@ -54896,13 +54909,13 @@ function _rcCalc(){
      if(i<=j){concurrent[i]++;concurrent[j+1]--}
    }
    for(const sx of b.readingSessions||[]){
-     const date=_rcDate(sx?.date);if(!_rcInWindow(date))continue;
+     const date=_rcDate(sx?.date);if(!inWindow(date))continue;
      dates.add(date);
      const mins=Number(sx.minutes);
      if(!Number.isFinite(mins)||mins<=0)continue;
      timerDates.add(date);minutes+=mins;sessions.push({date,minutes:mins,start:String(sx.start||'')});
    }
-   if(b.status==='dropped'&&b.dropped&&_rcInWindow(_rcDate(b.dropped.at||b.dateStart))){
+   if(b.status==='dropped'&&b.dropped&&inWindow(_rcDate(b.dropped.at||b.dateStart))){
      droppedN++;
      const labels=[...(b.dropped.reasons||[]).map(k=>typeof _dropReasonLabel==='function'?_dropReasonLabel(k):k),...(b.dropped.customReasons||[])];
      for(const l of new Set(labels))if(l)reasons.set(l,(reasons.get(l)||0)+1);
@@ -54919,7 +54932,7 @@ function _rcCalc(){
    if(b.dropped?.history?.length&&!b._repeat)retriedDone++;
  }
  for(const nt of NOTES||[]){
-   if(!nt||!ids.has(String(nt.bookId))||!_rcInWindow(_rcDate(nt.createdAt)))continue;
+   if(!nt||!ids.has(String(nt.bookId))||!inWindow(_rcDate(nt.createdAt)))continue;
    const id=String(nt.bookId);notesByBook.set(id,(notesByBook.get(id)||0)+1);noteTotal++;
  }
  const notes=b=>notesByBook.get(String(b.id))||0;
@@ -54947,7 +54960,7 @@ function _rcCalc(){
  }
  const longestBook=doneBooks.reduce((best,b)=>_rcNum(b.pages)>_rcNum(best?.pages)?b:best,null);
  const type=_rcDetectType({rrCount,doneBooks,sessions,parallelAvg:occupied?bookDays/occupied:0,droppedN,days,notes:noteTotal});
- return {year,nick:_rcNick(),done,days,months,mins:Math.round(minutes),pages,known,bestM,bestMCount,bmAvgMin,gTop,gCounts,droppedN,
+ return {year,asOf,final,nick:_rcNick(),done,days,months,mins:Math.round(minutes),pages,known,bestM,bestMCount,bmAvgMin,gTop,gCounts,droppedN,
    topReason:[...reasons].sort((a,b)=>b[1]-a[1])[0],retriedDone,bookOfYear,type,rrCount,weekdays,longest,span,
    covers,longestBook,notedBooks:notesByBook.size,noteTotal,authorCount:authors.size,
    average:known?Math.round(pages/known):0,stars:rated.length?(rated.reduce((a,v)=>a+v,0)/rated.length).toFixed(1):'',
@@ -54984,8 +54997,10 @@ function _rcDetectType(ctx) {
 async function _rcSendStats(d) {
   try {
     if (!READ_AUTH.isLoggedIn()) return;
-    const sent = STORE.get('rcSent2026', null);
-    const sig = d.done + ':' + d.type.name + ':' + JSON.stringify(d.gCounts);
+    const owner=READ_AUTH.getUser()?.id;
+    const sentKey='rcSent'+d.year;
+    const sent = STORE.get(sentKey, null);
+    const sig = JSON.stringify([owner,d.done]) + ':' + d.type.name + ':' + JSON.stringify(d.gCounts);
     if (sent === sig) return;  // 같은 값은 재전송 안 함 (값 바뀌면 멱등 갱신)
     const g = {};
     Object.keys(d.gCounts).slice(0, 10).forEach(k => { g[k] = d.gCounts[k]; });
@@ -54993,14 +55008,14 @@ async function _rcSendStats(d) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ y: RECAP_CFG.year, done: d.done, rtype: d.type.name, g }),
     });
-    if (res && res.ok) STORE.set('rcSent2026', sig);
+    if(res?.ok && owner===READ_AUTH.getUser()?.id){STORE.set(sentKey,sig);return true}
   } catch (e) {}
 }
-async function _rcFetchDist() {
+async function _rcFetchDist(force=false) {
   try {
     const cached = STORE.get('rcDist2026', null);
-    if (cached && Date.now() - (cached.fetchedAt || 0) < 6 * 3600000) { _RC.dist = cached; return cached; }
-    const res = await fetch(ALADIN_PROXY_URL + '/recap/dist?y=' + RECAP_CFG.year);
+    if (!force && cached && _rcDate(cached.fetchedAt)===_rcToday() && Date.now()-cached.fetchedAt<15*60000) { _RC.dist = cached; return cached; }
+    const res = await fetch(ALADIN_PROXY_URL + '/recap/dist?y=' + RECAP_CFG.year,{cache:'no-store'});
     if (!res.ok) { _RC.dist = cached || null; return _RC.dist; }
     const d = await res.json();
     d.fetchedAt = Date.now();
@@ -55008,6 +55023,20 @@ async function _rcFetchDist() {
     try { STORE.set('rcDist2026', d); } catch (e) {}
     return d;
   } catch (e) { _RC.dist = STORE.get('rcDist2026', null); return _RC.dist; }
+}
+// Serialize the per-account updates so a stale response cannot replace a later count.
+async function _rcSyncStats(d){
+ if(!d?.done || !READ_AUTH.isLoggedIn() || !_rcInPeriod())return;
+ if(_RC.syncing){_RC.pendingStats=d;return}
+ _RC.syncing=true;
+ try{
+   do{
+     _RC.pendingStats=null;
+     const changed=await _rcSendStats(d);
+     await _rcFetchDist(!!changed);
+     d=_RC.pendingStats;
+   }while(d && _RC.data===d && _rcInPeriod());
+ }finally{_RC.syncing=false;_RC.pendingStats=null}
 }
 function _rcPctOf(arr, mine) {
   if (!arr || !arr.length) return null;
@@ -55037,8 +55066,8 @@ function _rcMoon(){
 function _rcComparison(d,viewer){
  let pct,avgx,n;
  if(viewer){pct=d.pct;avgx=d.avgx}
- else if(typeof READ_AUTH!=='undefined'&&READ_AUTH.isLoggedIn()&&_RC.dist){
-   const dist=_RC.dist;n=_rcNum(dist.n);
+ else if(typeof READ_AUTH!=='undefined'&&READ_AUTH.isLoggedIn()&&d.dist){
+   const dist=d.dist;n=_rcNum(dist.n);
    if(n>=30&&Array.isArray(dist.done)&&dist.done.length>=30)pct=_rcPctOf(dist.done,d.done);
    if(n>=5&&dist.avg>0)avgx=d.done/dist.avg;
  }
@@ -55060,17 +55089,18 @@ function _rcBuildSections(d,{viewer}){
  const genre=viewer?d.genre:d.gTop[0]?.name;
  const type=viewer?d.rtype:d.type?.name;
  const cmp=_rcComparison(d,viewer);
- add('intro','night',`<div class="rc-intro"><p class="rc-year">${d.year}</p><h2>${who} 독서 리캡</h2><p class="rc-sub">1월 1일 — ${_rcMD(RECAP_CFG.cutoff)}</p></div>${_rcCredit()}<div class="rc-hint">양옆을 눌러 넘기고, 길게 눌러 멈춥니다.</div>`);
+ add('intro','night',`<div class="rc-intro"><p class="rc-year">${d.year}</p><h2>${who} 독서 리캡</h2><p class="rc-sub">1월 1일 — ${_rcMD(d.asOf)}</p>
+ ${viewer?'':'<p class="rc-asof">'+(d.final?d.year+'년 마지막 날까지의 기록입니다.':'12월 31일까지 독서 기록이 계속 반영됩니다.')+'</p>'}</div>${_rcCredit()}<div class="rc-hint">양옆을 눌러 넘기고, 길게 눌러 멈춥니다.</div>`);
  const covers=viewer?[]:d.covers;
- add('total','lilac',head('올해 완독한 책',num(d.done,'권'),!viewer&&d.rrCount?'다시 읽은 '+fmt(d.rrCount)+'회 포함':'')+
+ add('total','lilac',head(d.year+'년 완독한 책',num(d.done,'권'),!viewer&&d.rrCount?'다시 읽은 '+fmt(d.rrCount)+'회 포함':'')+
  (covers.length?`<div class="rc-fan">${covers.map((b,i)=>cover(b.title,i-(covers.length-1)/2)).join('')}</div>`:'')+
  rows([d.pages&&['완독 페이지',fmt(d.pages)+'쪽'],d.average&&['한 권 평균',fmt(d.average)+'쪽'],d.mins&&['독서 시간',_rcTime(d.mins)],['독서 기록일',fmt(d.days)+'일']],d.known&&d.known<d.done?'쪽수가 있는 '+fmt(d.known)+'권 기준입니다.':''),covers.map(b=>b.coverUrl||b._coverRef));
- if(cmp)add('compare','blue',head(cmp.label,cmp.value,'킵북 리캡 참여자 기준')+_rcMoon()+rows([['올해 완독',fmt(d.done)+'권'],cmp.n&&['비교 대상',fmt(cmp.n)+'명']]));
+ if(cmp)add('compare','blue',head(cmp.label,cmp.value,'킵북 리캡 참여자 기준')+_rcMoon()+rows([[d.year+'년 완독',fmt(d.done)+'권'],cmp.n&&['비교 대상',fmt(cmp.n)+'명']],viewer?'공유 당시의 비교 결과입니다.':'참여자 기록에 따라 결과가 달라질 수 있습니다.'));
  if(d.months&&d.bestMCount){
    const ties=d.months.filter(v=>v===d.bestMCount).length;
    add('months','peach',head('가장 많이 읽은 달',(d.bestM+1)+'월'+(ties>1?' 외 '+(ties-1)+'개월':''),'한 달에 '+fmt(d.bestMCount)+'권 완독')+
    bars(d.months,d.months.map((_,i)=>i+1),'권')+
-   rows([['완독 기록이 있는 달',d.months.filter(Boolean).length+'개월'],['월평균 완독',(d.done/12).toFixed(1)+'권'],d.bmAvgMin&&[d.bestM+1+'월 타이머 사용일 평균',_rcTime(d.bmAvgMin)]],'12월은 15일까지 집계합니다.'));
+   rows([['완독 기록이 있는 달',d.months.filter(Boolean).length+'개월'],['월평균 완독',(d.done/12).toFixed(1)+'권'],d.bmAvgMin&&[d.bestM+1+'월 타이머 사용일 평균',_rcTime(d.bmAvgMin)]],d.final?'':_rcMD(d.asOf)+'까지의 기록입니다.'));
  }
  if(!viewer&&d.longest){
    const weekdays=[...'월화수목금토일'];
@@ -55100,7 +55130,7 @@ function _rcBuildSections(d,{viewer}){
    rows([b.date&&['완독일',_rcMD(b.date)],b.rating&&['별점','★ '+E(b.rating)],b.notes&&['남긴 노트',fmt(b.notes)+'개'],b.pages&&['페이지',fmt(b.pages)+'쪽']],b.notes?'노트를 가장 많이 남긴 책입니다.':b.rating?'가장 높은 별점을 준 책입니다.':'가장 최근에 완독한 책입니다.'),[b.localCover]);
  if(type){
    const lines=viewer?[]:d.type.lines;
-   const dist=!viewer&&typeof READ_AUTH!=='undefined'&&READ_AUTH.isLoggedIn()&&_RC.dist;
+   const dist=!viewer&&typeof READ_AUTH!=='undefined'&&READ_AUTH.isLoggedIn()&&d.dist;
    const same=dist&&dist.n>=30&&dist.rtypes?.[type];
    add('type','blue',head(who+' 독서 유형',E(type),viewer?'':E(d.type.sub))+_rcMoon()+
     (lines.length?'<div class="rc-panel rc-lines">'+lines.map(l=>'<p>'+l+'</p>').join('')+(same?'<p class="rc-note">참여자 중 '+Math.round(same/dist.n*100)+'%가 같은 유형입니다.</p>':'')+'</div>':''));
@@ -55116,8 +55146,14 @@ function _rcBuildSections(d,{viewer}){
 }
 function _rcOpen(dataOverride,viewerMode=false){
  if(document.getElementById('rcStory'))return;
+ if(!viewerMode&&!_rcInPeriod()){_rcClearEntries();return}
  const d=dataOverride||(_RC.data=_rcCalc());
- if(!d||!d.done)return;
+ if(!d||!d.done){if(!viewerMode)_rcMountBanners();return}
+ if(!viewerMode){
+   // Keep this viewing, the image and the shared comparison on one snapshot.
+   d.dist=_RC.dist;
+   _rcSyncStats(d);
+ }
  const secs=_rcBuildSections(d,{viewer:viewerMode});
  const root=document.createElement('div');
  root.id='rcStory';root.className='rc-story-modal open';
@@ -55285,7 +55321,7 @@ async function _rcDrawCard(canvas,d,viewer){
  text((d.nick?d.nick+'님의':'나의')+' 독서 기록',540,236,54,700,'#fff','center',620);
  text(_rcFmt(d.done)+'권',540,444,184,800,cream,'center',780);
  const cmp=_rcComparison(d,viewer);
- text('1월 1일 — '+_rcMD(RECAP_CFG.cutoff)+(cmp?'    ·    '+cmp.label+' '+cmp.value:''),540,535,41,500,'#fff','center',840);
+ text('1월 1일 — '+_rcMD(d.asOf)+(cmp?'    ·    '+cmp.label+' '+cmp.value:''),540,535,41,500,'#fff','center',840);
  const panel=ctx.createLinearGradient(0,620,880,1300);panel.addColorStop(0,'#fffbff');panel.addColorStop(1,'#e5deff');
  fill(43,605,994,695,53,panel);
  const metrics=[['완독 페이지',d.pages?_rcFmt(d.pages)+'쪽':'미입력'],['독서 기록일',_rcFmt(d.days)+'일'],['독서 시간',d.mins?_rcTime(d.mins):'기록 없음']];
@@ -55341,18 +55377,18 @@ async function _rcShareLink(btn, d) {
   if (btn.dataset.busy) return;
   showConfirm({
     title: '리캡 링크 만들기',
-    message: '링크를 가진 사람은 닉네임, 월별 완독 수, 완독 쪽수, 시간, 기록일, 비교 결과, 유형과 장르, 올해의 책 정보(표지·별점·노트 수 포함)를 볼 수 있습니다. 노트 본문과 하차 이유는 제외됩니다.',
+    message: _rcMD(d.asOf)+'까지의 현재 기록이 공유됩니다. 링크를 가진 사람은 닉네임, 월별 완독 수, 완독 쪽수, 시간, 기록일, 비교 결과, 유형과 장르, 올해의 책 정보(표지·별점·노트 수 포함)를 볼 수 있습니다. 노트 본문과 하차 이유는 제외됩니다.',
     confirmLabel: '링크 만들기',
     cancelLabel: '취소',
     onConfirm: async () => {
       btn.dataset.busy = '1';
       try {
-        const dist = _RC.dist;
+        const dist = d.dist;
         const loggedIn = (typeof READ_AUTH !== 'undefined') && READ_AUTH.isLoggedIn();
         const pct = (loggedIn && dist && dist.n >= 30 && Array.isArray(dist.done) && dist.done.length>=30) ? _rcPctOf(dist.done, d.done) : null;
         const avgx = (pct == null && loggedIn && dist && dist.n >= 5 && dist.avg > 0) ? (d.done / dist.avg).toFixed(1) : null;
         const payload = {
-          nick: d.nick || '', done: d.done, pages: d.pages, mins: d.mins, days: d.days,
+          year:d.year, asOf:d.asOf, nick: d.nick || '', done: d.done, pages: d.pages, mins: d.mins, days: d.days,
           pct: pct == null ? undefined : pct, avgx: avgx == null ? undefined : avgx,
           rtype: d.type ? d.type.name : undefined,
           genre: (d.gTop && d.gTop[0]) ? d.gTop[0].name : undefined,
@@ -55365,7 +55401,7 @@ async function _rcShareLink(btn, d) {
         });
         const out = res.ok ? await res.json().catch(() => null) : null;
         if (!out || !out.id) { showToast('링크 생성에 실패했어요 — 잠시 후 다시 시도해주세요'); return; }
-        const url = 'https://keepbook.co.kr/?recap=' + out.id;
+        const url = 'https://keepbook.co.kr/?recap=' + encodeURIComponent(out.id) + '&asOf=' + d.asOf;
         if (navigator.share) {
           try { await navigator.share({ title: (d.nick ? d.nick + '님의 ' : '') + RECAP_CFG.year + ' keepbook recap', url }); return; }
           catch (e) { if (e && e.name === 'AbortError') return; }
@@ -55387,7 +55423,7 @@ function _rcShowPopup(d){
  sh.innerHTML=`<div class="rc-sky"></div>
  <button id="rcPopLater" aria-label="나중에 보기">${_rcGlyph('close')}</button>
  <p class="rc-k">${d.year}　·　READING RECAP</p>
- <h2 id="rc-pop-title">올해의 독서 리캡</h2>
+ <h2 id="rc-pop-title">${d.final?d.year+'년 최종 리캡':'올해의 독서 리캡'}</h2>
  ${_rcCredit()}
  <div class="rc-mini">${[['완독',_rcFmt(d.done)+'권'],['독서 기록일',d.days+'일'],d.mins?['독서 시간',_rcTime(d.mins)]:['최장 연속',d.longest+'일']].map(([t,v])=>'<div>'+t+'<b>'+v+'</b></div>').join('')}</div>
  <button id="rcPopGo">리캡 보기 ${_rcGlyph('next')}</button><p class="rc-until">1월 31일까지 상단의 별 버튼으로 다시 볼 수 있습니다.</p>`;
@@ -55417,16 +55453,25 @@ function _rcMountTabBtn() {
   bar.classList.add('has-rc');
   bar.appendChild(b);
 }
+function _rcClearEntries(){
+  document.querySelectorAll('.rc-banner,.rc-tab-btn').forEach(el=>{
+    if(el.classList.contains('rc-tab-btn'))el.parentElement?.classList.remove('has-rc');
+    el.remove();
+  });
+}
 function _rcMountBanners() {
-  try { _rcMountTabBtn(); } catch (e) {}
-  if (!_rcInPeriod() || _RC.viewer) return;
-  try { if (STORE.get('rcBannerHide' + RECAP_CFG.year, null)) return; } catch (e) {}  // 다시 보지 않음
-  const d = _RC.data;
-  if (!d || d.done < 1) return;
+  if(_RC.viewer)return;
+  const d=_RC.data;
+  if(!_rcInPeriod()||!d?.done){_rcClearEntries();return}
+  _rcMountTabBtn();
+  if(STORE.get('rcBannerHide'+RECAP_CFG.year,null))return;
+  const seen=STORE.get('rcSeen'+d.year,null);
+  const label=d.final?d.year+'년 최종 리캡 보기':d.year+' 리캡 '+(seen?'다시 보기':'보기');
+  const hint=d.final?'12월 31일까지의 기록을 담았습니다.':'12월 31일까지 매일 반영됩니다.';
   const current=document.querySelector('.rc-banner');
-  if(current&&STORE.get('rcSeen'+RECAP_CFG.year,null)){
-    const label=RECAP_CFG.year+' 리캡 다시 보기';
+  if(current){
     current.querySelector('b').textContent=label;
+    current.querySelector('small').textContent=hint;
     current.setAttribute('aria-label',label);
   }
   const mk = (sub) => {
@@ -55434,9 +55479,9 @@ function _rcMountBanners() {
     b.className = 'rc-banner';
     b.setAttribute('role', 'button');
     b.setAttribute('tabindex', '0');
-    b.setAttribute('aria-label', RECAP_CFG.year + ' 리캡 ' + (STORE.get('rcSeen'+RECAP_CFG.year,null)?'다시 보기':'보기'));
+    b.setAttribute('aria-label',label);
     b.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="#fff" style="flex:none"><path d="M12 2l2.2 6.3L20 10l-5.8 1.9L12 18l-2.2-6.1L4 10l5.8-1.7z"/></svg>' +
-      '<span style="flex:1"><b>' + RECAP_CFG.year + ' 리캡 ' + (STORE.get('rcSeen' + RECAP_CFG.year, null) ? '다시 보기' : '보기') + '</b><small>1월 31일까지 볼 수 있어요</small></span>' +
+      '<span style="flex:1"><b>'+label+'</b><small>'+hint+'</small></span>' +
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" style="flex:none"><path d="m9 6 6 6-6 6"/></svg>' +
       '<button type="button" class="rc-banner-x" aria-label="다시 보지 않음"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
     b.addEventListener('click', () => _rcOpen());
@@ -55452,6 +55497,7 @@ function _rcMountBanners() {
   // 완독 3권 이상 → 서재 상단 / 미만 → 통계 탭 상단
   const paneId = d.done >= 3 ? 'pane-library' : 'pane-stats';
   const pane = document.getElementById(paneId);
+  if(pane && current && !pane.contains(current))current.remove();
   if (pane && !pane.querySelector('.rc-banner')) pane.insertBefore(mk(), pane.firstChild);
 }
 async function _rcTryViewerMode() {
@@ -55464,7 +55510,7 @@ async function _rcTryViewerMode() {
     const out = await res.json();
     const sd = out.d || {};
     const vd = {
-      year: sd.year || RECAP_CFG.year, nick: sd.nick || '', done: sd.done || 0, pages: sd.pages || 0,
+      year: sd.year || RECAP_CFG.year, asOf:_rcSharedDate(sd.asOf), nick: sd.nick || '', done: sd.done || 0, pages: sd.pages || 0,
       mins: sd.mins || 0, days: sd.days || 0, months: sd.months || null,
       bestM: 0, bestMCount: 0, bmAvgMin: 0, gTop: null, gCounts: {},
       droppedN: 0, topReason: null, retriedDone: 0,
@@ -55479,15 +55525,49 @@ async function _rcTryViewerMode() {
   return true;
 }
 
-/* ── 부팅 ── */
+// Recalculate entry points on saves and when a suspended PWA crosses local midnight.
+// A story already on screen retains the data it opened with.
+function _rcRefresh(){
+  clearTimeout(_RC.changeTimer);
+  if(_RC.viewer)return;
+  if(!_rcInPeriod()){
+    _RC.data=null;_rcClearEntries();_rcWelcomeClose();return;
+  }
+  const d=_RC.data=_rcCalc();
+  if(!d.done)_rcWelcomeClose();
+  _rcMountBanners();
+  _rcSyncStats(d);
+}
+function _rcWatchDay(){
+  clearTimeout(_RC.dayTimer);
+  if(_rcToday()>=RECAP_CFG.closeAt)return;
+  const midnight=new Date();
+  midnight.setHours(24,0,0,100);
+  _RC.dayTimer=setTimeout(()=>{_rcWatchDay();_rcRefresh()},midnight.getTime()-Date.now());
+}
 async function _rcInit() {
-  if (await _rcTryViewerMode()) return;   // 공유 링크로 들어온 경우가 최우선
+  if (await _rcTryViewerMode()) return;
+  if(_RC.started)return;
+  _RC.started=true;
+  window._rcOnSave=()=>{
+    if(!_rcInPeriod()||_RC.viewer)return;
+    clearTimeout(_RC.changeTimer);
+    _RC.changeTimer=setTimeout(_rcRefresh,450);
+  };
+  const resume=()=>{
+    if(document.hidden)return;
+    _rcWatchDay();
+    if(_rcInPeriod()||_RC.data)_rcRefresh();
+  };
+  document.addEventListener('visibilitychange',resume);
+  window.addEventListener('pageshow',e=>{if(e.persisted)resume()});
+  _rcWatchDay();
   if (!_rcInPeriod()) return;
   _RC.data = _rcCalc();
-  const d = _RC.data;
-  if (!d || d.done < 1) return;           // 올해 완독 0권이면 조용히 패스
-  _rcSendStats(d);
-  await Promise.race([_rcFetchDist(), new Promise(res => setTimeout(res, 1800))]);
+  if (!_RC.data.done) return;
+  await Promise.race([_rcSyncStats(_RC.data),new Promise(res=>setTimeout(res,1800))]);
+  if(!_rcInPeriod() || _RC.viewer)return;
+  const d=_RC.data;
   const popped = STORE.get('rcPopup' + RECAP_CFG.year, null);
   if (d.done >= 3 && !popped && !document.body.dataset.locked && !document.querySelector('dialog[open],#rcStory')) _rcShowPopup(d);
   else _rcMountBanners();
