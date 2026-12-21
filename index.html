@@ -27289,11 +27289,11 @@ const kbSafety = (() => {
   }
   function check(repair=false, silent=false){
     if(!current()){
-      if(!silent)showToast('다른 창이나 계정에서 기록이 바뀌었습니다. 입력 내용을 복사한 뒤 새로고침해 주세요.',5500);
+      if(!silent)showToast('다른 창이나 계정에서 기록이 바뀌었습니다. 입력 내용을 복사한 뒤 새로고침해 주세요.',5500,true);
       return false;
     }
     if(issue && !repair){
-      if(!silent)showToast(issue+' 동기화와 데이터에서 복구본을 확인해 주세요.',5000);
+      if(!silent)showToast(issue+' 동기화와 데이터에서 복구본을 확인해 주세요.',5000,true);
       return false;
     }
     return true;
@@ -27358,12 +27358,28 @@ const kbSafety = (() => {
     if(!restoring)failed.add(k);
     const quota=e?.name==='QuotaExceededError'||/quota/i.test(e?.message||'');
     window._lastStoreSetError={key:k,error:quota?'QuotaExceeded':'WriteFailed',at:Date.now()};
-    if(!restoring)showToast((quota?'저장 공간이 부족합니다. ':'')+'저장하지 못했습니다. 입력 내용을 유지하고 다시 시도해 주세요.',5000);
+    if(!restoring)showToast(quota?'브라우저 저장 공간이 부족합니다. 사이트 데이터를 지우지 말고 먼저 JSON 백업을 저장해 주세요.':'기기에 저장하지 못했습니다. 입력 내용을 유지하고 다시 시도해 주세요.',5500,true);
   }
   return {begin,ready,check,current,syncable,validList,validRow,saved,fail,reset,startRestore,finish,pending,marker,
     get issue(){return issue},get restoring(){return restoring},get revision(){return revision},
     raw:k=>original.get(k),core:k=>keys.includes(k)};
 })();
+
+// Only these disposable, derived caches may be evicted. Never delete a book,
+// note, cover, backup, preference or sync record to make room for a write.
+function kbWriteLocal(key,raw){
+  try{localStorage.setItem('read.'+key,raw);return}
+  catch(e){
+    if(!['books','groups.v1'].includes(key) || e?.name!=='QuotaExceededError')throw e;
+    for(const cache of ['read.coverWash.v1','read.shelfSpineHue','read.shelfVerify','read.kst4']){
+      if(localStorage.getItem(cache)===null)continue;
+      localStorage.removeItem(cache);
+      try{localStorage.setItem('read.'+key,raw);return}
+      catch(retry){if(retry?.name!=='QuotaExceededError')throw retry}
+    }
+    throw e;
+  }
+}
 
 const STORE = {
   get(key, fb) { try { return JSON.parse(localStorage.getItem('read.' + key)) ?? fb; } catch { return fb; } },
@@ -27373,9 +27389,10 @@ const STORE = {
     let raw;
     try {
       raw=JSON.stringify(key==='books'?_booksForStore(v):v);
-      localStorage.setItem('read.'+key,raw);
+      kbWriteLocal(key,raw);
     }catch(e){
       if(core)kbSafety.fail(key,e);
+      else if(key==='groups.v1')showToast(e?.name==='QuotaExceededError'?'브라우저 저장 공간이 부족해 묶음을 저장하지 못했습니다.':'묶음을 저장할 수 없습니다. 브라우저의 저장 권한을 확인해 주세요.',5000,true);
       else if(e?.name==='QuotaExceededError')showToast('저장 공간이 부족합니다.');
       return false;
     }
@@ -31940,6 +31957,8 @@ function openBookAdd() {
   renderSearchWelcome();
 }
 function closeBookAdd() {
+  document.getElementById('manualForm').inert=false;
+  document.querySelector('#basSheet [data-stage="confirm"] .bas-body').inert=false;
   ++_searchReqId;
   stopScanCamera();
   document.getElementById('basBackdrop').classList.remove('open');
@@ -32029,6 +32048,7 @@ function closeBookAdd() {
   if (btnSubmitEl) btnSubmitEl.textContent = '다음 ›';
 }
 function goToStage(stage) {
+  if(stage!=='confirm')document.querySelector('#basSheet [data-stage="confirm"] .bas-body').inert=false;
   document.getElementById('basSheet').classList.toggle('bc-home',stage==='search');
   BA.stage = stage;
   document.querySelectorAll('.bas-stage').forEach(s => {
@@ -33864,6 +33884,7 @@ async function processCoverImage(file) {
 }
 
 function submitManual() {
+  if(BA._submitting)return;
   const form = document.getElementById('manualForm');
   const fd = new FormData(form);
   const title = String(fd.get('title') || '').trim();
@@ -33966,7 +33987,22 @@ function _bundleBatchMeta(st, ds, de, today) {
 }
 
 // 책과 묶음 저장이 모두 성공한 뒤에만 기존 객체에 변경을 반영한다.
-function vrCommit(plan,newBooks) {
+// Each copy owns its key. Removing a volume must not break another volume's cover.
+async function vrPrepareCovers(books,staged,active){
+  const data=books[0].coverUrl;
+  const blob=_dataUrlToBlob(data);
+  for(const b of books){
+    if(!active())return;
+    const id=kbCoverKey();
+    await COVER_DB.put(id,blob);
+    staged.set(b,{id,data,ref:'idb:'+id});
+  }
+}
+function vrDiscard(staged){
+  for(const {id} of staged.values())COVER_DB.del(id).catch(()=>{});
+  staged.clear();
+}
+function vrCommit(plan,newBooks,staged) {
   const groups=_grpGet();
   const existing=plan.target ? _grpBooksOf(plan.target) : [];
   const members=[...new Set([...existing,...plan.members,...newBooks])];
@@ -33985,26 +34021,44 @@ function vrCommit(plan,newBooks) {
       changes.set(b,fields);
     });
   }
-  const updated=[...newBooks,...BOOKS].map(b=>changes.has(b)?{...b,...changes.get(b)}:b);
-  let wroteGroup=false;
-  try{
-    if(makeGroup){
-      const next=groups.concat({id,name:plan.base,createdAt:Date.now()});
-      if(STORE.set('groups.v1',next)===false)throw Error('groups');
-      wroteGroup=true;
-    }
-    if(STORE.set('books',updated)===false)throw Error('books');
-  }catch(e){
-    if(wroteGroup)STORE.set('groups.v1',groups);
-    showToast('저장하지 못했습니다. 기기 저장 공간을 확인해 주세요.');
+  const updated=[...newBooks,...BOOKS].map(b=>{
+    const row=changes.has(b)?{...b,...changes.get(b)}:b;
+    return staged.has(b)?{...row,coverUrl:staged.get(b).ref}:row;
+  });
+  if(!kbSafety.check() || kbSafety.restoring)return false;
+  if(!kbSafety.validList('books',updated)){
+    showToast('책 기록의 형식을 확인할 수 없어 추가를 멈췄습니다. 기존 기록은 유지됩니다.',5000,true);
     return false;
   }
+  let previous=null, wrote=null;
+  try{
+    if(makeGroup){
+      previous=localStorage.getItem('read.groups.v1');
+      const next=groups.concat({id,name:plan.base,createdAt:Date.now()});
+      if(!STORE.set('groups.v1',next))return false;
+      wrote=JSON.stringify(next);
+    }
+    if(!STORE.set('books',updated)){
+      // Preserve the specific safety/storage warning. Roll back only our own change.
+      if(wrote && localStorage.getItem('read.groups.v1')===wrote){
+        if(previous===null)localStorage.removeItem('read.groups.v1');
+        else localStorage.setItem('read.groups.v1',previous);
+      }
+      return false;
+    }
+  }catch(e){
+    showToast('저장 결과를 확인할 수 없습니다. 서재에서 추가된 권을 확인해 주세요.',5500,true);
+    return false;
+  }
+  for(const [book,item] of staged)kbStoredCovers.set(String(book.id),item);
+  staged.clear();
   changes.forEach((fields,b)=>Object.assign(b,fields));
   BOOKS.unshift(...newBooks);
   return true;
 }
 
-function submitManualBundle() {
+async function submitManualBundle() {
+  const staged=new Map(), selection=BA.selected;
   // 중복 등록 가드
   if (BA._submitting) return;
   BA._submitting = true;
@@ -34079,7 +34133,31 @@ function submitManualBundle() {
       newBooks.push(newBook);
     }
 
-    if(!vrCommit(plan,newBooks)) return;
+    if(!kbSafety.check() || kbSafety.restoring)return;
+    if(b.cover?.startsWith('data:') && COVER_DB.available()){
+      const original=kbSafety.raw('books'),groups=localStorage.getItem('read.groups.v1');
+      const active=()=>BA.selected===b && BA.stage==='manual' && BA._submitting;
+      const btn=vrEl('btnManualSubmit');
+      btn.disabled=true;
+      btn.textContent='표지 저장 중…';
+      vrEl('manualForm').inert=true;
+      try{
+        await vrPrepareCovers(newBooks,staged,active);
+      }catch{
+        // No dangling references. The original inline write remains available
+        // when a browser cannot persist Blobs but has room for the full data.
+        vrDiscard(staged);
+      }
+      if(!active())return;
+      if(!kbSafety.check() || kbSafety.restoring)return;
+      if(original!==kbSafety.raw('books') || groups!==localStorage.getItem('read.groups.v1') ||
+        plan.members.some(x=>!BOOKS.includes(x))){
+        showToast('저장 중 서재가 바뀌었습니다. 추가할 권을 다시 확인해 주세요.',5000,true);
+        return;
+      }
+    }
+    if(!vrCommit(plan,newBooks,staged))return;
+
     if(BA.seriesOrigin?.fromGroup)_grpCloseAddSheet();
     const returnGroup=BA.seriesOrigin?.fromGroup && plan.target;
     // UI 리렌더
@@ -34097,8 +34175,16 @@ function submitManualBundle() {
     }
     _grpRefreshOpenSheetIfAny();
     showToast(n+'권 추가 완료'+(plan.skipped.length?' · 기존 '+plan.skipped.length+'권 제외':'')+stLabel);
+  } catch(e){
+    showToast('등록 결과를 확인할 수 없습니다. 서재에서 추가된 권을 확인해 주세요.',5500,true);
+    console.warn('Series save',e?.name);
   } finally {
-    BA._submitting = false;
+    vrDiscard(staged);
+    if(BA.selected===selection){
+      BA._submitting=false;
+      vrEl('manualForm').inert=false;
+      if(BA.stage==='manual')vrUpdate();
+    }
   }
 }
 
@@ -35640,7 +35726,7 @@ function createNewTag() {
 }
 
 /* ─── 최종 추가 (BOOKS에 push + localStorage 저장) ─── */
-function confirmAddBook() {
+async function confirmAddBook() {
   const b = BA.selected;
   if (!b) return;
 
@@ -35652,7 +35738,7 @@ function confirmAddBook() {
     showToast(`이미 ${_lbl}에 있어요 · "${_existing.title}"`);
     return;
   }
-  BA._submitting = true;
+
 
   const status = document.querySelector('#statusSeg .status-seg-btn.active')?.dataset.status || 'wish';
   const today = todayStr();
@@ -35774,8 +35860,32 @@ function confirmAddBook() {
     newBook.rating = BA.rating > 0 ? BA.rating : 0;
   }
 
-  if(!STORE.set('books',[newBook,...BOOKS]))return;
-  BOOKS.unshift(newBook);
+  if(!kbSafety.check()||kbSafety.restoring)return;
+  BA._submitting=true;
+  const staged=new Map();
+  const panel=document.querySelector('#basSheet [data-stage="confirm"] .bas-body');
+  try{
+    if(newBook.coverUrl?.startsWith('data:') && COVER_DB.available()){
+      const original=kbSafety.raw('books');
+      const active=()=>BA.selected===b && BA.stage==='confirm' && BA._submitting;
+      panel.inert=true;
+      try{await vrPrepareCovers([newBook],staged,active)}
+      catch{vrDiscard(staged)}
+      if(!active() || !kbSafety.check() || kbSafety.restoring)return;
+      if(original!==kbSafety.raw('books')){
+        showToast('저장 중 서재가 바뀌었습니다. 책을 확인하고 다시 시도해 주세요.',5000,true);
+        return;
+      }
+    }
+    if(!vrCommit({members:[]},[newBook],staged))return;
+  }finally{
+    vrDiscard(staged);
+    if(BA.selected===b){
+      panel.inert=false;
+      BA._submitting=false;
+    }
+  }
+
 
   // v1.10.0 — 누락 메타데이터 백그라운드 보강 (성질급한 사용자 케이스)
   //   confirm 화면에서 보강 도중 추가 눌러도 BOOKS에 들어간 책에 데이터 backfill
@@ -38835,7 +38945,7 @@ function renderMonthStrip() {
   function _mrWashOf(b) {
     try {
       const c = _coverWashCache()[b.id];
-      if (c && c.u === b.coverUrl && c.h != null) return 'hsl(' + c.h + ', 26%, 76%)';
+      if (c && c.u === kbWashKey(b.coverUrl) && c.h != null) return 'hsl(' + c.h + ', 26%, 76%)';
     } catch (e) {}
     return _MR_W1[b.palette] || '#C6CEDB';
   }
@@ -41981,7 +42091,7 @@ function openQuickNote(bookId, round) {
     if (hero) {
       hero.style.removeProperty('--rv-w1'); hero.style.removeProperty('--rv-w2');
       const hit = _coverWashCache()[b.id];
-      if (hit && hit.u === b.coverUrl && hit.h != null) {
+      if (hit && hit.u === kbWashKey(b.coverUrl) && hit.h != null) {
         const w = _washFromHue(hit.h);
         hero.style.setProperty('--rv-w1', w.w1);
         hero.style.setProperty('--rv-w2', w.w2);
@@ -44701,6 +44811,17 @@ function bdResumePaused() {
    CORS 허용 표지만 픽셀 읽기 가능. 실패·모노톤 표지는 기존 팔레트 워시 유지.
    결과는 localStorage 캐시(read.coverWash.v1)로 재방문 시 즉시 적용. */
 const _COVER_WASH_LS = 'read.coverWash.v1';
+// Color hints are disposable. Never serialize an attached image in a color cache.
+function kbWashKey(url){
+  if(typeof url!=='string'||!url.startsWith('data:'))return url;
+  let h=0;
+  for(let i=0;i<url.length;i++)h=(Math.imul(h,31)+url.charCodeAt(i))|0;
+  return 'local:'+url.length+':'+h;
+}
+try{
+  const old=localStorage.getItem(_COVER_WASH_LS);
+  if(old?.includes('"data:'))localStorage.removeItem(_COVER_WASH_LS);
+}catch{}
 function _coverWashCache() {
   try { return JSON.parse(localStorage.getItem(_COVER_WASH_LS) || '{}'); } catch (e) { return {}; }
 }
@@ -44810,7 +44931,7 @@ function _applyCoverWash(book) {
     [sheetEl, heroEl, headEl].forEach(el => { if (el) { el.style.setProperty('--w1', w.w1); el.style.setProperty('--w2', w.w2); } });
   };
   const hit = _coverWashCache()[book.id];
-  if (hit && hit.u === book.coverUrl) { if (hit.h != null) apply(_washFromHue(hit.h)); return; }
+  if (hit && hit.u === kbWashKey(book.coverUrl)) { if (hit.h != null) apply(_washFromHue(hit.h)); return; }
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.referrerPolicy = 'no-referrer';
@@ -44822,7 +44943,9 @@ function _applyCoverWash(book) {
       g.drawImage(img, 0, 0, s, s);
       const hue = _dominantHue(g.getImageData(0, 0, s, s).data);
       const cc = _coverWashCache();
-      cc[book.id] = { u: book.coverUrl, h: hue };
+      cc[book.id] = { u: kbWashKey(book.coverUrl), h: hue };
+      const ids=Object.keys(cc);
+      if(ids.length>800)for(const key of ids.slice(0,ids.length-600))delete cc[key];
       try { localStorage.setItem(_COVER_WASH_LS, JSON.stringify(cc)); } catch (e) {}
       if (hue != null && typeof BD !== 'undefined' && BD.book && BD.book.id === book.id) apply(_washFromHue(hue));
     } catch (e) { /* CORS 미허용 표지 — 팔레트 워시 유지 (캐시 안 함, 다음에 재시도) */ }
@@ -53690,7 +53813,7 @@ function renderNA() {
         _sh.classList.add('palette-' + (_bk.palette || 'demian'));
         try {
           const _wc = _coverWashCache()[_bk.id];
-          if (_wc && _wc.u === _bk.coverUrl && _wc.h != null) {
+          if (_wc && _wc.u === kbWashKey(_bk.coverUrl) && _wc.h != null) {
             const _w = _washFromHue(_wc.h);
             _sh.style.setProperty('--w1', _w.w1); _sh.style.setProperty('--w2', _w.w2);
           }
@@ -57467,7 +57590,7 @@ function renderFinishedShelf() {
         try { h = _hueFromCss(KBArtSpine.choose(b0).paper); } catch (e3) {}  /* v4.0 — 표시와 같은 입력, DOM 없이 종이색만 */
       } else {
         const e2 = _cwc[b0.id];
-        h = (e2 && e2.u === b0.coverUrl && e2.h != null) ? e2.h : null;
+        h = (e2 && e2.u === kbWashKey(b0.coverUrl) && e2.h != null) ? e2.h : null;
       }
       _hMemo.set(b0.id, h);
       return h;
@@ -57806,7 +57929,7 @@ function _shelfHue(b) {
   try {
     const c = (typeof _coverWashCache === 'function') ? _coverWashCache() : null;
     const e = c && c[b.id];
-    if (e && e.u === b.coverUrl && Number.isFinite(e.h)) return e.h;
+    if (e && e.u === kbWashKey(b.coverUrl) && Number.isFinite(e.h)) return e.h;
   } catch (e) {}
   return undefined;
 }
