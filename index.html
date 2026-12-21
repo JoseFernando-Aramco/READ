@@ -27388,6 +27388,77 @@ window.addEventListener('storage',e=>{
   if(e.key===null || (e.key==='read.auth.user' && e.oldValue!==e.newValue) ||
     (e.key===KB_OWNER && e.oldValue && e.oldValue!==e.newValue)) kbSessionChanged=true;
 });
+// UI backup v1. Keys are defined here, never supplied by the file.
+// Missing fields preserve local choices. Null explicitly restores an unset preference.
+const kbUiFields = {
+  theme: ['read.theme', '', v=>THEMES.some(t=>t.id===v)],
+  noteFont: ['read.noteFont', null, v=>v===null || ['serif','sans','hand','melody','gamja','yeonsung'].includes(v)],
+  avatar: ['read.selectedAvatar.v1', null, v=>v===null || AVATARS.some(a=>a.id===v)],
+  keepBackground: ['read.sayu.bgTheme', 'lavender', v=>KEEP_BG_THEMES.some(t=>t.id===v)],
+  timerButton: ['read.bcTimerBtn', null, v=>v===null || v==='hide'],
+  doneView: ['read.doneView', 'cards', v=>['cards','shelf'].includes(v)],
+  shelfSort: ['read.shelfSort', 'date', v=>['abc','color','date'].includes(v)],
+  logView: ['read.logView', 'season', v=>['season','month','year'].includes(v)],
+  rentSort: ['read.bfRentSort', 'price', v=>['price','recent'].includes(v)]
+};
+function kbUiBackup(){
+  const out={version:1};
+  for(const [field,[key,fallback,valid,structured]] of Object.entries(kbUiFields)){
+    try{
+      const raw=localStorage.getItem(key);
+      let v=raw===null ? fallback : structured ? JSON.parse(raw) : raw;
+      if(field==='shelfSort' && !raw && localStorage.getItem('read.shelfColorSort')==='1')v='color';
+      if(valid(v))out[field]=v;
+    }catch{} // A damaged preference must not block a library backup.
+  }
+  return out;
+}
+function kbUiPlan(data){
+  const src=data?.uiPreferences, plan=new Map();
+  if(!src || src.version!==1 || Array.isArray(src))return plan;
+  for(const [field,[key,,valid,structured]] of Object.entries(kbUiFields)){
+    if(!Object.hasOwn(src,field))continue;
+    const v=src[field];
+    if(!valid(v))continue;
+    plan.set(key,structured && v!==null ? JSON.stringify(v) : v);
+    if(field==='shelfSort')plan.set('read.shelfColorSort',v==='color'?'1':'');
+  }
+  return plan;
+}
+function kbWriteUi(plan){
+  for(const [key,v] of plan){
+    if(v===localStorage.getItem(key))continue;
+    if(v===null)localStorage.removeItem(key);
+    else localStorage.setItem(key,v);
+  }
+}
+// File imports and undo lack the cloud restore transaction.
+function kbCommitUi(plan){
+  const before=new Map();
+  try{
+    for(const k of plan.keys())before.set(k,localStorage.getItem(k));
+    kbWriteUi(plan);
+    return {ok:true};
+  }catch{
+    let rollback=true;
+    for(const [k,v] of [...before].reverse()){
+      try{kbWriteUi([[k,v]])}catch{rollback=false}
+    }
+    return {ok:false,rollback};
+  }
+}
+function kbRefreshUi(plan){
+  if(!plan.size)return;
+  const run=fn=>{try{fn()}catch(e){console.warn('[restore] UI refresh',e)}};
+  if(plan.has(THEME_KEY))run(()=>applyTheme(plan.get(THEME_KEY),false));
+  if(plan.has('read.sayu.bgTheme'))run(()=>applyKeepBg(plan.get('read.sayu.bgTheme'),false));
+  if(plan.has('read.logView'))LOG_VIEW=plan.get('read.logView');
+  window.dispatchEvent(new CustomEvent('kb:ui-restored',{detail:plan}));
+  run(()=>READ_AUTH.refreshUI());
+  run(()=>_renderAvatarGrid());
+  
+}
+
 const READ_AUTH = {
   _ownerOK(silent=false) {
     const id=this.getUser()?.id;
@@ -27826,6 +27897,7 @@ const READ_AUTH = {
         hiddenTags,
         dropReasonsCustom,
         milestoneReached,
+        uiPreferences: kbUiBackup(),
         ...(typeof _shelfPrefsForBackup === 'function' ? _shelfPrefsForBackup() : {}),
       },
       attachedCoverCount: attachedCovers.length,
@@ -27911,11 +27983,15 @@ const READ_AUTH = {
       return { ok: false };
     }
     const d = snap.data;
+    const uiPlan=kbUiPlan(d);
+    if(!kbCommitUi(uiPlan).ok){showToast('화면 설정을 되돌릴 수 없습니다. 저장 공간을 확인해 주세요.');return {ok:false}}
     if (Array.isArray(d.books)) { BOOKS.length = 0; BOOKS.push(...d.books); STORE.set('books', BOOKS); }
     if (Array.isArray(d.notes)) { NOTES.length = 0; NOTES.push(...d.notes); STORE.set('notes', NOTES); }
     if (d.tags && typeof d.tags === 'object') { Object.keys(TAGS).forEach(k => { delete TAGS[k]; }); Object.assign(TAGS, d.tags); STORE.set('tags', TAGS); }
     if (Array.isArray(d.groups)) { try { STORE.set('groups.v1', d.groups); } catch (e) {} }
     try { if (typeof _shelfPrefsRestore === 'function') _shelfPrefsRestore(d); } catch (e) {}
+    kbRefreshUi(uiPlan);
+    try{renderNotesTab();renderLogList();renderAllStats()}catch{}
     try { if (typeof renderLibraryCards === 'function') renderLibraryCards(); } catch (e) {}
     if (typeof showToast === 'function') showToast('복원 직전 상태로 되돌렸어요 (' + (snap.at || '') + ' 시점)');
     return { ok: true, at: snap.at };
@@ -27979,7 +28055,8 @@ const READ_AUTH = {
       for(const [field,key] of [['groups','groups.v1'],['hiddenTags','hiddenTags'],['dropReasonsCustom','dropReasons.custom'],['milestoneReached','milestoneReached']]){
         if(Array.isArray(data[field]))entries.push([key,data[field]]);
       }
-      const keys=[KB_OWNER,...entries.map(([k])=>'read.'+k),GOALS_KEY,SHELF_ORDER_KEY,SHELF_FRONTS_KEY,'read.auth.baseUpdatedAt','read.auth.lastSyncHash'];
+      const uiPlan=kbUiPlan(data);
+      const keys=[KB_OWNER,...uiPlan.keys(),...entries.map(([k])=>'read.'+k),GOALS_KEY,SHELF_ORDER_KEY,SHELF_FRONTS_KEY,'read.auth.baseUpdatedAt','read.auth.lastSyncHash'];
       const before=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
       const priorBooks=BOOKS.slice(), priorNotes=NOTES.slice(), priorTags={...TAGS}, priorHidden=[...HIDDEN_TAGS];
       const setTags=o=>{for(const k of Object.keys(TAGS))delete TAGS[k];for(const [k,v] of Object.entries(o))if(k!=='__proto__')TAGS[k]=v};
@@ -27990,6 +28067,7 @@ const READ_AUTH = {
         for(const [k,v] of entries)if(!STORE.set(k,v))throw Error('write');
         if(data.goals)saveGoals(data.goals);
         _shelfPrefsRestore(data,true);
+        kbWriteUi(uiPlan);
         fill(BOOKS,next);
         if(data.notes)fill(NOTES,data.notes);
         if(data.tags)setTags(data.tags);
@@ -28009,6 +28087,8 @@ const READ_AUTH = {
         return {ok:false,rollback:complete};
       }
 
+      kbRefreshUi(uiPlan);
+      try{renderLogList()}catch{}
       const bookCount = (BOOKS || []).length;
       const noteCount = (NOTES || []).length;
       if (typeof showToast === 'function') {
@@ -28061,6 +28141,7 @@ const READ_AUTH = {
     if (localCount > 0) {
       msg = `이 기기의 ${localCount}권의 데이터가\n클라우드 데이터로 덮어써집니다.\n\n계속할까요?`;
     }
+    msg='백업에 포함된 화면 설정도 함께 적용합니다.\n\n'+msg;
     if (!confirm(msg)) return;
 
     const btn = document.getElementById('cloudRestoreBtn');
@@ -28104,7 +28185,7 @@ const READ_AUTH = {
           <div class="settings-row-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-upload"/></svg></div>
           <div class="settings-row-main">
             <div class="settings-row-ttl">클라우드에 백업</div>
-            <div class="settings-row-sub">현재 데이터를 서버에 저장</div>
+            <div class="settings-row-sub">독서 기록과 테마·서체·아바타 등 화면 설정 저장</div>
           </div>
           <div class="settings-row-right arrow">›</div>
         </button>
@@ -28112,7 +28193,7 @@ const READ_AUTH = {
           <div class="settings-row-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-download"/></svg></div>
           <div class="settings-row-main">
             <div class="settings-row-ttl">클라우드에서 복원</div>
-            <div class="settings-row-sub">서버 데이터로 이 기기 덮어쓰기</div>
+            <div class="settings-row-sub">백업한 기록과 화면 설정으로 이 기기 덮어쓰기</div>
           </div>
           <div class="settings-row-right arrow">›</div>
         </button>
@@ -28362,6 +28443,7 @@ window.KEEPBOOK_SYNC = {
       msg = `다른 기기에서 더 최근에 백업한 데이터가 있어요.\n(${dateStr} 백업)\n\n이 기기의 ${localCount}권 데이터는 사라집니다.\n계속할까요?`;
     }
     
+    if(kbUiPlan(serverState.data).size)msg='백업한 화면 설정도 함께 적용합니다.\n\n'+msg;
     if (!confirm(msg)) {
       if (typeof showToast === 'function') showToast('가져오기를 취소했어요');
       return;
@@ -29031,7 +29113,7 @@ function _kbLeavesToggle(on) {
   else document.addEventListener('DOMContentLoaded', run, { once: true });
 }
 
-function applyTheme(id) {
+function applyTheme(id,persist=true) {
   const root = document.documentElement;
   // v1.9.x — '모노 에디션' 제거. 저장돼 있던 사용자는 기본(서재의 밤)으로 폴백.
   if (id === 'mono') id = '';
@@ -29039,7 +29121,7 @@ function applyTheme(id) {
   else    root.removeAttribute('data-theme');
   _kbSnowToggle(id === 'winter');  // v2.4 윈터 — 설경 눈발
   _kbLeavesToggle(id === 'autumn');  // v2.8 만추 — 낙엽
-  try { localStorage.setItem(THEME_KEY, id || ''); } catch(e){}
+  try { if(persist)localStorage.setItem(THEME_KEY, id || ''); } catch(e){}
   // theme-color 메타도 함께 업데이트
   const css = getComputedStyle(root);
   // v2.2.x — [Jason] 사파리 상단 크롬이 어두운 색(--c-terra-900)으로 물들어 거슬림 → 캔버스색과 통일(이음새 없는 상단)
@@ -29812,13 +29894,13 @@ var KEEP_BG_THEMES=[
   {id:'amethyst', name:'자수정', sw:'linear-gradient(135deg,#BFA2E0,#988AD0)'}
 ];
 function _keepBgGet(){ try{ return localStorage.getItem('read.sayu.bgTheme')||'lavender'; }catch(e){ return 'lavender'; } }
-function _applyKeepBgCore(id){
+function _applyKeepBgCore(id,persist=true){
   if(!id || id==='lavender'){ document.body.removeAttribute('data-keepbg'); id='lavender'; }
   else { document.body.setAttribute('data-keepbg', id); }
-  try{ localStorage.setItem('read.sayu.bgTheme', id); }catch(e){}
+  try{ if(persist)localStorage.setItem('read.sayu.bgTheme', id); }catch(e){}
   try{ if(document.body.classList.contains('sayu-active')){ var _m=document.querySelector('meta[name="theme-color"]'); var _k=getComputedStyle(document.body).getPropertyValue('--keep-solid').trim(); if(_m && _k) _m.setAttribute('content', _k); } }catch(e){}
 }
-function applyKeepBg(id){ _applyKeepBgCore(id); var c=document.getElementById('myThemes'); if(c){ c.innerHTML=keepThemesHTML(); _kbgInitRow(); } }
+function applyKeepBg(id,persist=true){ _applyKeepBgCore(id,persist); var c=document.getElementById('myThemes'); if(c){ c.innerHTML=keepThemesHTML(); _kbgInitRow(); } }
 function keepThemesHTML(){
   var cur=_keepBgGet();
   var curName='라벤더';
@@ -41606,6 +41688,7 @@ let LOG_VIEW = (function () {
   const sync = () => wrap.querySelectorAll('.log-view-pill').forEach(btn =>
     btn.classList.toggle('active', btn.dataset.logView === LOG_VIEW));
   sync();
+  window.addEventListener('kb:ui-restored',sync);
   wrap.addEventListener('click', (e) => {
     const btn = e.target.closest('.log-view-pill');
     if (!btn || btn.dataset.logView === LOG_VIEW) return;
@@ -53341,6 +53424,11 @@ function scheduleNextNotif() {
     let cur = localStorage.getItem(KEY) || 'serif';
     if (!ORDER.includes(cur)) cur = 'serif';
     apply(cur);
+    window.addEventListener('kb:ui-restored',({detail})=>{
+      if(!detail.has(KEY))return;
+      cur=detail.get(KEY)||'serif';
+      apply(cur);
+    });
     const fontRow = document.getElementById('noteFontRow');
     if (fontRow) fontRow.addEventListener('click', () => {
       cur = ORDER[(ORDER.indexOf(cur) + 1) % ORDER.length];
@@ -53356,6 +53444,7 @@ function scheduleNextNotif() {
     const st = document.getElementById('bcTimerState');
     const apply = () => { if (st) st.textContent = localStorage.getItem(KEY) === 'hide' ? '숨김' : '표시'; };
     apply();
+    window.addEventListener('kb:ui-restored',apply);
     const row = document.getElementById('bcTimerRow');
     if (row) row.addEventListener('click', () => {
       const wasHidden = localStorage.getItem(KEY) === 'hide';
@@ -60493,6 +60582,8 @@ function exportDataAsJson() {
       notes: NOTES,
       tags: TAGS,
       goals,
+      uiPreferences: kbUiBackup(),
+      hiddenTags: [...HIDDEN_TAGS],
       groups: (typeof _grpGet === 'function') ? _grpGet() : [],  // v2.2.x — 묶음(이름 포함)도 백업에 담기
       ...(typeof _shelfPrefsForBackup === 'function' ? _shelfPrefsForBackup() : {}),  // v3.5.4 — 책장 순서·전시 지정
     };
@@ -60688,10 +60779,13 @@ async function handleImportFile(file) {
     const noteCount = Array.isArray(data.notes) ? data.notes.length : 0;
     const exportedAt = data.meta?.exportedAt ? new Date(data.meta.exportedAt).toLocaleDateString('ko-KR') : '알 수 없음';
 
+    const uiPlan=kbUiPlan(data);
+    const hidden=Array.isArray(data.hiddenTags) && data.hiddenTags.every(t=>typeof t==='string') ? data.hiddenTags : null;
     const ok = window.confirm(
       `복원할까요?\n\n` +
       `책 ${bookCount}권 · 노트 ${noteCount}개\n` +
       `백업 날짜: ${exportedAt}\n\n` +
+      (uiPlan.size ? '백업에 포함된 화면 설정도 함께 적용합니다.\n' : '현재 테마·서체·아바타는 유지합니다.\n') +
       `⚠️ 현재 데이터는 모두 대체됩니다.\n계속하시겠어요?`
     );
     if (!ok) return;
@@ -60720,6 +60814,13 @@ async function handleImportFile(file) {
       if (!STORE.set('tags', TAGS)) _failedAt = '태그';
     }
 
+    let uiRollback=true;
+    if(!_failedAt){
+      const writes=new Map(uiPlan);
+      if(hidden)writes.set('read.hiddenTags',JSON.stringify(hidden));
+      const status=kbCommitUi(writes);
+      if(!status.ok){_failedAt='화면 설정';uiRollback=status.rollback}
+    }
     if (_failedAt) {
       // 이전 상태로 복구 (복원 전 데이터는 원래 저장돼 있던 크기라 재저장은 통상 성공)
       BOOKS.length = 0; BOOKS.push(..._snap.books);
@@ -60728,7 +60829,7 @@ async function handleImportFile(file) {
       Object.assign(TAGS, _snap.tags);
       const r1 = STORE.set('books', BOOKS), r2 = STORE.set('notes', NOTES), r3 = STORE.set('tags', TAGS);
       closeExportModal();
-      if (r1 && r2 && r3) {
+      if (r1 && r2 && r3 && uiRollback) {
         showToast(`복원 실패(${_failedAt} 저장 공간 부족) — 기존 데이터로 되돌렸어요`);
       } else {
         showToast('복원과 되돌리기에 모두 문제가 있어요 — 앱을 끄지 말고 백업 파일을 보관해 주세요');
@@ -60746,6 +60847,8 @@ async function handleImportFile(file) {
     }
     try { if (typeof _shelfPrefsRestore === 'function') _shelfPrefsRestore(data); } catch(e){}  // v3.5.4
 
+    if(hidden){HIDDEN_TAGS.clear();for(const t of hidden)HIDDEN_TAGS.add(t)}
+    kbRefreshUi(uiPlan);
     closeExportModal();
     showToast(`복원 완료 · ${bookCount}권·${noteCount}개 노트 불러옴`);
 
@@ -60783,7 +60886,7 @@ function _exSelect(fmt){
   const name={json:'JSON',pdf:'PDF',xlsx:'엑셀',csv:'CSV'}[fmt];
   document.getElementById('exExportLbl').textContent=name+' 내보내기';
   const detail=document.getElementById('exDetail');
-  if(fmt==='json')detail.textContent='서재와 노트, 타이머 기록을 함께 백업합니다. 전체 기록을 복원할 때 사용하세요.';
+  if(fmt==='json')detail.textContent='책과 노트, 타이머 기록은 물론 테마·노트 서체·아바타 등 화면 설정까지 함께 백업하고 복원합니다.';
   else if(fmt==='pdf')detail.textContent='독서 중인 책의 현재 페이지와 진도율, 완독 도서와 위시리스트를 인쇄용으로 정리합니다.';
   else{
     const count=_exBooks().length;
