@@ -24762,6 +24762,17 @@ body.sayu-active #pane-sayu{ background:transparent; }
           <div class="settings-row-right arrow">›</div>
         </button>
         <style>
+#kbRestoreReview{width:min(392px,calc(100% - 28px));max-height:90vh;max-height:90dvh;box-sizing:border-box;padding:22px;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+#kbRestoreReview .kb-pair,#kbRestoreReview section:not(:empty){padding:13px 14px;border-radius:14px;background:var(--c-surface-2,#8881);font-size:13px}
+#kbRestoreReview .kb-pair div{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between;align-items:center}
+#kbRestoreReview .kb-pair div+div{border-top:1px solid #8883;margin-top:9px;padding-top:9px}
+#kbRestoreReview strong{font-size:14px}
+#kbRestoreReview section:not(:empty){margin-top:12px;background:rgba(208,147,35,.12)}
+#kbRestoreReview b{font-size:15px}
+#kbRestoreReview span{display:block;margin-top:6px;color:inherit}
+#kbRestoreReview form{display:grid;grid-template-columns:1fr 1.65fr;gap:9px}
+#kbRestoreReview button{display:block;text-align:center;font-size:14px;min-height:46px;padding:10px 4px}
+#kbRestoreReview button:first-child{color:inherit;background:transparent;border:1px solid #8885}
           dialog.kb-recovery{margin:auto;width:min(365px,calc(100% - 36px));max-height:88dvh;overflow:auto;overscroll-behavior:contain;border:none;padding:22px;border-radius:23px;background:var(--c-surface);color:var(--c-text);box-shadow:0 14px 54px #0002;text-align:left;box-sizing:border-box}
           dialog.kb-recovery::backdrop{background:rgba(15,12,8,.26);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
           .kb-recovery h2{margin:0;font-size:19px;letter-spacing:-.04em}
@@ -27402,6 +27413,7 @@ const COVER_DB = (() => {
         r.onerror = () => rej(r.error);
       } catch (e) { rej(e); }
     });
+    _p.catch(()=>{_p=null});
     return _p;
   }
   function store(mode) { return open().then(db => db.transaction(STN, mode).objectStore(STN)); }
@@ -27665,7 +27677,7 @@ const kbRecovery=(()=>{
     const row={kind,device,owner:account,at:now.toISOString(),data};
     let key=kind;
     if(kind==='daily')key='day-'+todayStr();
-    await kbPrepareCopy(data);
+    await kbPrepareCopy(data,!!capture);
     if(capture){
       if(!kbValidateBackup(data,true))throw Error('invalid-copy');
       capture.data=data;
@@ -27722,7 +27734,7 @@ const kbRecovery=(()=>{
       button.onclick=()=>{
         if(!allowed(row))return;
         dialog.close();
-        handleImportFile(new Blob([JSON.stringify(row.data)]));
+        handleImportFile(new Blob([JSON.stringify(row.data)]),label);
       };
       section.append(button);
     }
@@ -27751,42 +27763,166 @@ function kbFullBackup(books,notes){
   };
 }
 // Keep the recovery copy self-contained. Never modify BOOKS or delete a source image here.
-async function kbResolveCovers(books){
-  let cursor=0, missing=0, unreadable=0;
+// Only current-library references may address IndexedDB. Never follow a file's idb: keys.
+function kbSameCoverBook(a,b){
+  if(!a||!b||String(a.id)!==String(b.id))return false;
+  const norm=x=>String(x??'').normalize('NFC').replace(/\s+/g,' ').trim();
+  if(!norm(a.title)||norm(a.title)!==norm(b.title))return false;
+  const isbn=x=>shelfKey(x)||norm(x.isbn13||x.isbn||x.isbn10).replace(/[-\s]/g,'');
+  const left=isbn(a),right=isbn(b);
+  if(left!==right)return false;
+  return !(a.author&&b.author&&norm(a.author)!==norm(b.author));
+}
+function kbCoverIssueCount(data){
+  const info=data?.meta?.coverIssues;
+  const n=v=>Number.isSafeInteger(v)&&v>0?v:0;
+  return n(info?.missing)+n(info?.unreadable);
+}
+const kbLocalImage=src=>typeof src==='string'&&/^data:image\/(?:jpeg|jpg|png|webp|gif|avif|bmp|heic|heif);base64,[a-z0-9+/]/i.test(src);
+async function kbReadCover(ref,id){
+  const cached=kbStoredCovers.get(String(id));
+  if(cached?.ref===ref&&kbLocalImage(cached.data))return cached.data;
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const blob=await COVER_DB.get(ref.slice(4));
+      if(!blob)return '';
+      if(!blob.size)throw Error('empty image');
+      const src=await _blobToDataUrl(blob);
+      if(!src)throw Error('unreadable image');
+      return src;
+    }catch(e){if(attempt)throw e}
+  }
+}
+// Only inspect self-contained copies from this browser and this exact owner.
+async function kbRecoverAttachments(targets){
+  if(!targets.size||kbSessionChanged)return 0;
+  const owner=localStorage.getItem(KB_OWNER);
+  let count=0;
+  try{
+    for(const row of await kbRecovery.list()){
+      if(!targets.size)break;
+      if(row.owner!==owner||!Array.isArray(row.data?.books))continue;
+      for(const saved of row.data.books){
+        const key=String(saved?.id),book=targets.get(key);
+        if(!book||!kbLocalImage(saved.coverUrl)||!kbSameCoverBook(saved,book))continue;
+        book.coverUrl=saved.coverUrl;
+        delete book.kbAttachmentGap;
+        targets.delete(key);
+        count++;
+      }
+    }
+  }catch{/* A blocked recovery store must not prevent exporting the surviving records. */}
+  return count;
+}
+// Track the affected books in new copies. Legacy files only store an aggregate.
+async function kbResolveCovers(books,tryHistory=false){
+  let cursor=0;
+  const failures=new Map();
   async function read(){
     while(cursor<books.length){
       const b=books[cursor++],ref=b.coverUrl||b._coverRef;
       delete b._coverRef;
-      if(typeof ref!=='string'||!ref.startsWith('idb:'))continue;
-      const cached=kbStoredCovers.get(String(b.id));
-      if(cached?.ref===ref && cached.data?.startsWith('data:')){
-        b.coverUrl=cached.data;
-        continue;
+      if(typeof ref==='string'&&ref.startsWith('idb:')){
+        b.coverUrl='';
+        try{b.coverUrl=await kbReadCover(ref,b.id);if(!b.coverUrl)b.kbAttachmentGap='missing'}
+        catch{b.kbAttachmentGap='unreadable'}
       }
-      b.coverUrl='';
-      try{
-        const blob=await COVER_DB.get(ref.slice(4));
-        if(!blob){missing++;continue}
-        if(!blob.size)throw Error('empty image');
-        const src=await _blobToDataUrl(blob);
-        if(!src)throw Error('unreadable image');
-        b.coverUrl=src;
-      }catch{unreadable++}
+      if(b.coverUrl)delete b.kbAttachmentGap;
+      if(b.kbAttachmentGap==='missing'||b.kbAttachmentGap==='unreadable')failures.set(String(b.id),b);
     }
   }
   await Promise.all(Array.from({length:Math.min(4,books.length)},read));
-  return {missing,unreadable};
+  if(tryHistory&&failures.size)await kbRecoverAttachments(failures);
+  let unreadable=0;
+  for(const b of failures.values())if(b.kbAttachmentGap==='unreadable')unreadable++;
+  return {missing:failures.size-unreadable,unreadable};
 }
-async function kbPrepareCopy(data){
-  const {missing,unreadable}=await kbResolveCovers(data.books);
+async function kbPrepareCopy(data,tryHistory=false){
+  const {missing,unreadable}=await kbResolveCovers(data.books,tryHistory);
   if(missing+unreadable)data.meta.coverIssues={missing,unreadable};
   return data;
 }
 function kbCoverWarning(data){
-  const info=data?.meta?.coverIssues;
-  if(!info)return '';
-  const count=(Number(info.missing)||0)+(Number(info.unreadable)||0);
-  return count>0?'첨부 표지 '+count+'개 제외':'';
+  const count=kbCoverIssueCount(data);
+  return count>0?'첨부 표지 '+count+'개 미포함':'';
+}
+let kbFileReview=false;
+async function kbInspectRestore(data){
+  const total=kbCoverIssueCount(data);
+  const local=new Map(BOOKS.map(b=>[String(b.id),b])),pending=new Map(),todo=[];
+  let kept=0,listed=0,untagged=0;
+  for(const book of data.books){
+    const key=String(book.id);
+    const fileRef=String(book.coverUrl||'').startsWith('idb:')||(!book.coverUrl&&String(book._coverRef||'').startsWith('idb:'));
+    delete book._coverRef;
+    if(fileRef){book.coverUrl='';book.kbAttachmentGap='missing'}
+    if(book.coverUrl){delete book.kbAttachmentGap;continue}
+    const known=['missing','unreadable'].includes(book.kbAttachmentGap);
+    if(known)listed++;
+    const old=local.get(key);
+    if(kbSameCoverBook(old,book))todo.push([book,old]);
+    if(known||total)pending.set(key,book);
+  }
+  const legacy=total>listed;
+  if(!legacy)for(const [key,b] of pending)if(!b.kbAttachmentGap)pending.delete(key);
+  let cursor=0;
+  async function read(){
+    while(cursor<todo.length){
+      const [book,old]=todo[cursor++],ref=old.coverUrl||old._coverRef||'';
+      let src=ref;
+      if(typeof ref==='string'&&ref.startsWith('idb:')){
+        try{src=await kbReadCover(ref,old.id)}catch{src=''}
+      }
+      if(!kbLocalImage(src))continue;
+      book.coverUrl=src;delete book.kbAttachmentGap;
+      pending.delete(String(book.id));kept++;
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(4,todo.length)},read));
+  const rescued=await kbRecoverAttachments(pending);
+  for(const b of pending.values())if(!b.kbAttachmentGap)untagged++;
+  const missing=pending.size-untagged;
+  return {legacy,total,listed,kept,rescued,missing};
+}
+function kbRestoreReview(data,report,source){
+  const {legacy,total,listed,kept,rescued,missing}=report;
+  const origin=source||'JSON 파일';
+  const count=x=>'책 '+x.books.length.toLocaleString('ko-KR')+'권 · 노트 '+(x.notes?.length??NOTES.length).toLocaleString('ko-KR')+'개';
+  const date=new Date(data.meta?.exportedAt||'');
+  const time=Number.isNaN(+date)?'날짜 미상':date.toLocaleString('ko-KR',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  return new Promise(resolve=>{
+    const d=document.createElement('dialog');
+    d.id='kbRestoreReview';d.className='kb-recovery kp-dialog';
+    d.setAttribute('aria-labelledby','kbRestoreTitle');
+    d.innerHTML='<h2 id="kbRestoreTitle">복원 전 확인</h2><p data-date></p><div class="kb-pair"><div>이 기기<strong></strong></div><div>복원 후<strong></strong></div></div><section></section><p data-change></p><form method="dialog"><button autofocus value="cancel">취소</button><button value="next">복원 계속</button></form>';
+    d.querySelector('[data-date]').textContent=origin+' · '+time;
+    const [before,after]=d.querySelectorAll('strong');
+    before.textContent=count({books:BOOKS,notes:NOTES});after.textContent=count(data);
+    const area=d.querySelector('section');
+    const line=(tag,msg)=>{const el=document.createElement(tag);el.textContent=msg;area.append(el)};
+    if(total||listed){
+      line('b','백업 당시 첨부 표지 '+Math.max(total,listed).toLocaleString('ko-KR')+'개 미포함');
+      line('span','표지 이미지가 없는 책도 위 권수에 포함돼요. 파일에 저장된 노트도 함께 복원됩니다.');
+    }
+    if(kept||rescued)line('span','기기에서 유지할 표지 '+kept+'개 · 복구본에서 찾은 표지 '+rescued+'개');
+    if(legacy)line('span','이 파일에는 누락된 표지의 전체 목록이 없어 몇 개가 복구될지 정확히 알 수 없어요.');
+    else if(listed)line('span',missing?'찾지 못한 첨부 표지 '+missing+'개는 원본 없이 복원할 수 없어요.':'빠진 첨부 표지를 모두 찾았어요.');
+    if(legacy||missing)line('span','다른 기기에 원본 표지가 남아 있다면 그 기기에서 JSON으로 먼저 보관해 주세요.');
+    const same=BOOKS.length===data.books.length&&NOTES.length===data.notes?.length;
+    d.querySelector('[data-change]').textContent=(same?'개수가 같아도 내용은 다를 수 있어요. ':'')+'현재 서재를 이 백업으로 교체합니다. '+(kbUiPlan(data).size?'백업에 포함된 화면 설정도 적용합니다.':'현재 화면 설정은 유지합니다.');
+    const form=d.querySelector('form'),go=form.lastElementChild;
+    let armed=false;
+    form.onsubmit=e=>{
+      if(e.submitter!==go||armed)return;
+      e.preventDefault();armed=true;
+      go.textContent='이 백업으로 교체';
+      d.querySelector('h2').textContent='현재 서재를 교체할까요?';
+      form.firstElementChild.focus();
+    };
+    d.onclose=()=>{d.remove();resolve(armed&&d.returnValue==='next')};
+    document.body.append(d);
+    try{d.showModal()}catch{d.remove();resolve(false)}
+  });
 }
 function kbSaveJSON(text,fileName){
   const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
@@ -27899,7 +28035,7 @@ async function kbProtectCurrent(kind){
     if(kind==='before')kbCloudGuard.pause();
     if(!copy.data){
       const books=JSON.parse(kbSafety.raw('books')||'[]'),notes=JSON.parse(kbSafety.raw('notes')||'[]');
-      copy.data=await kbPrepareCopy(kbFullBackup(books,notes));
+      copy.data=await kbPrepareCopy(kbFullBackup(books,notes),true);
     }
     if(!current())return stale();
     if(!kbValidateBackup(copy.data))return null;
@@ -27974,7 +28110,7 @@ async function kbReplace(data,cloud){
       if(String(book.coverUrl||'').startsWith('idb:'))book.coverUrl='';
       const cached=kbStoredCovers.get(String(book.id));
       if(cached && book.coverUrl===cached.data && old?.coverUrl===cached.data)book.coverUrl=cached.ref;
-      if(!book.coverUrl && old?.title===book.title && (!old.isbn||!book.isbn||old.isbn===book.isbn)){
+      if(!book.coverUrl && kbSameCoverBook(old,book)){
         const cover=cached && cached.data===old.coverUrl ? cached.ref : old.coverUrl||old._coverRef;
         if(/^(data:|idb:)/.test(cover))book.coverUrl=cover;
       }
@@ -28546,7 +28682,7 @@ const READ_AUTH = {
   /* 클라우드에 백업 (push) */
   async backupToCloud(options) {
     options = options || {};
-    if(!kbSafety.syncable(!!options.auto) || kbReplacing || this._pushing || kbCloudGuard.pulling)return {ok:false,blocked:true};
+    if(kbFileReview || !kbSafety.syncable(!!options.auto) || kbReplacing || this._pushing || kbCloudGuard.pulling)return {ok:false,blocked:true};
     if(kbCloudGuard.held()){
       if(options.auto)return {ok:false,blocked:true};
       const rev=kbSafety.revision,who=this.getUser()?.id;
@@ -28643,7 +28779,7 @@ const READ_AUTH = {
 
   /* 클라우드에서 복원 (pull) */
   async restoreFromCloud() {
-    if(kbCloudGuard.pulling||this._pushing||kbReplacing)return {ok:false};
+    if(kbFileReview||kbCloudGuard.pulling||this._pushing||kbReplacing)return {ok:false};
     kbCloudGuard.pulling=true;
     let result;
     try{
@@ -57700,7 +57836,7 @@ function _kbAutoBackupSoon(delayMs) {
   _kbAbTimer = setTimeout(function(){ _kbAutoBackup('session'); }, delayMs || 180000);
 }
 async function _kbAutoBackup(reason) {
-  if(_kbAutoBusy || kbCloudGuard.pulling || kbCloudGuard.held() || !kbSafety.syncable(true) || kbReplacing)return;
+  if(kbFileReview || _kbAutoBusy || kbCloudGuard.pulling || kbCloudGuard.held() || !kbSafety.syncable(true) || kbReplacing)return;
   _kbAutoBusy=true;
   try {
     if (typeof READ_AUTH === 'undefined' || !READ_AUTH.isLoggedIn()) return;
@@ -61820,7 +61956,11 @@ async function exportDataAsJson() {
   try {
     if(kbSafety.issue){showToast('기록을 읽지 못했습니다. 기기 복구본을 확인해 주세요.');return}
     const data=kbFullBackup(BOOKS.map(b=>({...b})),JSON.parse(JSON.stringify(NOTES)));
-    await kbPrepareCopy(data);
+    const owner=localStorage.getItem(KB_OWNER),rev=kbSafety.revision;
+    await kbPrepareCopy(data,true);
+    if(!kbSafety.check(false)||owner!==localStorage.getItem(KB_OWNER)||rev!==kbSafety.revision){
+      showToast('서재가 변경됐어요. 다시 백업해 주세요.');return
+    }
     kbSaveJSON(JSON.stringify(data,null,2),'read-backup-'+todayStr()+'.json');
     const warning=kbCoverWarning(data);
     showToast('책 '+data.books.length+'권 · 노트 '+data.notes.length+'개'+(warning?' · '+warning:'')+' · JSON 파일 저장을 확인해 주세요.',6000);
@@ -61981,38 +62121,34 @@ function triggerImport() {
   document.getElementById('exFileInput')?.click();
 }
 
-async function handleImportFile(file) {
-  if (!file) return;
-  try {
-    const text = await file.text();
-    const data = JSON.parse(text);
-
-    if(!kbSafety.check(true)||!kbValidateBackup(data)){kbCloudGuard.pause();return}
-    const revision=kbSafety.revision;
-    const bookCount = data.books.length;
-    const noteCount = Array.isArray(data.notes) ? data.notes.length : 0;
-    const exportedAt = data.meta?.exportedAt ? new Date(data.meta.exportedAt).toLocaleDateString('ko-KR') : '알 수 없음';
-
-    const uiPlan=kbUiPlan(data);
-    const ok = window.confirm(
-      `복원할까요?\n\n` +
-      `책 ${bookCount}권 · 노트 ${noteCount}개\n` +
-      (kbCoverWarning(data)?kbCoverWarning(data)+'\n':'') +
-      `백업 날짜: ${exportedAt}\n\n` +
-      (uiPlan.size ? '백업에 포함된 화면 설정도 함께 적용합니다.\n' : '현재 테마·서체·아바타는 유지합니다.\n') +
-      `⚠️ 현재 데이터는 모두 대체됩니다.\n계속하시겠어요?`
-    );
-    if (!ok) return;
-
-    if(revision!==kbSafety.revision){showToast('기록이 바뀌었습니다. 백업 파일을 다시 확인해 주세요.');return}
+async function handleImportFile(file,source='') {
+  if(!file)return;
+  if(kbFileReview||kbReplacing||kbCloudGuard.pulling||READ_AUTH._pushing){
+    showToast('저장 또는 복원이 진행 중입니다. 잠시 후 다시 시도해 주세요.');return
+  }
+  kbFileReview=true;
+  let stage='file';
+  try{
+    const rev=kbSafety.revision,owner=localStorage.getItem(KB_OWNER),user=READ_AUTH.getUser()?.id;
+    const current=()=>kbSafety.check(true)&&rev===kbSafety.revision&&owner===localStorage.getItem(KB_OWNER)&&user===READ_AUTH.getUser()?.id;
+    const changed=()=>showToast('서재나 계정이 바뀌어 복원을 중단했어요. 파일을 다시 확인해 주세요.',5500);
+    const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+    if(!current())return changed();
+    if(!kbValidateBackup(data)){kbCloudGuard.pause();return}
+    stage='review';
+    const report=await kbInspectRestore(data);
+    if(!current())return changed();
+    if(!await kbRestoreReview(data,report,source))return;
+    if(!current())return changed();
+    stage='replace';
     const result=await kbReplace(data);
     if(result.ok)closeExportModal();
     return result;
-  } catch (e) {
+  }catch(e){
     kbCloudGuard.pause();
-    console.error('[import]', e);
-    showToast('파일을 읽을 수 없어요 · JSON 형식을 확인해주세요');
-  }
+    showToast(stage==='file'?'파일을 읽을 수 없어요. JSON 형식을 확인해 주세요.':'복원을 완료하지 못했어요. 현재 서재와 기기 저장 공간을 확인해 주세요.',5500);
+    return {ok:false};
+  }finally{kbFileReview=false}
 }
 
 /* 이벤트 바인딩 */
