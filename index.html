@@ -26473,7 +26473,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
         <div id="imRepairHint" hidden style="margin:6px 0 10px 24px;color:var(--c-muted);font-size:12px;line-height:1.55"></div>
         <label class="im-opt" style="margin-top:8px;">
           <input type="checkbox" id="imOptAutoPages">
-          <span>온라인 도서 정보 검색 <span id="imAutoPagesHint" style="color:var(--c-muted); font-weight:400;">(표지·쪽수·장르)</span></span>
+          <span>저장 전 도서 정보 검색 <span id="imAutoPagesHint" style="color:var(--c-muted); font-weight:400;">(표지·쪽수·장르)</span></span>
         </label>
         <!-- v1.4.x — 기본 상태 (status 컬럼이 비었거나 인식 불가일 때만 적용) -->
         <div class="im-opt-status" style="margin-top:12px;">
@@ -27901,6 +27901,7 @@ async function kbReplace(data,cloud){
   }finally{
     if(!success)for(const id of staged)COVER_DB.del(id).catch(()=>{});
     kbReplacing=false;
+    if(success)kbCovers.afterRestore();
   }
 }
 
@@ -32317,7 +32318,7 @@ function _isLikelyIsbn(q) {
 }
 
 /* Kakao Books API 호출 → 정규화된 items 배열 반환 */
-async function _searchKakao(q) {
+async function _searchKakao(q, scanSignal) {
   // ISBN이면 target=isbn 파라미터로 정확도 ↑
   const isbnMode = _isLikelyIsbn(q);
   const cleanQ = isbnMode ? q.replace(/[-\s]/g, '') : q;
@@ -32326,6 +32327,7 @@ async function _searchKakao(q) {
     (isbnMode ? '&target=isbn' : '') +
     '&size=20&sort=accuracy';
   const res = await fetch(url, {
+    signal:scanSignal,
     headers: { 'Authorization': 'KakaoAK ' + _kakaoKey() }
   });
   if (!res.ok) throw new Error('Kakao HTTP ' + res.status);
@@ -32389,11 +32391,11 @@ async function _searchGoogle(q) {
 }
 
 /* Google Books 단일 호출 + 정규화 (내부 헬퍼) */
-async function _searchGoogleOnce(finalQ) {
+async function _searchGoogleOnce(finalQ, scanSignal) {
   const url = 'https://www.googleapis.com/books/v1/volumes?' +
     'q=' + encodeURIComponent(finalQ) +
     '&maxResults=40&printType=books';   // 20 → 40 (Google 최대치)
-  const res = await fetch(url);
+  const res = await fetch(url,{signal:scanSignal});
   if (!res.ok) throw new Error('Google HTTP ' + res.status);
   const data = await res.json();
   return (data.items || []).map(doc => {
@@ -32431,7 +32433,7 @@ async function _searchGoogleOnce(finalQ) {
  * Worker에 /search 엔드포인트 필요 (?query= 또는 ?isbn=)
  * 응답 형식: 알라딘 ItemSearch / ItemLookUp 그대로 패스스루
  */
-async function _searchAladin(q) {
+async function _searchAladin(q, scanSignal) {
   if (typeof ALADIN_PROXY_URL === 'undefined' || !ALADIN_PROXY_URL) return [];
 
   const isbnMode = _isLikelyIsbn(q);
@@ -32440,7 +32442,7 @@ async function _searchAladin(q) {
     ? `${ALADIN_PROXY_URL}/search?isbn=${encodeURIComponent(cleanQ)}`
     : `${ALADIN_PROXY_URL}/search?query=${encodeURIComponent(cleanQ)}`;
 
-  const res = await fetch(url);
+  const res = await fetch(url,{signal:scanSignal});
   if (!res.ok) throw new Error('Aladin HTTP ' + res.status);
   const data = await res.json();
   const items = (data && data.item) || [];
@@ -36563,11 +36565,16 @@ function kbSchedule(ms=1300){
   clearTimeout(kbTimer);
   kbTimer=setTimeout(()=>kbRecover().catch(e=>console.warn('[genre]',e)),ms);
 }
-async function kbLookup(key){
+async function kbLookupRemote(key){
   const ctrl=new AbortController(), tid=setTimeout(()=>ctrl.abort(),8000);
   try{
     const res=await fetch(ALADIN_PROXY_URL+'/search?isbn='+encodeURIComponent(key),{signal:ctrl.signal});
-    if(!res.ok) return {retry:Math.max(60,Number(res.headers.get('Retry-After'))||60)};
+    if(res.status===404)return {};
+    if(!res.ok) {
+      const raw=res.headers.get('Retry-After');
+      const seconds=Number(raw)||(Date.parse(raw)-Date.now())/1000||60;
+      return {limited:res.status===429||!!raw,retry:Math.min(86400,Math.max(60,seconds))};
+    }
     const data=await res.json();
     if(!Array.isArray(data?.item))return {retry:300};
     const item=data.item.find(x=>shelfKey(x)===key);
@@ -36622,6 +36629,12 @@ async function kbRecover(){
       if(!valid()||!navigator.onLine){kbPaused=true;break}
       if(!books.some(b=>kbNeeds(b)&&shelfKey(b)===key&&BOOKS.includes(b)))continue;
       const result=await kbLookup(key);
+      if(result.retry && !result.limited){
+        // Only this edition failed. Process later ISBNs and revisit failures on a new pass.
+        delay=Math.max(delay,result.retry*1000);
+        await new Promise(r=>setTimeout(r,500));
+        continue;
+      }
       if(result.retry){
         const failures=Math.min(5,1+Number(STORE.get('genreFailures',0)||0));
         STORE.set('genreFailures',failures);
@@ -37220,51 +37233,276 @@ try { _demoteIdbCovers(); } catch (e) {}
   }
 })();
 
-/* ─── 표지 없는 책은 Kakao에서 자동 보강 (로드 후 백그라운드) ─── */
-async function _enrichMissingCovers() {
-  // v1.10.1 — 웹소설 + 직접 입력은 API 호출 금지 (사용자 입력 보호)
-  const targets = BOOKS.filter(b =>
-    !b.coverUrl && b.title &&
-    b.format !== 'webnovel' &&
-    b.source !== 'manual'
-  );
-  if (targets.length === 0) return;
-
-  // API rate limit 고려해 순차 호출 (150ms 간격)
-  let enriched = 0;
-  for (const b of targets) {
-    try {
-      const q = `${b.title} ${b.author || ''}`.trim();
-      const url = 'https://dapi.kakao.com/v3/search/book?' +
-        'query=' + encodeURIComponent(q) + '&size=1&sort=accuracy';
-      const res = await fetch(url, {
-        headers: { 'Authorization': 'KakaoAK ' + _kakaoKey() }
-      });
-      if (!res.ok) continue;
-      const data = await res.json();
-      const doc = (data.documents || [])[0];
-      if (doc && doc.thumbnail) {
-        b.coverUrl = doc.thumbnail;
-        enriched++;
+// Only save a proven same-edition image. Missing covers on the shelf are the durable queue.
+const kbCovers = (() => {
+  const delay=ms=>new Promise(r=>setTimeout(r,ms));
+  const cache=new Map();
+  // Only a file selected during this visit should create progress UI.
+  const imported=new Set();
+  function afterImport(books){
+    for(const b of books)if(eligible(b))imported.add(b);
+    if(imported.size)schedule();
+  }
+  function afterRestore(){
+    imported.clear();
+    schedule(1200);
+  }
+  const busy=()=>kbReplacing||READ_AUTH._pushing||window.KEEPBOOK_SYNC?._busy||
+    BF_STATE.running||IM_STATE.matching||IM_STATE.finalizing;
+  let running=false, again=false, timer, hide, retryAt=0;
+  let finishedRevision=null;
+  function resume(ms){
+    if(!running && (finishedRevision===null || finishedRevision!==kbSafety.revision))schedule(ms);
+  }
+  let yesPause=0;
+  const ready=()=>!kbStale&&!kbSessionChanged&&!document.hidden&&navigator.onLine!==false;
+  // Keep the result with this book across restarts and sync. A changed ISBN is new work.
+  function eligible(b){
+    if(!b||b.coverUrl||b._coverRef||b.coverLocal||b.kbSample||_isDemoBook(b)||
+       !b.title||b.source==='manual'||b.format==='webnovel')return false;
+    const key=shelfKey(b);
+    return !!key&&(b.kbCoverCheck?.isbn!==key||Number.isFinite(b.kbCoverCheck.retryAt));
+  }
+  function schedule(ms=300){
+    if(running){again=true;return}
+    clearTimeout(timer);
+    timer=setTimeout(()=>run().catch(e=>console.warn('[covers]',e.name)),ms);
+  }
+  // A single ISBN lookup can supply genre and artwork. A failed request is never cached.
+  function lookup(key){
+    const old=cache.get(key);
+    if(old && old.expires>Date.now())return old.task;
+    if(yesPause>Date.now())return Promise.resolve({retry:Math.ceil((yesPause-Date.now())/1000)});
+    const task=kbDeadline(()=>kbLookupRemote(key),8500).catch(()=>({retry:60})).then(result=>{
+      if(result.retry)cache.delete(key);
+      if(result.limited)yesPause=Date.now()+result.retry*1000;
+      return result;
+    });
+    if(cache.size>=512)cache.delete(cache.keys().next().value);
+    cache.set(key,{task,expires:Date.now()+30*60000});
+    return task;
+  }
+  function probe(raw){
+    return new Promise(resolve=>{
+      let url;
+      try{
+        url=new URL(String(raw||'').trim().replace(/^\/\//,'https://').replace(/^http:/i,'https:'));
+        if(url.protocol!=='https:'||url.username||url.password)return resolve('');
+      }catch{return resolve('')}
+      const img=new Image();
+      const end=value=>{clearTimeout(limit);img.onload=img.onerror=null;resolve(value)};
+      const limit=setTimeout(()=>{end('');img.removeAttribute('src')},4500);
+      img.referrerPolicy='no-referrer';
+      img.onload=()=>end(img.naturalWidth>=32&&img.naturalHeight>=32?url.href:'');
+      img.onerror=()=>end('');
+      img.src=url.href;
+    });
+  }
+  const cooldown=new Map();
+  async function find(key,valid=()=>true,manual=false){
+    if(manual)cache.delete(key);
+    let retry=0;
+    for(const source of ['yes24','google','kakao']){
+      if(!valid())break;
+      const wait=(cooldown.get(source)||0)-Date.now();
+      if(wait>0){retry=Math.max(retry,wait);continue}
+      try{
+        let hit;
+        if(source==='yes24'){
+          const r=await lookup(key);
+          if(r.retry){retry=Math.max(retry,r.retry*1000);continue}
+          hit=r.item;
+        }else{
+          const fn=source==='google'?_searchGoogleOnce:_searchKakao;
+          const rows=await kbDeadline(signal=>fn(source==='google'?'isbn:'+key:key,signal),5000);
+          hit=rows.find(x=>shelfKey(x)===key&&x.cover);
+        }
+        if(!hit?.cover||shelfKey(hit)!==key||!valid())continue;
+        const value=await probe(hit.cover);
+        if(value)return {value,source,matched:hit};
+        retry=Math.max(retry,60000);
+      }catch(e){
+        if(/429/.test(String(e)))cooldown.set(source,Date.now()+60000);
+        retry=Math.max(retry,60000);
       }
-    } catch (e) {
-      // 조용히 실패 — 오프라인이거나 rate limit일 수 있음
     }
-    await new Promise(r => setTimeout(r, 150));
+    return {retry};
   }
-
-  if (enriched > 0) {
-    STORE.set('books', BOOKS);
-    // 서재 카드 재렌더
-    try { renderLibraryCards(); } catch(e){}
-    // v1.6.0 — 통계 탭 캘린더 등도 표지 갱신
-    try { renderAllStats(); } catch(e){}
-    console.log(`[cover] ${enriched}권 표지 자동 보강됨`);
+  function progress(done,total,saved,finished=false){
+    let node=document.getElementById('kbCoverProgress');
+    if(!node){
+      node=document.createElement('div');node.id='kbCoverProgress';
+      node.setAttribute('role','status');
+      node.style.cssText='position:fixed;bottom:calc(92px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:99;background:var(--c-text,#262627);color:var(--c-bg,#fff);border-radius:17px;padding:11px 16px;box-shadow:0 4px 18px #0002;pointer-events:none;max-width:90vw;width:max-content;font-size:13px;font-weight:600';
+      node.innerHTML='<span></span><progress aria-label="표지 검색 진행률" style="display:block;width:100%;height:4px;margin-top:7px;accent-color:currentColor"></progress>';
+      document.body.append(node);
+    }
+    clearTimeout(hide);
+    node.firstChild.textContent=finished?'표지 '+saved+'권 채움 · '+(total-saved)+'권 미반영':'표지를 찾고 있어요　'+done+' / '+total+'권';
+    node.lastChild.max=total;node.lastChild.value=done;
+    if(finished)hide=setTimeout(()=>node.remove(),3200);
   }
+  // Retain the current tab, scroll offset, active timer and selected book.
+  function patchCovers(edits){
+    const found=new Map(edits.map(([b])=>[String(b.id),b]));
+    for(const card of document.querySelectorAll('.book-card[data-book-id],.log-entry[data-book-id]')){
+      const b=found.get(card.dataset.bookId);
+      if(!b)continue;
+      const art=card.querySelector('.book-card-cover > .bc');
+      if(art){
+        const container=art.parentElement;
+        art.outerHTML=renderBookCoverInner(b);
+        _attachCoverLazyObserver(container);
+        const badge=card.querySelector('.book-card-missing');
+        if(badge)badge.outerHTML=kbMissingInfo(b);
+      }
+      const label=card.querySelector('.log-entry-cover > .cover-fallback');
+      if(label&&!label.previousElementSibling){
+        const img=new Image();
+        img.alt='';img.draggable=false;img.referrerPolicy='no-referrer';
+        img.onload=()=>{label.style.display='none'};
+        img.onerror=()=>img.remove();
+        label.before(img);img.src=b.coverUrl;
+      }
+    }
+    const hero=document.getElementById('nowHero');
+    const target=hero?.querySelector('[data-action="open-detail"][data-book-id]');
+    const book=found.get(target?.dataset.bookId);
+    if(!book)return;
+    const slot=hero.querySelector('.kb-cover');
+    if(slot?.querySelector('img')||hero.querySelector('.now-slim-bg'))return;
+    const img=new Image();
+    img.alt='';img.draggable=false;img.referrerPolicy='no-referrer';
+    if(slot){
+      img.onerror=()=>img.remove();
+      slot.append(img);img.src=book.coverUrl;
+      if(typeof kbWash==='function')kbWash([book],0);
+    }else{
+      const bg=document.createElement('div');
+      bg.className='now-slim-bg';
+      img.onerror=()=>bg.remove();
+      bg.append(img);hero.prepend(bg);img.src=book.coverUrl;
+    }
+  }
+  async function run(){
+    if(running){again=true;return}
+    if(!ready())return;
+    if(busy()){schedule(1500);return}
+    if(!kbSafety.syncable(true))return;
+    finishedRevision=null;
+    const jobs=new Map();
+    const active=new Set(BOOKS);
+    const fresh=[...imported].filter(b=>active.has(b)&&eligible(b));
+    imported.clear();
+    const visible=fresh.length>0;
+    if(visible)again=true; // silently scan the rest once the new import has finished
+    retryAt=0;
+    for(const b of visible?fresh:BOOKS){
+      if(!eligible(b))continue;
+      const key=shelfKey(b),until=b.kbCoverCheck?.isbn===key?b.kbCoverCheck.retryAt:0;
+      if(until>Date.now()){
+        retryAt=Math.min(retryAt||until,until);
+        continue;
+      }
+      if(!jobs.has(key))jobs.set(key,[]);
+      jobs.get(key).push(b);
+    }
+    if(!jobs.size){
+      if(visible){again=false;schedule(700)}
+      else if(retryAt)schedule(Math.max(500,retryAt-Date.now()));
+      else finishedRevision=kbSafety.revision;
+      return;
+    }
+    running=true;
+    const total=Array.from(jobs.values()).reduce((n,list)=>n+list.length,0);
+    let done=0,saved=0,flushed=0,stop=false;
+    const pending=[];
+    function flush(){
+      if(!pending.length)return true;
+      if(busy()){again=true;return true}
+      if(!kbSafety.syncable(true)||kbStale)return false;
+      const live=new Set(BOOKS);
+      const edits=[];
+      for(const [b,key,result] of pending.splice(0)){
+        if(!live.has(b)||!eligible(b)||shelfKey(b)!==key)continue;
+        const check={isbn:key};
+        if(!result.value&&result.retry){
+          const tries=(b.kbCoverCheck?.isbn===key?Number(b.kbCoverCheck.tries)||0:0)+1;
+          if(tries<=2){
+            check.tries=tries;
+            check.retryAt=Date.now()+Math.max(result.retry,60000*tries);
+            retryAt=Math.min(retryAt||check.retryAt,check.retryAt);
+          }
+        }
+        edits.push([b,result.value?{coverUrl:result.value,kbCoverCheck:check}:{kbCoverCheck:check}]);
+      }
+      if(!edits.length)return true;
+      if(!kbCommit(edits))return false;
+      const covers=edits.filter(([,p])=>p.coverUrl);
+      saved+=covers.length;flushed=Date.now();
+      if(covers.length)try{patchCovers(covers)}catch(e){console.warn('[cover paint]',e.name)}
+      return true;
+    }
+    const checkpoint=()=>{if(!stop&&!flush())stop=true};
+    const onVisibility=()=>{if(document.hidden)checkpoint()};
+    window.addEventListener('pagehide',checkpoint);
+    document.addEventListener('visibilitychange',onVisibility);
+    try{
+      if(visible)progress(0,total,0);
+      for(const [key,group] of jobs){
+        if(stop)break;
+        if(busy()||imported.size){again=true;break}
+        if(!ready()||!kbSafety.syncable(true))break;
+        const live=()=>ready()&&group.some(b=>eligible(b)&&shelfKey(b)===key&&BOOKS.includes(b));
+        if(live()){
+          let result;
+          try{result=await find(key,live)}catch{result={retry:60000}}
+          if(stop||!ready())break;
+          if(live())for(const b of group)pending.push([b,key,result]);
+        }
+        done+=group.length;
+        if(pending.length>=6||Date.now()-flushed>=2400){
+          if(!flush()){stop=true;break}
+        }
+        if(visible)progress(done,total,saved);
+        if(done<total)await delay(450);
+      }
+      if(!stop&&!flush())stop=true;
+      if(saved)try{_scheduleHeavyRenders()}catch{}
+      if(visible){
+        if(!stop&&done===total)progress(done,total,saved,true);
+        else document.getElementById('kbCoverProgress')?.remove();
+      }
+    }finally{
+      window.removeEventListener('pagehide',checkpoint);
+      document.removeEventListener('visibilitychange',onVisibility);
+      running=false;
+      if(!stop&&ready()){
+        if(again)schedule(700);
+        else if(retryAt)schedule(Math.max(500,retryAt-Date.now()));
+        else if(done===total&&!visible)finishedRevision=kbSafety.revision;
+      }
+      again=false;
+    }
+  }
+  window.addEventListener('online',()=>resume(300));
+  window.addEventListener('pageshow',()=>resume(1200));
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume(300)});
+  schedule(1200);
+  return {schedule,lookup,find,eligible,afterImport,afterRestore,get running(){return running}};
+})();
+function kbLookup(key){return kbCovers.lookup(key)}
+// A stalled request must release the next book even if an upstream client ignores abort.
+async function kbDeadline(job,ms){
+  const ctrl=new AbortController();
+  let timer;
+  try{
+    return await Promise.race([Promise.resolve().then(()=>job(ctrl.signal)),new Promise((_,reject)=>{
+      timer=setTimeout(()=>{ctrl.abort();reject(new Error('lookup timeout'))},ms);
+    })]);
+  }finally{clearTimeout(timer)}
 }
 
-// 앱 시작 후 1초 뒤 백그라운드 실행 (UI 렌더 먼저)
-setTimeout(_enrichMissingCovers, 1000);
 
 /* ─── v1.8.0 — 종이값 자동 보강 (시드 책 + ISBN 있는 책에 알라딘 가격 채움) ─── */
 async function _enrichMissingPrices() {
@@ -58848,24 +59086,23 @@ async function _imRepairExisting(){
   document.getElementById('imMatchingTotal').textContent=jobs.length;
   done.textContent='0';fill.style.width='0%';
   sub.textContent='장르 확인 중';
-  let failures=0;
   for(const [i,b] of jobs){
     if(signal.aborted)break;
-    if(navigator.onLine===false || report.waitUntil || failures>=3){
+    if(navigator.onLine===false || report.waitUntil>Date.now()){
       if(navigator.onLine===false)report.reason='인터넷 연결 끊김';
       report.retry.set(i,b);
       continue;
     }
     if(+done.textContent)await new Promise(r=>setTimeout(r,300));
     if(signal.aborted)break;
-    const result=await _imRepairLookup(b,rows[i],signal);
+    const result=await kbDeadline(()=>_imRepairLookup(b,rows[i],signal),17500).catch(()=>({failed:true}));
     if(signal.aborted)break;
     if(result.fields)searched.set(b,result.fields);
     else if(result.failed){
       report.retry.set(i,b);
       if(result.waitUntil){report.waitUntil=result.waitUntil;report.reason='일시적인 검색 제한'}
     }else report.missing++;
-    failures=result.failed?failures+1:0;
+
     done.textContent=Number(done.textContent)+1;
     fill.style.width=(100*Number(done.textContent)/jobs.length)+'%';
   }
@@ -59036,7 +59273,7 @@ function _imSummary(){
   const omitted=s.noteOmitted+s.noteChoices.reduce((n,x)=>n+(books.some(b=>b.imIndex===x.selected)?0:x.notes.length),0);
   if(omitted)info.push('연결되지 않은 노트 '+omitted+'개 제외');
   if(['bookjuk','inout'].includes(s.profile)&&s.mapping.currentPage==null&&s.mapping.progress==null&&books.some(b=>b.status==='reading'))info.push('파일에 진도 정보 없음');
-  if(books.length>=50&&!document.getElementById('imOptAutoPages').checked)info.push('표지 등은 설정에서 나중에 채울 수 있습니다.');
+  if(!s.repairOnly&&books.some(b=>shelfKey(b)))info.push('가져온 뒤 ISBN으로 빈 표지를 자동 검색합니다.');
   document.getElementById('imBreakdown').textContent=info.join(' · ');
   const box=document.getElementById('imUnknown');
   box.replaceChildren();
@@ -59269,7 +59506,7 @@ async function _imFinalizeInner() {
     const matchRes = IM_STATE.matchResults[i];
     if (matchRes && (matchRes.status === 'auto' || matchRes.status === 'ambiguous')) {
       if (typeof matchRes.chosen === 'number' && matchRes.candidates[matchRes.chosen]) {
-        book = await _imApplyCandidate(b, matchRes.candidates[matchRes.chosen], matchRes.allResults);
+        book = await kbDeadline(()=>_imApplyCandidate(b, matchRes.candidates[matchRes.chosen], matchRes.allResults),20000).catch(()=>b);
       }
     }
 
@@ -59290,11 +59527,11 @@ async function _imFinalizeInner() {
     if (didMatching && matchRes && matchRes.status !== 'skip') {
       try {
         if (!book.coverUrl) {
-          const r = await _enrichBookItem(book, 'cover');
+          const r = await kbDeadline(()=>_enrichBookItem(book, 'cover'),18000);
           if (r) { book.coverUrl = r.value; touchedAuto = true; applyExtras(r.matched); }
         }
         if (book.priceSales == null && book.priceSource !== 'manual') {
-          const r = await _enrichBookItem(book, 'price');
+          const r = await kbDeadline(()=>_enrichBookItem(book, 'price'),18000);
           if (r) {
             book.priceSales = r.priceSales;
             book.priceList  = r.priceList;
@@ -59305,7 +59542,7 @@ async function _imFinalizeInner() {
         }
         // pages는 마지막. cover/price 호출 시 부가로 받은 isbn 활용 가능 (ItemLookUp 폴백)
         if (!book.pages || book.pages === 0) {
-          const r = await _enrichBookItem(book, 'pages');
+          const r = await kbDeadline(()=>_enrichBookItem(book, 'pages'),18000);
           if (r && !book.pages) { book.pages = r.value; touchedAuto = true; applyExtras(r.matched); }
         }
       } catch (e) { /* 조용히 실패 */ }
@@ -59372,6 +59609,7 @@ async function _imFinalizeInner() {
       _imShowStep('preview');showToast('저장하지 못했습니다. 다른 창과 저장 공간을 확인해 주세요.');return;
     }
     _imRefreshViews();
+    kbCovers.afterImport(newBooks);
     if(newNotes.length)try{renderNotesTab()}catch{}
   }
   // 결과 화면
@@ -59380,6 +59618,7 @@ async function _imFinalizeInner() {
     const parts = [`<strong>${added}권</strong>을 서재에 추가했어요`];
     const positions=newBooks.filter(b=>b.status==='reading' && (b.currentPage!=null || b.importProgressPct!=null)).length;
     const genres=newBooks.filter(b=>kbPrimary(b)).length;
+    if(newBooks.some(kbCovers.eligible))parts.push('서재를 이용하는 동안 빈 표지를 찾습니다.');
     if(newNotes.length)parts.push('노트 '+newNotes.length+'개 추가');
     const importedSessions=newBooks.reduce((n,b)=>n+(b.readingSessions?.length||0),0);
     if(importedSessions)parts.push('독서 기록 '+importedSessions+'건 추가');
@@ -59891,7 +60130,7 @@ async function _imAutoMatchAll(books, onProgress) {
     const book = books[i];
     let result;
     try {
-      result = await _imMatchOneBook(book);
+      result = await kbDeadline(()=>_imMatchOneBook(book),30000);
     } catch (e) {
       console.warn('[im-match] unexpected error', i, e);
       result = { status: 'failed', candidates: [], chosen: null };
@@ -60390,7 +60629,7 @@ function _bfClose() {
  *   가격은 { priceSales, priceList, source } 형태
  */
 const ENRICH_PRIORITY = {
-  cover: ['kakao', 'aladin', 'google'],
+  cover: ['aladin', 'google', 'kakao'],
   pages: ['aladin', 'google'],
   price: ['aladin', 'naver', 'google'],
 };
@@ -60549,9 +60788,11 @@ async function _bfStart() {
     try {
       // v1.9.1 — 처리 순서: cover → price → pages
       //   pages는 알라딘 ItemLookUp 폴백이 isbn 필요. cover/price 보강 시 isbn 받으면 pages에서 활용 가능.
-      if (opts.cover && !b.coverUrl) {
-        const r = await _enrichBookItem(b, 'cover');
-        if (r) {
+      if (opts.cover && !b.coverUrl && !b._coverRef && !b.coverLocal && b.source!=='manual' && b.format!=='webnovel') {
+        const key=shelfKey(b);
+        const r = key ? await kbCovers.find(key,()=>!BF_STATE.abort&&!kbStale,true)
+          : await kbDeadline(()=>_enrichBookItem(b,'cover'),16000);
+        if (r?.value && !BF_STATE.abort && !kbStale && !b.coverUrl && !b._coverRef && !b.coverLocal && BOOKS.includes(b) && shelfKey(b)===key) {
           b.coverUrl = r.value;
           cntCover++; touched = true;
           if (enrichExtras(b, r.matched)) touched = true;
@@ -60560,7 +60801,7 @@ async function _bfStart() {
 
       // 가격 보강 — 네이버 → 알라딘 → 구글 순차. priceSource = 'manual'은 사용자 의도라 건드림 X
       if (opts.price && b.priceSales == null && b.priceSource !== 'manual') {
-        const r = await _enrichBookItem(b, 'price');
+        const r = await kbDeadline(()=>_enrichBookItem(b, 'price'),18000);
         if (r) {
           b.priceSales = r.priceSales;
           b.priceList = r.priceList;
@@ -60572,7 +60813,7 @@ async function _bfStart() {
 
       // 페이지수 보강 — 알라딘 → 구글 순차 + ItemLookUp 폴백 (cover/price 보강에서 받은 isbn 활용)
       if (opts.pages && (!b.pages || b.pages === 0)) {
-        const r = await _enrichBookItem(b, 'pages');
+        const r = await kbDeadline(()=>_enrichBookItem(b, 'pages'),18000);
         if (r && !b.pages) {
           b.pages = r.value; _imActivatePending(b);
           cntPages++; touched = true;
