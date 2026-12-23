@@ -22981,6 +22981,7 @@ body.cn-locked {
 #ltPhoto{display:block;width:100%;height:100%;object-fit:contain;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 #ltHits{position:absolute;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}
 #ltModal #ltHits button{position:absolute;padding:0;min-height:0;background:rgba(27,140,121,.08);border-radius:3px;touch-action:none;box-shadow:inset 0 0 0 1px #337c743f}
+#ltModal #ltHits button[data-check]{outline:2px dashed #b85400;outline-offset:-2px}
 #ltModal #ltHits button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #1a827b99;background:rgba(47,189,164,.31)}
 #ltModal #ltView{position:absolute;right:12px;bottom:10px;color:white;background:#191919b8;border-radius:24px;padding:0 14px;min-height:35px;font-size:13px;backdrop-filter:blur(10px)}
 #ltModal main{position:relative;flex:none;padding:10px 20px 0}
@@ -25780,7 +25781,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
           <path d="M28 12 L28 30 L35 26 L42 30 L42 12"/>
         </svg>
       </div>
-      <div class="ob-ttl">keepbook에 오신 것을 환영합니다</div>
+      <div class="ob-ttl">킵북에 오신 걸 환영해요</div>
       <div class="ob-desc">
         매일 읽는 책을 기록하고,<br/>
         독서 습관을 돌아볼 수 있는 개인 독서 기록장이에요.
@@ -26245,9 +26246,9 @@ body.sayu-active #pane-sayu{ background:transparent; }
     <div class="ab-section">
       <div class="ab-sec-ttl">개인정보</div>
       <div class="ab-sec-body">
-        모든 데이터는 <strong>여러분의 기기에만</strong> 저장됩니다.<br/>
-        서버로 전송되는 정보 없음 · 계정 없음 · 추적 없음<br/>
-        <span class="ab-muted">브라우저 데이터 삭제 시 기록도 삭제됩니다. 백업을 권장해요.</span>
+        로그인 전에는 이 기기에 독서 기록을 저장합니다. 로그인하면 책, 노트, 목표 등이 계정에 동기화됩니다. 직접 첨부한 표지는 이 기기에서 자동 백업을 켜면 서버에 저장됩니다.<br/>
+        KEEP에 게시한 내용은 다른 사람도 볼 수 있습니다. 문의 시 문의 내용과 기기 정보가 전송됩니다.<br/>
+        <a href="/data.html" target="_blank" rel="noopener">기록 보관과 회원 탈퇴 안내</a>
       </div>
     </div>
 
@@ -28921,7 +28922,7 @@ const READ_AUTH = {
         '</div>' +
         '<div style="background:var(--c-surface-2);border-radius:10px;padding:13px 14px;margin-bottom:14px;font-size:13px;line-height:1.5;color:var(--c-text-2);">' +
           wrow('킵북 회원 계정과 서버 서재가 삭제되고 이 기기의 독서 기록·노트와 복구본도 지워져요') +
-          wrow('다른 기기와 내보낸 파일은 남아요. 문의 내역과 별도 보관 사본은 즉시 삭제되지 않을 수 있어요') +
+          wrow('다른 기기의 기록과 내보낸 파일은 남아요. KEEP 게시글·댓글은 별도로 삭제해야 해요. 문의 내역과 별도 보관 사본은 즉시 삭제되지 않을 수 있어요') +
           wrow('삭제된 데이터는 되돌릴 수 없어요') +
         '</div>' +
         '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--c-text-2);margin-bottom:14px;cursor:pointer;"><input type="checkbox" id="wdAgree" style="width:18px;height:18px;accent-color:' + RED + ';">위 내용을 모두 이해했어요</label>' +
@@ -29479,7 +29480,7 @@ const READ_AUTH = {
           <div class="settings-row-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-trash"/></svg></div>
           <div class="settings-row-main">
             <div class="settings-row-ttl" style="color:#E24B4A">탈퇴하기</div>
-            <div class="settings-row-sub">카카오 연결 끊기 · 모든 데이터 삭제</div>
+            <div class="settings-row-sub">킵북 계정과 서버 서재, 이 기기의 기록 삭제</div>
           </div>
           <div class="settings-row-right arrow">›</div>
         </button>
@@ -30165,7 +30166,9 @@ const quoteLens=(()=>{
  function show(s){
    if(s!==live)return;
    const chosen=current(s),n=chosen.length,done=chosen.filter(l=>l.done).length;
-   const text=sentence(s),ready=n && n===done,missing=chosen.some(l=>l.done&&!l.text);
+   const text=sentence(s),ready=n && n===done,missing=chosen.filter(l=>l.done&&!l.text),uncertain=chosen.filter(l=>l.done&&l.text&&l.check);
+   const review=missing.length?missing:uncertain;
+   const numbers=review.slice(0,3).map(l=>l.id+1).join(', ')+(review.length>3?' 외 '+(review.length-3)+'줄':'');
    for(const line of s.lines)line.el.setAttribute('aria-pressed',String(s.chosen.has(line.id)));
    hits.hidden=s.original||!s.lines.length;
    $('View').textContent=s.original?'인식 결과':'원본 보기';
@@ -30185,9 +30188,9 @@ const quoteLens=(()=>{
      $('Hint').textContent='붙여넣기를 누를 때만 클립보드를 읽습니다.';
    }else{
      $('Label').textContent=ready?(s.chosen.size?'선택한 ':'전체 ')+n+'줄':'정밀 인식 중…';
-     $('Hint').textContent=missing?'인식하지 못한 줄이 있습니다. 원본을 확인하세요.':n?'사진에서 원하는 줄을 누르거나 쓸어 선택하세요.':'';
+     $('Hint').textContent=missing.length?'누락된 줄 '+numbers+' · 원본을 확인해 주세요.':uncertain.length?'점선 표시된 줄의 글자를 확인해 주세요 ('+numbers+').':n?'사진에서 원하는 줄을 누르거나 쓸어 선택하세요.':'';
      $('Result').textContent=text||(ready?'읽을 수 있는 글자가 없습니다.':'');
-     $('Insert').textContent=(s.chosen.size?'선택한 줄':'전체')+' 넣기'
+     $('Insert').textContent=missing.length?'인식된 줄만 넣기':(s.chosen.size?'선택한 줄':'전체')+' 넣기'
    }
  }
  function toggle(s,first,last,base){
@@ -30236,7 +30239,9 @@ const quoteLens=(()=>{
      const {row}=await call(s,{img,find:false},[img.data.buffer]);
      if(live!==s)return;
      line.text=row.score>=.50?row.text:'';line.done=true;
-     line.el.setAttribute('aria-label',(line.id+1)+'번째 줄 '+line.text);
+     line.check=!line.text||row.score<.8;
+     if(line.check)line.el.dataset.check=line.text?'review':'missing';
+     line.el.setAttribute('aria-label',(line.id+1)+'번째 줄 '+(!line.text?'인식 실패':(line.check?'확인 필요 ':'')+line.text));
      if(!s.chosen.size||s.chosen.has(line.id))show(s)
    }
    clearTimeout(s.timer)
@@ -34787,6 +34792,7 @@ async function submitManualBundle() {
 }
 
 /* ─── Stage 2: 확인 시트 렌더 ─── */
+const kbStatusChoices = new WeakMap();
 function renderConfirm() {
   const b = BA.selected;
   if (!b) return;
@@ -34840,7 +34846,7 @@ function renderConfirm() {
   if (pagesSection) pagesSection.hidden = false;
   if (pagesInput) {
     pagesInput.value = b.pages > 0 ? b.pages : '';
-    pagesInput.placeholder = isWebnov ? '회차당 평균 분량 등 (선택)' : '예: 248';
+    pagesInput.placeholder = isWebnov ? (b.episodeUnit === 'volume' ? '권당 평균 분량 등 (선택)' : '회차당 평균 분량 등 (선택)') : '예: 248';
     // 확정 시 BA.selected.pages 동기화를 위한 input 이벤트
     pagesInput.oninput = (e) => {
       BA.pagesEdited = true;
@@ -34887,9 +34893,10 @@ function renderConfirm() {
     }
   }
 
-  // 상태 기본값 = 위시
+  // 연재 중에는 최신 권까지 읽어도 독서중입니다. 명시적인 선택을 우선합니다.
+  const initialStatus = kbStatusChoices.get(b) || (isWebnov && b.currentEpisode > 0 ? 'reading' : 'wish');
   document.querySelectorAll('#statusSeg .status-seg-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.status === 'wish');
+    btn.classList.toggle('active', btn.dataset.status === initialStatus);
   });
 
   // 날짜 기본값 세팅 (오늘)
@@ -36994,6 +37001,7 @@ document.querySelectorAll('#statusSeg .status-seg-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('#statusSeg .status-seg-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
+    if (BA.selected) kbStatusChoices.set(BA.selected, btn.dataset.status);
     updateLifebookToggle(); // 상태 바뀌면 인생책 토글 활성/비활성 재계산
     updateDatesSection();   // 상태 바뀌면 날짜 섹션 노출 여부 재계산
     updateRatingSection();  // 상태 바뀌면 별점 섹션 노출 여부 재계산
@@ -49684,6 +49692,7 @@ function _acqSyncMirror(b) {
 function _acqRecSummary(rec) {
   const parts = [];
   if (rec.date) parts.push(rec.date.replace(/-/g, '.'));
+  if (rec.type === 'rent' && Number.isSafeInteger(rec.rentFee)) parts.push('대여료 ' + rec.rentFee.toLocaleString('ko-KR') + '원');
   if (rec.type === 'rent' && rec.returnDate) parts.push('~' + rec.returnDate.replace(/-/g, '.').slice(5));
   if (rec.place) parts.push(esc(rec.place));
   if (rec.type === 'purchase' && rec.price) parts.push(Number(rec.price).toLocaleString('ko-KR') + '원');
@@ -50003,6 +50012,10 @@ function _acqSheetHtml(b) {
         </div>
         <div class="acq-duration-lbl" id="acqDurationLbl" style="display:none;"></div>
         <label class="acq-field">
+          <span class="acq-field-lbl">대여료 (원, 선택)</span>
+          <input type="number" class="acq-input" id="acqRentFee" value="${_v.rentFee === 0 ? '0' : escVal(_v.rentFee)}" placeholder="무료 대여는 0" min="0" max="99999999" step="1" inputmode="numeric">
+        </label>
+        <label class="acq-field">
           <span class="acq-field-lbl">대여처</span>
           <input type="text" class="acq-input" id="acqPlaceInputR" value="${escVal(_v.place)}" placeholder="예: 광화문 도서관" maxlength="40">
         </label>
@@ -50087,6 +50100,15 @@ function saveAcq(bookId) {
   const list = _acqList(bRef).slice();
   const recId = (_acqMode && _acqMode.editId) || _acqNewId();
   const rec = { id: recId, type, date: acqDate || null, place: acqPlace || null, price: acqPrice, returnDate: acqReturnDate || null, memo: acqMemo || null };
+  if (type === 'rent') {
+    const input = sheet.querySelector('#acqRentFee');
+    if (!input || !input.validity.valid || (input.value && !/^\d{1,8}$/.test(input.value))) {
+      showToast('대여료를 0부터 99,999,999까지 원 단위로 입력해 주세요.');
+      input?.focus();
+      return;
+    }
+    if (input.value !== '') rec.rentFee = Number(input.value);
+  }
   const ei = list.findIndex(r => r.id === recId);
   if (ei >= 0) list[ei] = rec; else list.push(rec);
   if(!updateBook(bookId, { acquisitions: list, ..._acqMirrorOf(list) }))return;
@@ -55453,43 +55475,42 @@ function _bookSpendAmt(b, year) {
   return getEffectivePrice(b);
 }
 
-/* v2.x — 대여로 아낀 돈: rent 이력만 있는 책(구매 이력 있으면 제외)의 판매가 합. 대여료 차감 없음 */
+/* v2.x — 대여로 아낀 돈: rent 이력만 있는 책(구매 이력 있으면 제외)의 판매가와 해당 기간의 입력된 대여료를 비교 */
 function _rentBookPrice(b) {
   if (typeof b.priceSales === 'number' && b.priceSales > 0) return b.priceSales;
   if (typeof b.priceList === 'number' && b.priceList > 0) return b.priceList;
   return 0;
 }
-function _rentYearsSetOf(b) {
-  const set = new Set();
-  _acqList(b).forEach(r => {
-    if (r.type !== 'rent') return;
-    let y = null;
-    if (r.date) { const yy = new Date(r.date).getFullYear(); y = isNaN(yy) ? null : yy; }
-    if (y == null && b.status === 'done' && b.dateEnd) { const yy = new Date(b.dateEnd).getFullYear(); y = isNaN(yy) ? null : yy; }
-    if (y != null) set.add(y);
+function _rentRecords(b,year) {
+  return _acqList(b).filter(r => {
+    if (r.type !== 'rent') return false;
+    if (year == null) return true;
+    const d = r.date || (b.status === 'done' && b.dateEnd);
+    return d && Number(String(d).slice(0,4)) === year;
   });
-  return set;
+}
+function _rentEstimate(b,year) {
+  const rents = _rentRecords(b,year);
+  const fees = rents.map(r=>r.rentFee).filter(f=>Number.isSafeInteger(f) && f>=0);
+  const price = _rentBookPrice(b);
+  return {b, price, amt:price-fees.reduce((a,n)=>a+n,0), missing:rents.length-fees.length,
+    rentAt:rents.map(r=>r.date).filter(Boolean).sort().pop() || b.dateEnd || b.dateStart || '0000'};
 }
 /* v2.2.x — [제안] 아낀 돈 정렬 상태 (가격순 기본 · 저장) + 최신 대여일 */
 let _bfRentSort = (function () {
   try { return localStorage.getItem('read.bfRentSort') === 'recent' ? 'recent' : 'price'; } catch (e) { return 'price'; }
 })();
-function _latestRentDateOf(b) {
-  const dates = _acqList(b).filter(r => r.type === 'rent' && r.date).map(r => String(r.date));
-  if (dates.length) return dates.sort().pop();
-  return b.dateEnd || b.dateStart || '0000';
-}
 function _calcRentSaved(year) {
   const rented = (BOOKS || []).filter(b => {
     const list = _acqList(b);
     if (!list.some(r => r.type === 'rent')) return false;
     if (list.some(r => r.type === 'purchase')) return false;
     if (year == null) return true;
-    return _rentYearsSetOf(b).has(year);
+    return _rentRecords(b,year).length > 0;
   });
-  const items = rented.map(b => ({ b, amt: _rentBookPrice(b), rentAt: _latestRentDateOf(b) }));
+  const items = rented.map(b => _rentEstimate(b,year));
   // v2.2.x — [제안] 정렬: 가격순(기본) / 최신순(가장 최근 대여일)
-  const priced = items.filter(x => x.amt > 0).sort(
+  const priced = items.filter(x => x.price > 0).sort(
     _bfRentSort === 'recent'
       ? (a, c) => String(c.rentAt).localeCompare(String(a.rentAt)) || c.amt - a.amt
       : (a, c) => c.amt - a.amt
@@ -55503,12 +55524,7 @@ function _calcRentSaved(year) {
    가장 이른 것의 place(빈 값은 '대여처 미입력'). 한 책을 두 대여처에서 빌려도 1곳에만. */
 let _rentPlaceCache = null;
 function _rentPlaceOf(b, year) {
-  const rents = _acqList(b).filter(r => r.type === 'rent');
-  let pool = rents;
-  if (year != null) {
-    const inYear = rents.filter(r => r.date && new Date(r.date).getFullYear() === year);
-    if (inYear.length > 0) pool = inYear;
-  }
+  let pool = _rentRecords(b,year);
   pool = pool.slice().sort((a, c) => String(a.date || '9999').localeCompare(String(c.date || '9999')));
   const place = pool.length ? String(pool[0].place || '').trim() : '';
   return place || '대여처 미입력';
@@ -55556,9 +55572,11 @@ function _rentPlaceOpenBooks(i) {
   if (bd) bd.classList.add('dd-above-bf');
   if (sh) sh.classList.add('dd-above-bf');
   const fmt = (n) => '\u20A9' + Number(n || 0).toLocaleString('ko-KR');
-  openDrillDown(g.name, 'BOOKFLEX · 대여', g.books, (b) => fmt(_rentBookPrice(b)), { amountOf: _rentBookPrice });
+  openDrillDown(g.name, 'BOOKFLEX · 대여', g.books, (b) => fmt(_bfRentAmount(b)), { amountOf: _bfRentAmount });
 }
 let _bfRentBooksCache = [];
+let _bfRentYear = null;
+function _bfRentAmount(b){ return _rentEstimate(b,_bfRentYear).amt; }
 document.addEventListener('click', (e) => {
   const tgl = e.target && e.target.closest ? e.target.closest('.bfrp-btn') : null;
   if (tgl) { _rentPlaceToggle(tgl); return; }
@@ -55588,14 +55606,15 @@ document.addEventListener('click', (e) => {
     if (bd) bd.classList.add('dd-above-bf');
     if (sh) sh.classList.add('dd-above-bf');
     const fmt = (n) => '\u20A9' + Number(n || 0).toLocaleString('ko-KR');
-    openDrillDown('\uD83D\uDCDA 대여로 아낀 책', 'BOOKFLEX · 대여', _bfRentBooksCache, (b) => fmt(_rentBookPrice(b)), { amountOf: _rentBookPrice });
+    openDrillDown('\uD83D\uDCDA 대여 금액 비교', 'BOOKFLEX · 대여', _bfRentBooksCache, (b) => fmt(_bfRentAmount(b)), { amountOf: _bfRentAmount });
   }
 });
 
 function _rentSavedCardHtml(year) {
   const rs = _calcRentSaved(year);
-  if (rs.count === 0 || rs.total === 0) return '';
+  if (!rs.priced.length) return '';
   const fmt = (n) => '\u20A9' + n.toLocaleString('ko-KR');
+  _bfRentYear = year;
   _bfRentBooksCache = rs.priced.map(x => x.b);
   const top = rs.priced.slice(0, 3);
   const rest = rs.priced.slice(3);
@@ -55608,23 +55627,25 @@ function _rentSavedCardHtml(year) {
     rows += '<div class="bfrs-row rest" data-rs-all="1" role="button" tabindex="0"><span class="bfrs-ttl">그 외 ' + rest.length + '권 — 전체 보기</span><span class="bfrs-val">' + fmt(restSum) + '</span></div>';
   }
   const sortHtml = '<div class="bfrs-sort">' +
-    '<button type="button" class="bfrs-sort-pill' + (_bfRentSort === 'price' ? ' active' : '') + '" data-rs-sort="price">아낀 금액순</button>' +
+    '<button type="button" class="bfrs-sort-pill' + (_bfRentSort === 'price' ? ' active' : '') + '" data-rs-sort="price">차액순</button>' +
     '<button type="button" class="bfrs-sort-pill' + (_bfRentSort === 'recent' ? ' active' : '') + '" data-rs-sort="recent">최신순</button>' +
   '</div>';
-  const foot = '대여로 읽은 책, 이만큼 아꼈어요!' +
+  const missing = rs.priced.reduce((n,x)=>n+x.missing,0);
+  const foot = '책별 판매가에서 해당 기간에 입력한 대여료를 뺀 추정치예요. 음수는 대여료가 더 큰 경우예요.' +
+    (missing ? ' 대여료 미입력 ' + missing + '건은 비용을 빼지 않았어요.' : '') +
     (rs.noPriceCount > 0 ? ' 가격 정보 없는 <b>' + rs.noPriceCount + '권</b>은 뺐어요.' : '');
   const placeRows = _rentSavedByPlace(year);
   _rentPlaceCache = placeRows;
   const placesHtml = placeRows.length === 0 ? '' :
     '<button type="button" class="bfrp-btn"><span class="bfrp-btn-lbl">대여처별로 보기</span> <span class="bfrp-chev">\u25BC</span></button>' +
     '<div class="bfrp-wrap"><div class="bfrp-inner">' +
-      '<div class="bfrp-lbl">어디서 얼마나 아꼈을까요</div>' +
+      '<div class="bfrp-lbl">대여처별 차액</div>' +
       _rentPlaceRowsHtml(placeRows) +
-      '<div class="bfrp-foot">금액은 그 대여처에서 빌려 읽은 책들의 판매가 합이에요. 대여처는 소유 기록의 \u201C어디서\u201D 칸에 적은 이름 그대로예요. 행을 누르면 책 목록이 열려요.</div>' +
+      '<div class="bfrp-foot">같은 책의 대여료를 합산해 첫 대여처에 한 번만 반영해요. 대여처는 소유 기록의 \u201C어디서\u201D 칸에 적은 이름 그대로예요. 행을 누르면 책 목록이 열려요.</div>' +
     '</div></div>';
   return '<div class="bfp-equiv bfp-rentsave">' +
-    '<div class="bfp-equiv-lbl">대여로 아낀 돈</div>' +
-    '<div class="bfrs-hero"><span class="bfrs-amt">' + fmt(rs.total) + '</span><span class="bfrs-n">' + rs.priced.length + '권</span></div>' +
+    '<div class="bfp-equiv-lbl">' + (rs.total < 0 ? '대여로 더 쓴 돈' : '대여로 아낀 돈') + ' (추정)</div>' +
+    '<div class="bfrs-hero"><span class="bfrs-amt">' + fmt(Math.abs(rs.total)) + '</span><span class="bfrs-n">' + rs.priced.length + '권</span></div>' +
     sortHtml +
     '<div class="bfrs-list">' + rows + '</div>' +
     '<div class="bfsw-foot">' + foot + '</div>' +
@@ -56680,9 +56701,9 @@ async function _rcShowCover(img,raw){
   img.onerror=next;
   next();
 }
-function _rcCompletions(year,month){
+function _rcCompletions(year,month,source=BOOKS){
  const out=[];
- for(const b of BOOKS){
+ for(const b of source){
    function add(r){
      if(!r?.dateEnd)return;
      const d=new Date(r.dateEnd);
@@ -56717,17 +56738,19 @@ function _rcPrepareLogo(){
 }
 
 function _rcCalc(){
+  const samples = kbDemoPartition().books;
+  const personal = BOOKS.filter(book => !samples.has(book));
  const {asOf,final}=_rcPeriod();
  const inWindow=date=>!!date && date>=RECAP_CFG.year+'-01-01' && date<=asOf;
  const year=RECAP_CFG.year,months=Array(12).fill(0),dates=new Set(),sessions=[],timerDates=new Set();
- const doneBooks=_rcCompletions().map(b=>({...b,dateEnd:_rcDate(b.dateEnd)})).filter(b=>inWindow(b.dateEnd)).sort((a,b)=>a.dateEnd.localeCompare(b.dateEnd));
+ const doneBooks=_rcCompletions(null,null,personal).map(b=>({...b,dateEnd:_rcDate(b.dateEnd)})).filter(b=>inWindow(b.dateEnd)).sort((a,b)=>a.dateEnd.localeCompare(b.dateEnd));
  const done=doneBooks.length,ids=new Set(doneBooks.map(b=>String(b.id)));
  const notesByBook=new Map(),gCounts=Object.create(null),reasons=new Map(),authors=new Set();
  let noteTotal=0,minutes=0,pages=0,known=0,droppedN=0,rrCount=0,retriedDone=0;
  const rated=[],concurrent=new Int32Array(368);
  const index=s=>Math.round((Date.parse(s)-Date.UTC(year,0,1))/86400000);
  const cutoff=index(asOf);
- for(const b of BOOKS){
+ for(const b of personal){
    const rounds=(b.rereads||[]).filter(Boolean).slice();
    if(b.status==='done')rounds.push(b);
    rounds.sort((a,b)=>String(a.dateEnd).localeCompare(String(b.dateEnd)));
@@ -57415,7 +57438,7 @@ async function _rcInit() {
   if(!_rcInPeriod() || _RC.viewer)return;
   const d=_RC.data;
   const popped = STORE.get('rcPopup' + RECAP_CFG.year, null);
-  if (d.done >= 3 && !popped && !document.body.dataset.locked && !document.querySelector('dialog[open],#rcStory')) _rcShowPopup(d);
+  if (d?.done >= 3 && !popped && !document.body.dataset.locked && !document.querySelector('dialog[open],#rcStory')) _rcShowPopup(d);
   else _rcMountBanners();
 }
 
