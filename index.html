@@ -27400,6 +27400,7 @@ const STORE = {
       kbSafety.saved(key,raw,v.length);
       if(!kbSafety.restoring){
         if(key==='books' && raw.includes('"coverUrl":"data:'))kbCompactCovers();
+        if(key==='notes')window.kbNotesChanged?.();
         try{if(key==='books' && window.kbGenreReady)kbSchedule();window._rcOnSave?.()}catch{}
       }
     }
@@ -29150,6 +29151,7 @@ window.KEEPBOOK_SYNC = {
       return;
     }
     
+    if(READ_AUTH._pushing){showToast('서버에 저장 중이에요.');return}
     const btn = document.getElementById('syncBtn');
     this._busy = true;
     if (btn) btn.classList.add('busy');
@@ -29179,6 +29181,7 @@ window.KEEPBOOK_SYNC = {
         localDirty = true;
       }
       
+      if(await kbNoteLink.exchange(serverState,true))return;
       // 빈 기기에서는 서버 백업 유무를 먼저 확인하고, 업로드 대신 복원 선택지를 제공
       if (!BOOKS.some(b=>!_isDemoBook(b)) && serverState.data?.books?.length) {
         await this._restoreWithConfirm(serverState);
@@ -29190,7 +29193,7 @@ window.KEEPBOOK_SYNC = {
         await this._restoreWithConfirm(serverState);
       } else if (serverUpdatedAt === localUpdatedAt && !localDirty) {
         // 둘 다 같음, 로컬 변경 없음 → 이미 최신
-        if (typeof showToast === 'function') showToast('이미 최신 상태예요');
+        if (typeof showToast === 'function') showToast('서버에 도착한 기록은 이 기기와 같아요');
       } else if (serverUpdatedAt === localUpdatedAt && localDirty) {
         const local=READ_AUTH._buildSyncPayload().payload;
         const old=serverState.data;
@@ -58022,6 +58025,140 @@ function _kbBuyLink(b, detail=false) {
    마지막 백업 이후 기록이 날아감. 소통 불가 전제이므로 앱이 스스로 지킨다.
    원칙: 충돌이 불가능한 경우(서버가 비었거나, 서버 = 내 마지막 푸시 그대로)에만 조용히 push.
    다른 기기가 더 새 백업을 올렸으면 자동으론 절대 안 건드리고 수동 동기화(충돌 모달)에 맡긴다. */
+// Sync only verified additions on a linked library. Do not infer edits or removals.
+const kbNoteLink=(()=>{
+  let timer,receiving=false,pending=false,ignored='',idle=0,backoff=0;
+  const auth=()=>READ_AUTH;
+  const eligible=()=>!kbReplacing&&!kbFileReview&&!kbSafety.restoring&&kbSafety.syncable(true)&&
+    !kbCloudGuard.held()&&!kbCloudGuard.pulling&&!kbStale&&!auth()._pushing&&auth()._ownerOK(true)&&
+    auth().getUser()?.id===localStorage.getItem(KB_OWNER)&&auth()._getBaseUpdatedAt()>0;
+  const same=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+  const map=rows=>new Map(rows.map(n=>[String(n.id),n]));
+  const other=({notes,meta,...rest})=>rest;
+  const series=b=>[b.title,b.author||'',b.isbn13||b.isbn||b.isbn10||''];
+  const valid=d=>Array.isArray(d?.notes)&&d.books?.length>0&&kbValidateBackup(d,true);
+  const stamp=()=>[auth().getUser()?.id,auth()._getBaseUpdatedAt(),kbSafety.revision].join('|');
+  function schedule(ms=120){
+    if(receiving)return;
+    pending=true;ignored='';idle=0;
+    clearTimeout(timer);
+    timer=setTimeout(()=>{
+      if(!pending||!navigator.onLine||Date.now()<backoff)return;
+      if(_kbAutoBusy||KEEPBOOK_SYNC._busy||auth()._pushing){schedule(1300);return}
+      KEEPBOOK_SYNC.updateButton();
+      if(eligible())void _kbAutoBackup('notes');else pending=false;
+    },ms);
+  }
+  async function request(path,body){
+    const res=await auth().authFetch(ALADIN_PROXY_URL+'/sync/'+path,{
+      method:body?'POST':'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000),
+      ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+    });
+    if(!res.ok){
+      if(res.status===429||res.status===503)backoff=Date.now()+Math.max(60,Number(res.headers.get('Retry-After'))||0)*1000;
+      if(res.status===404&&!body)return null;
+      throw Error('sync '+res.status);
+    }
+    return res.json();
+  }
+  async function exchange(st,manual=false){
+    if(!eligible()||!Number.isSafeInteger(st?.updatedAt)||st.readOnly||st.mirrorPending||!valid(st.data))return false;
+    const a=auth(),base=a._getBaseUpdatedAt(),remote=st.data,version=st.updatedAt;
+    if(version<base)return false;
+    const local=a._buildSyncPayload().payload;
+    if(!valid(local)||!same(NOTES,local.notes)||!same(NOTES,STORE.get('notes',[])))return false;
+    const left=map(local.notes),right=map(remote.notes);
+    const incoming=remote.notes.filter(n=>!left.has(String(n.id)));
+    const outgoing=local.notes.filter(n=>!right.has(String(n.id)));
+    const matching= !incoming.length&&!outgoing.length;
+    if(matching&&(manual||version===base||!same(local.notes,remote.notes)||!local.notes.length))return false;
+    if(version===base&&incoming.length)return false; // May be a local deletion.
+    if(local.notes.some(n=>right.has(String(n.id))&&!same(n,right.get(String(n.id)))))return false;
+    const localBooks=map(local.books),remoteBooks=map(remote.books);
+    for(const n of incoming.concat(outgoing)){
+      const l=localBooks.get(String(n.bookId)),r=remoteBooks.get(String(n.bookId));
+      if(!l||!r||l.id!==n.bookId||r.id!==n.bookId||!same(series(l),series(r)))return false;
+    }
+    const active=classicSyncReview.session(),rev=kbSafety.revision,last=a._getLastSyncHash();
+    const current=()=>active()&&eligible()&&kbSafety.revision===rev&&last===a._getLastSyncHash()&&
+      same(NOTES,STORE.get('notes',[]))&&(manual||!KEEPBOOK_SYNC._busy);
+    // The prior committed revision distinguishes a new note from a deleted one.
+    const prior=version===base?remote:await request('history/'+base);
+    if(!current()){
+      if(manual)classicSyncReview.retry();
+      return true;
+    }
+    if(!valid(prior)||prior.notes.some(n=>!same(n,left.get(String(n.id)))||!same(n,right.get(String(n.id)))))return false;
+    const previousIds=map(prior.notes);
+    const before={...local,notes:local.notes.filter(n=>previousIds.has(String(n.id)))};
+    const aligned=same(other(local),other(remote))||same(other(prior),other(remote));
+    const clean=same(other(local),other(remote))||!!last&&a._hashPayload(before)===last;
+    if(matching&&(!aligned||prior.notes.length>=local.notes.length))return false;
+    let savedAt=version;
+    if(outgoing.length){
+      // Preserve the current server books, preferences and all existing notes byte-for-byte in JSON.
+      const merged={...remote,notes:remote.notes.concat(outgoing),meta:{app:'keepbook',version:local.meta.version,syncedAt:new Date().toISOString()}};
+      if(!valid(merged)||!current())return false;
+      let ack;
+      a._pushing=true;
+      try{
+        ack=await request('push',{data:merged,deviceId:a._getDeviceId(),baseUpdatedAt:version,force:false});
+      }finally{a._pushing=false}
+      if(!Number.isSafeInteger(ack?.updatedAt)||ack.updatedAt<=version)throw Error('missing sync receipt');
+      savedAt=ack.updatedAt;
+      if(!current()){schedule(900);return true}
+    }
+    if(incoming.length){
+      const next=NOTES.concat(incoming);
+      receiving=true;
+      try{
+        if(!STORE.set('notes',next))return true;
+        for(const n of incoming)NOTES.push(n);
+      }finally{receiving=false}
+    }
+    if(aligned){
+      const fresh=a._buildSyncPayload().payload;
+      if(clean&&same(other(fresh),other(local)))a._setLastSyncHash(a._hashPayload(fresh));
+      a._setBaseUpdatedAt(savedAt);
+    }
+    if(incoming.length){
+      try{renderNotesTab();_refreshBdNotesViewIfOpen()}catch{}
+    }
+    KEEPBOOK_SYNC.updateButton();
+    if(manual)showToast('새 노트를 동기화했어요.'+(!aligned||!clean?' 다른 변경 사항은 별도로 확인해 주세요.':''));
+    return true;
+  }
+  async function background(st,reason){
+    if(!st||KEEPBOOK_SYNC._busy)return true;
+    const queuedVersion=kbSafety.revision;
+    const done=await exchange(st);
+    if(queuedVersion===kbSafety.revision){
+      pending=false;
+      ignored=stamp()+'|'+st.updatedAt;
+    }
+    return done||reason==='poll'||reason==='notes'||KEEPBOOK_SYNC._busy;
+  }
+  async function tick(){
+    try{
+      if(document.hidden||!navigator.onLine||Date.now()<backoff||!eligible()||_kbAutoBusy||KEEPBOOK_SYNC._busy)return;
+      if(pending){await _kbAutoBackup('notes');return}
+      const tag=stamp(),hint=await request('revision');
+      if(!hint||tag!==stamp()||hint.readOnly||hint.mirrorPending||document.hidden)return;
+      if(hint.updatedAt>auth()._getBaseUpdatedAt()&&ignored!==tag+'|'+hint.updatedAt){
+        idle=0;
+        await _kbAutoBackup('poll');
+      }
+    }catch{idle=5}
+    finally{setTimeout(tick,++idle<10?12000:45000)}
+  }
+  const wake=()=>{idle=0;if(!document.hidden&&navigator.onLine&&eligible())schedule(350)};
+  window.addEventListener('online',wake);
+  window.addEventListener('pageshow',e=>{if(e.persisted)wake()});
+  setTimeout(tick,11000);
+  return {exchange,background,schedule};
+})();
+
+window.kbNotesChanged=()=>kbNoteLink.schedule();
 let _kbAutoBusy = false;
 let _kbAbTimer = null;
 function _kbAutoBackupSoon(delayMs) {
@@ -58036,10 +58173,12 @@ async function _kbAutoBackup(reason) {
     if (typeof KEEPBOOK_SYNC === 'undefined' || KEEPBOOK_SYNC._busy) return;
     const now = Date.now();
     const last = parseInt(localStorage.getItem('read.auth.lastAutoBackupAt') || '0', 10);
-    if (reason !== 'boot' && now - last < 10 * 60000) return;  // 10분 스로틀
+    if (reason === 'session' && now - last < 10 * 60000) return;  // 10분 스로틀
     if(!READ_AUTH._ownerOK(true))return;
     const st = await KEEPBOOK_SYNC._fetchServerState(true);
     if (!st || !kbSafety.syncable(true)) return;
+    if(await kbNoteLink.background(st,reason))return;
+    if(reason==='visible' && now-last<10*60000)return; // Keep the full-library backup cooldown.
     // 자동 업로드는 원격 기록수가 줄어드는 경우 보류한다. 수동 동기화로 삭제 여부 확인.
     const server=st.data;
     if(server && BOOKS.length){
