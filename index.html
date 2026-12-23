@@ -28867,7 +28867,7 @@ const READ_AUTH = {
       try { sessionStorage.removeItem('read.auth.usedCode'); } catch (_) {}
     } catch (e) {cleanupFailed=true}
     if(COVER_DB.available()){
-      const cleared=await Promise.allSettled([kbRecovery.clear(),COVER_DB.clear()]);
+      const cleared=await Promise.allSettled([kbRecovery.clear(),COVER_DB.clear(),shelfMedia.clear()]);
       if(cleared.some(r=>r.status==='rejected'))cleanupFailed=true;
     }
     return {ok:true,cleanupFailed};
@@ -38840,7 +38840,7 @@ function renderLogEntry(b, isFirst, isLast) {
 
   // 미니 표지: 이미지 있으면 img, 없으면 제목 줄임 fallback
   const coverInner = b.coverUrl
-    ? `<img src="${esc(b.coverUrl)}" alt="" referrerpolicy="no-referrer" draggable="false" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="cover-fallback" style="display:none">${esc(b.title)}</div>`
+    ? `<img loading="lazy" ${document.getElementById('libLog')?.style.display==='none'?'data-log-src':'src'}="${esc(b.coverUrl)}" alt="" referrerpolicy="no-referrer" draggable="false" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="cover-fallback" style="display:none">${esc(b.title)}</div>`
     : `<div class="cover-fallback">${esc(b.title)}</div>`;
 
   // 우측 사이드: 진행중 % vs 별점, 그리고 일수
@@ -40770,6 +40770,8 @@ function renderWishlistSection(wish, trailing = '', subLabel = '', headerBtn = '
     </div>`;
 }
 
+const DONE_VIEW_KEY='read.doneView';
+let _doneShelfReady=false;
 function renderLibraryCards() {
   const container = document.getElementById('libCards');
   if (!container) return;
@@ -57478,7 +57480,7 @@ function shelfBookFields(item) {
 }
 
 /* ═══ v3.2.2 — 실물 표지 컴포넌트 (GPT 지시서 5d431b1f, src는 앱에서 결정된 최종 URL) ═══ */
-function kbVolume({ title, src, spine = false, ratio, onFailure } = {}) {
+function kbVolume({ title, src, spine = false, ratio, onFailure, readyImage } = {}) {
   const root = document.createElement('span');
   root.className = 'kb-volume';
   root.dataset.view = spine ? 'spine' : 'front';
@@ -57488,6 +57490,9 @@ function kbVolume({ title, src, spine = false, ratio, onFailure } = {}) {
   label.textContent = title || '제목 없음';
   const fixed = Number.isFinite(ratio) && ratio > 0;
   if (fixed) root.style.setProperty('--kb-ratio', String(ratio));
+  if(readyImage){
+    readyImage.alt='';label.hidden=true;face.append(readyImage);return root;
+  }
   if (!src) return root;
   const img = new Image();
   img.alt = '';
@@ -57513,6 +57518,173 @@ function kbVolume({ title, src, spine = false, ratio, onFailure } = {}) {
 }
 
 /* ═══ v3.2 — 완독 책장: 렌더·이미지 검증·보강 큐 ═══ */
+// Derived, device-only bookstore images. Keep these separate from originals,
+// account backups and the versioned app shell. No book IDs or user images.
+const shelfMedia = (() => {
+  const info = new Map(), pending = new Map(), writing = new Map();
+  const cap = 64 * 1024 * 1024, itemCap = 2 * 1024 * 1024;
+  let db, epoch = 0, bytes = 0, ready = false;
+  function key(url, spine) {
+    if (!url || url.length > 2048 || !/^https:\/\//i.test(url)) return '';
+    try {
+      const u = new URL(url);
+      if (u.port || u.username || u.password || !/^(?:(?:image|img)\.yes24\.com|(?:image|www)\.aladin\.co\.kr|books\.(?:google|googleusercontent)\.com|[\w.-]+\.(?:kakaocdn|pstatic)\.net|mud-kage\.kakao\.com)$/.test(u.hostname)) return '';
+      return (spine ? 's|' : 'f|') + u.href;
+    } catch { return ''; }
+  }
+  function limit(p,ms) {
+    let timer;
+    return Promise.race([p,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),ms)})])
+      .finally(()=>clearTimeout(timer));
+  }
+  function read(store, id) {
+    return new Promise((resolve,reject)=>{
+      const obj = db.transaction(store).objectStore(store);
+      const r = id ? obj.get(id) : obj.getAll();
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+  async function init() {
+    const start = epoch;
+    try {
+      db = await new Promise((resolve,reject)=>{
+        const r = indexedDB.open('keepbook-shelf-media-v1',1);
+        r.onupgradeneeded = () => {
+          r.result.createObjectStore('info',{keyPath:'id'});
+          r.result.createObjectStore('image');
+        };
+        r.onsuccess = () => resolve(r.result);
+        r.onerror = () => reject(r.error);
+      });
+      db.onversionchange = () => { db.close(); db = null; };
+      const entries = await read('info');
+      if (epoch!==start) return;
+      for (const m of entries) {
+        if (!(m.w>0 && m.h>0 && m.size>0 && m.size<=itemCap)) continue;
+        info.set(m.id,m); bytes+=m.size;
+      }
+    } catch { db = null; }
+  }
+  const opened = init();
+  // The initial parser and library render can block the UI thread. Start
+  // the fallback clock after startup, so it cannot overtake an IDB open.
+  const interactive = document.readyState==='loading'
+    ? new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}))
+    : Promise.resolve();
+  const boot = Promise.race([opened,interactive.then(()=>limit(opened,4000))])
+    .then(()=>{ready=true});
+  let writes = Promise.resolve();
+  // Serialize accounting, delete old rows and add both records in one transaction.
+  function put(id, data, w, h, start) {
+    if (!db || start!==epoch) return;
+    if(data)writing.set(id,data);
+    writes = writes.then(async()=>{
+      if (!db || start!==epoch) return;
+      const old = info.get(id), m = {id,w,h,size:data?.size||0,t:Date.now()};
+      let total = bytes - (old?.size||0) + m.size;
+      const drop = [];
+      if (total>cap || info.size>=2000) {
+        for (const r of [...info.values()].sort((a,b)=>a.t-b.t)) {
+          if (total<=cap && info.size-drop.length<2000) break;
+          if (r.id!==id) { drop.push(r.id); total-=r.size; }
+        }
+      }
+      const buffer = data && await data.arrayBuffer();
+      if (!db || epoch!==start) return;
+      const tx = db.transaction(['info','image'],'readwrite');
+      const meta = tx.objectStore('info'), pics = tx.objectStore('image');
+      for (const k of drop) { meta.delete(k); pics.delete(k); }
+      if (data) {
+        meta.put(m);
+        pics.put({buffer,type:data.type},id);
+      } else { meta.delete(id); pics.delete(id); }
+      await new Promise((resolve,reject)=>{
+        tx.oncomplete=resolve;
+        tx.onabort=()=>reject(tx.error);
+      });
+      if (epoch!==start) return;
+      bytes=total;
+      drop.forEach(k=>info.delete(k));
+      if(data)info.set(id,m);else info.delete(id);
+    }).catch(()=>{ /* Storage unavailable. Keep the successfully decoded image. */ })
+      .finally(()=>{if(writing.get(id)===data)writing.delete(id)});
+
+  }
+  function clear(){
+    epoch++; info.clear(); pending.clear(); writing.clear(); bytes=0;
+    opened.then(()=>{
+      if(!db)return;
+      const tx=db.transaction(['image','info'],'readwrite');
+      tx.objectStore('image').clear();
+      tx.objectStore('info').clear();
+    }).catch(()=>{});
+  }
+  async function decode(blob, spine) {
+    if (!blob?.size || blob.size>itemCap || !/^image\/(jpeg|jpg|png|gif|webp|avif|bmp)$/i.test(blob.type)) return null;
+    const img=new Image();
+    try {
+      // WebKit can invalidate blob: URLs on a shelf redraw. Keep the decoded
+      // source on the image node only. IndexedDB stores the original bytes.
+      img.decoding='async';
+      const ok=await limit(new Promise(resolve=>{
+        const reader=new FileReader();
+        reader.onload=()=>{img.src=reader.result};
+        reader.onerror=img.onerror=()=>resolve(false);
+        img.onload=()=>resolve(true);
+        reader.readAsDataURL(blob);
+      }),5000);
+      img.onload=img.onerror=null;
+      if (!ok) return null;
+      const w=img.naturalWidth,h=img.naturalHeight;
+      if (w<2 || h<2 || (spine && !['low','usable','sharp'].includes(shelfQuality({width:w,height:h})))) return null;
+      return img;
+    } catch { return null; }
+
+  }
+  async function load(id,url,spine,start) {
+    await boot;
+    if (db && info.has(id)) {
+      try {
+        const row = await limit(read('image',id),3200);
+        if (row) {
+          const blob=new Blob([row.buffer],{type:row.type});
+          const img=await decode(blob,spine);
+          if(img)return {img,blob};
+          put(id,null,0,0,start);
+        }
+      } catch {}
+    }
+    if (start!==epoch || !navigator.onLine) return null;
+    const proxy = ALADIN_PROXY_URL+'/img?url='+encodeURIComponent(url);
+    const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),4800);
+    try {
+      const r=await fetch(proxy,{credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl.signal});
+      if(!r.ok || Number(r.headers.get('content-length'))>itemCap)return null;
+      const blob=await r.blob(), img=await decode(blob,spine);
+      if (!img) return null;
+      put(id,blob,img.naturalWidth,img.naturalHeight,start);
+      return {img,blob};
+    } catch { return null; } finally { clearTimeout(timer); }
+  }
+  async function image(url,spine){
+    const id=key(url,spine);
+    if (!id) return null;
+    // Concurrent renders can share bytes but each slot needs its own DOM node.
+    if(writing.has(id))return decode(writing.get(id),spine);
+    const shared=pending.get(id);
+    if (shared) {
+      const item=await shared;
+      return item ? decode(item.blob,spine) : null;
+    }
+    const job=load(id,url,spine,epoch).catch(()=>null);
+    pending.set(id,job);
+    try {return (await job)?.img||null;}
+    finally {if(pending.get(id)===job)pending.delete(id);}
+  }
+  return {boot,get ready(){return ready},clear,image,key,meta:(url,spine)=>info.get(key(url,spine))};
+})();
+
 const SHELF = {
   year: 'all',           // 'all' | 'YYYY' | 'unknown'
   genre: 'all',          // v3.2.8 — 'all' | 장르명(첫 태그, 미분류 포함)
@@ -57639,7 +57811,7 @@ function _shelfVerifyGet(isbn, url) {
   // v3.9 — 일시적 이미지 오류는 10분 뒤 재시도 (네트워크 순단이 7일 차단으로 번지지 않게)
   if (e.q === 'error' && (Date.now() - e.t) > 10 * 60000) return null;
   // missing/unmatched/retry류는 7일 후 재확인
-  if (e.q !== 'sharp' && e.q !== 'usable' && e.q !== 'placeholder' && (Date.now() - e.t) > 7 * 86400000) return null;
+  if (e.q !== 'sharp' && e.q !== 'usable' && e.q !== 'low' && e.q !== 'placeholder' && (Date.now() - e.t) > 7 * 86400000) return null;
   return e;
 }
 
@@ -57809,7 +57981,7 @@ async function _shelfQueueWorker() {
       if (r.fields.backCoverUrl && !b.backCoverUrl) b.backCoverUrl = r.fields.backCoverUrl;
       _shelfSaveSoon();
       if (job.gen === SHELF.gen) _shelfLoadSpine(b, document.querySelector(`#libShelf .kbs-book[data-kbs-id="${b.id}"]`), job.gen);
-      else if (job.gen === -1) _shelfProbeOnly(b);  // 미리 데우기 — 비율 실측까지 캐시
+
     } else if (r.state === 'missing' || r.state === 'unmatched') {
       _shelfVerifySet(shelfIsbn(job.isbn), '-', { q: r.state });
     }
@@ -57817,75 +57989,113 @@ async function _shelfQueueWorker() {
 }
 
 /* 검증된 실제 이미지 로드 → 버튼 교체 */
-function _shelfLoadSpine(book, el, gen) {
-  if (!el || gen !== SHELF.gen) return;
-  const url = shelfImageUrl(book.sideCoverUrl);
-  if (!url) return;
-  const key = shelfIsbn(book.isbn || '') || String(book.id);
-  const cached = _shelfVerifyGet(key, url);
-  const apply = (w, h) => {
-    if (gen !== SHELF.gen || !el.isConnected) return;
-    const g = shelfGeometry({ front: el.classList.contains('kbs-front'), width: w, height: h, pages: book.pages, seed: shelfSeed(book) });
-    el.style.setProperty('--kbs-width', g.w + 'cqw');
-    const restore = () => {  // 표시 단계 실패(간헐 네트워크) — 자동 디자인으로 복원
-      try { el.classList.remove('kbs-real', 'kbs-vol'); const g2 = shelfGeometry({ front: el.classList.contains('kbs-front'), pages: book.pages, seed: shelfSeed(book), width: 0, height: 0 }); el.style.setProperty('--kbs-width', g2.w + 'cqw'); shelfFallback(book, el, _shelfHue(book)); } catch (e) {}
-    };
-    const vol = kbVolume({
-      title: book.title, spine: true, ratio: g.w / g.h,
-      src: `${ALADIN_PROXY_URL}/img?url=${encodeURIComponent(url)}`,
-      onFailure: restore,
-    });
-    el.replaceChildren(vol);
-    el.classList.remove('kbs-art', 'kbs-cspine');
-    el.classList.add('kbs-real', 'kbs-vol');
-  };
-  if (cached) {
-    if (cached.q === 'sharp' || cached.q === 'usable' || cached.q === 'low') apply(cached.w, cached.h);
-    return;
-  }
-  const probe = new Image();
-  probe.referrerPolicy = 'no-referrer';
-  probe.onload = () => {
-    const q = shelfQuality({ width: probe.naturalWidth, height: probe.naturalHeight });
-    _shelfVerifySet(key, url, { q, w: probe.naturalWidth, h: probe.naturalHeight });
-    if (q === 'sharp' || q === 'usable' || q === 'low') {
-      apply(probe.naturalWidth, probe.naturalHeight);
-      SHELF.newlyVerified++; _shelfScheduleReflow();  // v3.2.3 — 실측 반영 재배치 예약
-    }
-  };
-  probe.onerror = () => { _shelfVerifySet(key, url, { q: 'error' }); };
-  probe.src = `${ALADIN_PROXY_URL}/img?url=${encodeURIComponent(url)}`;
+let _failedSpines=new WeakMap();
+window.addEventListener('online',()=>{
+ _failedSpines=new WeakMap();
+ if(document.querySelector('#libShelf [data-media-miss]'))_syncDoneShelf();
+});
+function _bookSpineURL(book){
+ const stored=shelfImageUrl(book.sideCoverUrl)||shelfImageUrl(book.sideCover);
+ if(stored)return stored;
+ // 복원된 책에 책등 필드가 없으면 같은 YES24 상품의 이미지만 시도한다.
+ const cover=shelfImageUrl(book.coverUrl)||shelfImageUrl(book.cover);
+ const imageId=cover.match(/^https:\/\/(?:image|img)\.yes24\.com\/goods\/(\d+)(?:[/?#]|$)/i)?.[1];
+ const linkId=String(book.y24link||'').trim().match(/^https?:\/\/(?:www\.|m\.)?yes24\.com\/(?:product\/goods|24\/goods)\/(\d+)(?:[/?#]|$)/i)?.[1];
+ if(imageId&&linkId&&imageId!==linkId)return '';
+ const id=imageId||linkId;
+ return id?'https://image.yes24.com/goods/'+id+'/SIDE/L':'';
 }
-
-/* v3.2.5 — 책장 첫 진입을 빠르게: DOM 없이 책등 이미지 검증 캐시만 채움 */
-function _shelfProbeOnly(book) {
-  const url = shelfImageUrl(book.sideCoverUrl);
-  if (!url) return;
-  const key = shelfIsbn(book.isbn || '') || String(book.id);
-  if (_shelfVerifyGet(key, url)) return;
-  const probe = new Image();
-  probe.referrerPolicy = 'no-referrer';
-  probe.onload = () => { _shelfVerifySet(key, url, { q: shelfQuality({ width: probe.naturalWidth, height: probe.naturalHeight }), w: probe.naturalWidth, h: probe.naturalHeight }); };
-  probe.onerror = () => { _shelfVerifySet(key, url, { q: 'error' }); };
-  probe.src = `${ALADIN_PROXY_URL}/img?url=${encodeURIComponent(url)}`;
+function _shelfLoadSpine(book,el,gen){
+ if(!el||gen!==SHELF.gen||el.classList.contains('kbs-front'))return;
+ const url=_bookSpineURL(book);
+ if(!url||el.dataset.probing===url)return;
+ const isbn=shelfIsbn(book.isbn), key=isbn||String(book.id);
+ const recent=_failedSpines.get(book);
+ if(recent?.url===url&&Date.now()-recent.at<30000)return;
+ el.dataset.probing=url;
+ const valid=()=>el.isConnected && gen===SHELF.gen && el.dataset.probing===url &&
+  url===_bookSpineURL(book) && shelfIsbn(book.isbn)===isbn && book.status==='done';
+ const cached=shelfMedia.meta(url,true)||_shelfVerifyGet(key,url);
+ // The normal route decodes and saves a public image. A plain img still works
+ // for bookstores that allow embedding only.
+ const paths=shelfMedia.key(url,true)?[url]:[ALADIN_PROXY_URL+'/img?url='+encodeURIComponent(url),url];
+ function load(i){
+   if(!valid())return;
+   if(i===paths.length){
+     delete el.dataset.probing;
+     el.dataset.mediaMiss='1';
+     if(!el.firstElementChild)shelfFallback(book,el,_shelfHue(book));
+     if(!navigator.onLine)return;
+     _failedSpines.set(book,{url,at:Date.now()});
+     
+     setTimeout(()=>{if(gen===SHELF.gen&&el.isConnected&&_bookSpineURL(book)===url&&!el.classList.contains('kbs-real')&&el.dataset.retry!=='1'){
+        el.dataset.retry='1';_shelfLoadSpine(book,el,gen);
+     }},31000);
+     return;
+   }
+   const img=new Image();
+   img.referrerPolicy='no-referrer';img.decoding='async';
+   let done=false;
+   const timer=setTimeout(()=>finish(false),7000);
+   function finish(ok){
+     if(done)return;
+     done=true;clearTimeout(timer);img.onload=img.onerror=null;
+     if(!valid())return;
+     const w=img.naturalWidth,h=img.naturalHeight;
+     const q=shelfQuality({width:w,height:h});
+     if(!ok||w<2||h<2||!['low','usable','sharp'].includes(q)){load(i+1);return}
+     apply(img);
+   }
+   img.onload=()=>finish(true);img.onerror=()=>finish(false);img.src=paths[i];
+ }
+ function apply(img){
+   if(!valid())return;
+   _failedSpines.delete(book);
+   delete el.dataset.mediaMiss;
+   const w=img.naturalWidth,h=img.naturalHeight;
+   const changed=!cached||cached.w!==w||cached.h!==h;
+   if(changed)_shelfVerifySet(key,url,{q:shelfQuality({width:w,height:h}),w,h});
+   const g=shelfGeometry({front:false,width:w,height:h,pages:book.pages,seed:shelfSeed(book)});
+   el.replaceChildren(kbVolume({title:book.title,spine:true,ratio:g.w/g.h,readyImage:img}));
+   el.classList.remove('kbs-art','kbs-cspine');
+   el.classList.add('kbs-real','kbs-vol');
+   if(changed && Math.abs(parseFloat(el.style.getPropertyValue('--kbs-width'))-g.w)>.0001){
+     SHELF.newlyVerified++;_shelfScheduleReflow();
+   }
+ }
+ shelfMedia.image(url,true).then(img=>{
+   if(img)apply(img);
+   else load(navigator.onLine?0:paths.length);
+ });
 }
-/* 앱 시작 후 한가할 때 최근 완독부터 미리 조회·검증 — 책장에 들어갈 땐 이미 준비 완료.
-   이미 캐시된 책은 네트워크 요청이 없어 재실행 비용이 거의 0. */
-function _shelfPrewarm() {
-  if (SHELF.prewarmed) return;
-  SHELF.prewarmed = true;
-  const done = (BOOKS || []).filter(b => b.status === 'done')
-    .sort((a, b2) => String(b2.dateEnd || '').localeCompare(String(a.dateEnd || '')))
-    .slice(0, 48);
-  done.forEach(b => {
-    if (b.sideCoverUrl) { _shelfProbeOnly(b); return; }
-    const key = shelfIsbn(b.isbn || '');
-    if (!key || getBookFormat(b) === 'webnovel' || (b.source === 'manual' && !b.isbn)) return;
-    if (_shelfVerifyGet(key, '-')) return;  // missing/unmatched 7일 쿨다운
-    _shelfEnqueue(b.id, key, -1);
-  });
+function _shelfFrontImage(b,el,g,gen) {
+ const url=b.coverUrl;
+ const valid=()=>gen===SHELF.gen && el.isConnected && b.coverUrl===url;
+ const show=img=>{
+   const vol=kbVolume({title:b.title,src:url,ratio:g.w/g.h,readyImage:img,
+     onFailure:()=>{
+       if(!valid())return;
+       el.dataset.mediaMiss='1';
+       el.classList.remove('kbs-vol');
+       shelfFallback(b,el,_shelfHue(b));
+     }});
+   el.classList.add('kbs-vol');
+   el.replaceChildren(vol);
+ };
+ if(!shelfMedia.key(url,false)){show(null);return;}
+ shelfMedia.image(url,false).then(img=>{
+   if(!valid())return;
+   if(!img && !navigator.onLine){
+     el.dataset.mediaMiss='1';
+     shelfFallback(b,el,_shelfHue(b));return;
+   }
+   show(img);
+ });
 }
-setTimeout(() => { try { _shelfPrewarm(); } catch (e) {} }, 4000);
+// 초기 로드에서는 현재 보이는 단부터 조회한다.
+window.addEventListener('load',()=>requestAnimationFrame(()=>{
+ if(_doneViewMode()==='shelf'&&_libGetActiveCat()==='done'&&!document.querySelector('#libShelf .kbs-row'))_syncDoneShelf();
+}));
 // v3.7.3 — 직전 세션이 책장 렌더 중 종료(크래시)됐으면 해당 정렬을 풀고 완독순으로
 try {
   const _g0 = localStorage.getItem('read.shelfGuard');
@@ -57992,10 +58202,11 @@ function _spineHueSet(bookId, u, h) {
   } catch (e) {}
 }
 /* 이미지 URL → 지배 hue (24px 캔버스, _dominantHue 재사용) */
-function _hueFromImgUrl(url, cb) {
+async function _hueFromImgUrl(url, cb) {
   try {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
+    const cached=shelfMedia.meta(url,true) && await shelfMedia.image(url,true);
+    const img = cached || new Image();
+    if (!cached) img.crossOrigin = 'anonymous';
     img.referrerPolicy = 'no-referrer';
     img.onload = () => {
       try {
@@ -58007,6 +58218,7 @@ function _hueFromImgUrl(url, cb) {
       } catch (e) { cb(null, false); /* CORS — 캐시 금지, 다음에 재시도 */ }
     };
     img.onerror = () => cb(null, false);
+    if(cached){img.onload();return;}
     img.src = (/^https?:/i.test(url) && typeof ALADIN_PROXY_URL === 'string' && ALADIN_PROXY_URL)
       ? ALADIN_PROXY_URL + '/img?url=' + encodeURIComponent(url)
       : url;
@@ -58035,10 +58247,10 @@ function _hueFromCss(cs) {
 }
 /* 이 책이 책장에서 실책등으로 그려지는가 → 그 이미지 URL (아니면 '') */
 function _shelfShownSpineUrl(b) {
-  const su = shelfImageUrl(b.sideCoverUrl);
+  const su = _bookSpineURL(b);
   if (!su) return '';
-  const vc = _shelfVerifyGet(shelfIsbn(b.isbn || '') || String(b.id), su);
-  return (vc && (vc.q === 'sharp' || vc.q === 'usable' || vc.q === 'low')) ? su : '';
+  const vc = shelfMedia.meta(su,true) || _shelfVerifyGet(shelfIsbn(b.isbn || '') || String(b.id), su);
+  return (vc && (vc.size || vc.q === 'sharp' || vc.q === 'usable' || vc.q === 'low')) ? su : '';
 }
 /* 실책등 표시 책 중 책등 색 미계산분을 백그라운드 계산 */
 function _shelfColorWarm(list, gen) {
@@ -58138,7 +58350,15 @@ function stopShelfObservers() {
   SHELF.queue.length = 0;
 }
 
+let shelfBootQueued=false;
 function renderFinishedShelf() {
+  if(!shelfMedia.ready){
+    if(!shelfBootQueued){
+      shelfBootQueued=true;
+      shelfMedia.boot.then(()=>{shelfBootQueued=false;_syncDoneShelf()});
+    }
+    return;
+  }
   const root = document.getElementById('libShelf');
   if (!root) return;
   const toolbar = root.querySelector('.kbs-toolbar');
@@ -58272,10 +58492,10 @@ function renderFinishedShelf() {
   const AVAIL = 89.2, GAP = 0.32, MAXS = 13;
   const _spineG = (b) => {
     let mw = 0, mh = 0;
-    const vUrl = shelfImageUrl(b.sideCoverUrl);
+    const vUrl = _bookSpineURL(b);
     if (vUrl) {
-      const vc = _shelfVerifyGet(shelfIsbn(b.isbn || '') || String(b.id), vUrl);
-      if (vc && (vc.q === 'sharp' || vc.q === 'usable' || vc.q === 'low')) { mw = vc.w; mh = vc.h; }
+      const vc = shelfMedia.meta(vUrl,true) || _shelfVerifyGet(shelfIsbn(b.isbn || '') || String(b.id), vUrl);
+      if (vc && (vc.size || vc.q === 'sharp' || vc.q === 'usable' || vc.q === 'low')) { mw = vc.w; mh = vc.h; }
     }
     return shelfGeometry({ front: false, pages: b.pages, seed: shelfSeed(b), width: mw, height: mh });
   };
@@ -58359,6 +58579,10 @@ function renderFinishedShelf() {
   _packRows(listOrdered);
   if (_pickDirty) { try { localStorage.setItem(SHELF_FRONTS_KEY, JSON.stringify(_pickArr)); } catch (e) {} }
 
+  const priorVolumes=new Map();
+  for(const slot of room.querySelectorAll('.kbs-real[data-probing]')){
+    if(slot.firstElementChild)priorVolumes.set(slot.dataset.kbsId,{url:slot.dataset.probing,volume:slot.firstElementChild});
+  }
   room.innerHTML = '';
   room.classList.toggle('kbs-editing', !!SHELF.editing);
 
@@ -58371,10 +58595,11 @@ function renderFinishedShelf() {
     [...rowEl.querySelectorAll('.kbs-book')].forEach(el => {
       const b = (BOOKS || []).find(x => String(x.id) === el.dataset.kbsId);
       if (!b || el.classList.contains('kbs-front')) return;
-      if (b.sideCoverUrl) { _shelfLoadSpine(b, el, gen); return; }
+      if (_bookSpineURL(b)) { _shelfLoadSpine(b, el, gen); return; }
       const key = shelfIsbn(b.isbn || '');
       if (!key || getBookFormat(b) === 'webnovel' || (b.source === 'manual' && !b.isbn)) return;
       if (_shelfVerifyGet(key, '-')) return;  // missing/unmatched 7일 쿨다운
+      if (!navigator.onLine) { el.dataset.mediaMiss='1'; return; }
       _shelfEnqueue(b.id, key, gen);
     });
   };
@@ -58405,15 +58630,14 @@ function renderFinishedShelf() {
         el.addEventListener('pointerdown', _shelfDragDown);
         el.addEventListener('contextmenu', (e2) => e2.preventDefault());
       }
-      if (isFront && b.coverUrl) {
-        const vol = kbVolume({
-          title: b.title, src: b.coverUrl, ratio: g.w / g.h,
-          onFailure: (root) => { try { el.classList.remove('kbs-vol'); shelfFallback(b, el, _shelfHue(b)); } catch (e) {} },
-        });
-        el.classList.add('kbs-vol');
-        el.replaceChildren(vol);
-      } else {
-        shelfFallback(b, el, _shelfHue(b));
+      const prev=priorVolumes.get(String(b.id));
+      if(!isFront && prev && prev.url===_bookSpineURL(b)){
+        el.dataset.probing=prev.url;el.classList.add('kbs-real','kbs-vol');el.append(prev.volume);
+        priorVolumes.delete(String(b.id));
+      }else if(isFront && b.coverUrl){
+        _shelfFrontImage(b,el,g,gen);
+      }else if(isFront || !shelfMedia.meta(_bookSpineURL(b),true) || _failedSpines.has(b)){
+        shelfFallback(b,el,_shelfHue(b));
       }
       rowEl.appendChild(el);
     });
@@ -58459,7 +58683,7 @@ function renderFinishedShelf() {
   } catch (e) {}
 }
 /* v3.2.1 — 완독 탭 보기 모드: 카드(기본, 표지 그리드 선호 사용자 보호) ↔ 책장 */
-const DONE_VIEW_KEY = 'read.doneView';
+_doneShelfReady=true;
 function _doneViewMode() {
   try { return localStorage.getItem(DONE_VIEW_KEY) === 'shelf' ? 'shelf' : 'cards'; } catch (e) { return 'cards'; }
 }
@@ -58521,12 +58745,13 @@ document.addEventListener('click', (e) => {
 function _syncDoneShelf() {
   const el = document.getElementById('libShelf');
   if (!el) return;
-  const cardsVisible = (() => { const lc = document.getElementById('libCards'); return lc && lc.style.display !== 'none'; })();
-  const activeDone = (typeof _libGetActiveCat === 'function') && _libGetActiveCat() === 'done';
-  const hasDone = (BOOKS || []).some(b => b.status === 'done');
-  const show = cardsVisible && activeDone && hasDone && _doneViewMode() === 'shelf';
+  if (!_doneShelfReady) return;
+  // 저장값이 다른 창에서 바뀌어도 현재 그린 목록 밑에 책장을 덧붙이지 않는다.
+  const cards = document.getElementById('libCards');
+  const show = !!cards && cards.style.display !== 'none' &&
+    !!cards.querySelector('#libCat-done.active > .section-done-shelf');
   el.style.display = show ? 'block' : 'none';
-  try { document.getElementById('libCards').classList.toggle('lib-shelf-trim', show); } catch (e) {}
+  cards?.classList.toggle('lib-shelf-trim', show);
   if (show) { try { renderFinishedShelf(); } catch (e) { console.error('[shelf]', e); } }
   else { try { stopShelfObservers(); } catch (e) {} }
 }
@@ -59363,7 +59588,39 @@ const kbInboxUI=(()=>{
  function who(){const u=READ_AUTH.getUser?.();return (token()&&(u?.id||u?.sub||token().slice(-18)))||'guest'}
  const key=n=>'keepbook.inbox.'+scope+'.'+n;
  const store=(n,v)=>{try{if(v===undefined)return sessionStorage.getItem(key(n));if(v===null)sessionStorage.removeItem(key(n));else sessionStorage.setItem(key(n),v);return true}catch{return false}};
- const unseen=i=>{try{return !!i.reply && +i.repliedAt>Math.max(Number(localStorage.getItem('read.inqSeenAt')||0),Number(localStorage.getItem(key('read.'+i.k))||0))}catch{return !!i.reply}};
+ let receiptDelayUntil=0;
+ const readMemory=new Map(),sending=new Set();
+ const readKey=i=>'keepbook.inbox.'+(i.device===true?'guest':scope)+'.read.'+i.k;
+ const hasRead=i=>{
+   const k=readKey(i),at=Number(i.repliedAt);
+   if(!i.reply||!Number.isSafeInteger(at)||at<=0)return false;
+   if(readMemory.get(k)===at)return true;
+   try{return Number(localStorage.getItem(k))===at}catch{return false}
+ };
+ function markRead(i){
+   const at=Number(i.repliedAt),k=readKey(i);
+   if(!Number.isSafeInteger(at)||at<=0)return;
+   readMemory.set(k,at);
+   try{if(Number(localStorage.getItem(k)||0)<at)localStorage.setItem(k,String(at))}catch{}
+ }
+ const unseen=i=>{
+   if(!i.reply||!i.repliedAt||i.seen||hasRead(i))return false;
+   // A pre-account last-opened timestamp is only a device hint, never a server receipt.
+   try{return Number(localStorage.getItem('read.inqSeenAt')||0)<Number(i.repliedAt)}catch{return true}
+ };
+ async function sendRead(i){
+   if(Date.now()<receiptDelayUntil||!i.reply||i.device!==false||i.seen!==false||!token()||scope!==who()||scope==='guest'||!hasRead(i))return;
+   const owner=scope,stamp=Number(i.repliedAt),id=JSON.stringify([owner,i.k,stamp]);
+   if(sending.has(id))return;
+   sending.add(id);
+   try{
+     const response=await api('/inquiry/seen',{method:'POST',body:JSON.stringify({k:i.k,repliedAt:stamp})});
+     if(response.ok===true&&owner===scope&&scope===who()){
+       i.seen=true;
+       for(const row of items)if(row.k===i.k&&Number(row.repliedAt)===stamp)row.seen=true;
+     }
+   }catch{}finally{sending.delete(id)}
+ }
  const date=v=>new Intl.DateTimeFormat('ko-KR',{month:'short',day:'numeric',year:'numeric'}).format(new Date(v));
  function badge(){
   const count=items.filter(unseen).length,sub=el('kbmInqSub');
@@ -59376,6 +59633,10 @@ const kbInboxUI=(()=>{
   try{
    const hdr=options.method==='POST'?{'Content-Type':'application/json'}:{};if(token())hdr.Authorization='Bearer '+token();
    const res=await fetch(ALADIN_PROXY_URL+path,{...options,headers:hdr,signal:c.signal,cache:'no-store'});
+   if(res.status===429||res.status===503){
+     const wait=Math.max(60,Math.min(86400,Number(res.headers.get('Retry-After'))||60));
+     receiptDelayUntil=Date.now()+1000*wait;
+   }
    if(!res.ok)throw Error(res.status===429?'잠시 후 다시 시도해 주세요.':res.status===401?'로그인 상태를 확인해 주세요.':'서버에 연결하지 못했어요.');
    return await res.json();
   }finally{clearTimeout(timer)}
@@ -59408,7 +59669,7 @@ const kbInboxUI=(()=>{
   el('ctSubmit').textContent=v==='compose'?'문의 보내기':detail?'목록으로':'새 문의 작성';
   el('iqEmail').hidden=detail;
   if(detail){
-   if(i.reply)try{localStorage.setItem(key('read.'+i.k),String(i.repliedAt))}catch{}
+   if(i.reply&&scope===who()){markRead(i);sendRead(i)}
    el('iqThread').innerHTML=meta(i)+'<div class="iqBubble">'+esc(i.body)+'</div>'+(i.reply?
     '<div class="iqMeta"><b>킵북 고객지원</b>'+date(i.repliedAt)+'</div><div class="iqBubble answer">'+esc(i.reply)+'</div>':'<p class="iqTip">문의가 접수됐어요. 답변이 오면 여기에 표시돼요.</p>');
   }
@@ -59422,11 +59683,19 @@ const kbInboxUI=(()=>{
    if(version!==seq||scope!==who())return;
    if(!Array.isArray(data.items))throw Error();
    const rows=data.items;
+   let retries=0;
+   for(const row of rows){
+    if(!row.reply)continue;
+    if(row.seen===true)markRead(row);
+    else if(row.device===false&&row.seen===false&&hasRead(row)&&retries++<3)sendRead(row);
+   }
    for(const [k,v] of pending){if(rows.some(i=>i.k===k)||Date.now()-v.at>180000)pending.delete(k)}
    items=[...pending.values(),...rows].sort((a,b)=>b.at-a.at);
    const n=badge();
-   if(background&&n&&store('toasted')!==String(Math.max(...items.map(i=>+i.repliedAt||0)))){
-    store('toasted',String(Math.max(...items.map(i=>+i.repliedAt||0))));showToast('문의함에 새 답변이 '+n+'건 있어요');
+   const fresh=items.filter(i=>unseen(i)&&store('alert.'+i.k)!==String(i.repliedAt));
+   if(background&&fresh.length&&!modal.classList.contains('open')){
+    for(const i of fresh)store('alert.'+i.k,String(i.repliedAt));
+    showToast('문의함에 새 답변이 '+fresh.length+'건 있어요');
    }
    if(!background&&n&&!touched&&!input.value&&!busy&&mode==='compose')view('list');
   }catch{if(version===seq){failed=true;if(!background&&mode==='compose')msg('이전 문의를 불러오지 못했어요. 내 문의에서 다시 시도해 주세요.')}}
@@ -59437,7 +59706,10 @@ const kbInboxUI=(()=>{
     if(scope!==who()&&!busy){close();identify()}
    }
  });
- function identify(){if(scope!==who()){scope=who();items=[];pending.clear();filter=0;seq++;badge()}}
+ function identify(){if(scope!==who()){
+  scope=who();items=[];pending.clear();filter=0;seq++;active=null;loading=false;
+  el('iqList').replaceChildren();el('iqThread').replaceChildren();badge();
+ }}
  function open(){
   if(modal.classList.contains('open'))return;
   identify();prev=document.activeElement;touched=false;let saved={};try{saved=JSON.parse(store('draft'))||{}}catch{}
@@ -59476,6 +59748,7 @@ const kbInboxUI=(()=>{
  input.oninput=()=>{touched=true;draft();msg('')};input.onfocus=()=>touched=true;
  modal.addEventListener('click',e=>{
   const b=e.target.closest('button');if(busy)return;
+  if(scope!==who()){close();identify();return}
   if(e.target===modal||b?.id==='ctClose')return close();
   if(!b)return;touched=true;
   if(b.closest('#ctTypeChips')){setKind(b.textContent);draft()}
@@ -59492,6 +59765,24 @@ const kbInboxUI=(()=>{
   if(e.key==='Tab'){const all=[...modal.querySelectorAll('button,textarea,a')].filter(x=>x.offsetHeight&&!x.disabled);const a=all[0],z=all.at(-1);if(!all.length)return;if(!modal.contains(e.target)){e.preventDefault();(e.shiftKey?z:a).focus();return}if(e.shiftKey&&(e.target===a||e.target===modal)){e.preventDefault();z.focus()}else if(!e.shiftKey&&e.target===z){e.preventDefault();a.focus()}}
  },true);
  async function check(){try{if(!modal.classList.contains('open')&&(token()||localStorage.getItem('read.hasInquiry')==='1')){identify();await load(true)}}catch{}}
+ let lastReceiptRefresh=0;
+ function refreshRead(event){
+   if(Date.now()<receiptDelayUntil||!token()||document.hidden||loading||busy||navigator.onLine===false)return;
+   const opened=modal.classList.contains('open');
+   if(opened&&mode!=='list')return;
+   if(event?.type!=='online'&&Date.now()-lastReceiptRefresh<10000)return;
+   if(!opened&&!items.some(i=>i.reply&&i.device===false&&!i.seen))return;
+   lastReceiptRefresh=Date.now();
+   if(!opened)check();
+   else if(scope===who())load(true);
+ }
+ window.addEventListener('online',refreshRead);
+ window.addEventListener('focus',refreshRead);
+ document.addEventListener('visibilitychange',refreshRead);
+ setInterval(()=>{
+   const visibleList=modal.classList.contains('open')&&mode==='list';
+   if(items.some(i=>i.reply&&i.device===false&&!i.seen&&(visibleList||hasRead(i))))refreshRead();
+ },60000);
  return {open,close,check};
 })();
 function openContactModal(){kbInboxUI.open()}
@@ -63227,6 +63518,7 @@ function _rsExecute(seedSample) {
     kbSafety.reset();kbStoredCovers.clear();
     kbRecovery.clear().catch(()=>{});
     COVER_DB.clear().catch(()=>{});
+    shelfMedia.clear();
     try { sessionStorage.clear(); } catch(_){}
 
     // 빈으로 초기화면 'books'=[] 명시 → hydrateData가 빈 배열로 채움 (DEFAULT_BOOKS 자동 로드 차단)
