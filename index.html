@@ -28734,14 +28734,17 @@ const READ_AUTH = {
 
     try {
       this._pushing=true;
+      const approvalToken=this.getToken();
+      if(options.review&&(!options.review.valid()||options.auto))return classicSyncReview.retry();
+      const expected=options.review?.version??baseUpdatedAt;
       const res = await this.authFetch(ALADIN_PROXY_URL + '/sync/push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           data: payload,
           deviceId,
-          baseUpdatedAt,
-          force: !!options.force,
+          baseUpdatedAt: expected,
+          force: false,
         }),
       });
 
@@ -28749,6 +28752,11 @@ const READ_AUTH = {
       if (res.status === 409) {
         // 충돌 — 서버에 더 새 데이터가 있음
         const conflict = await res.json().catch(() => ({}));
+        if(conflict.error==='unverified_removal'){
+          if(!options.auto)showToast('클라우드에만 있거나 내용이 달라진 기록이 있어 덮어쓰지 않았어요. 두 서재를 그대로 유지합니다.',5500);
+          return {ok:false,blocked:true};
+        }
+        if(!options.auto)showToast('클라우드 기록이 다시 바뀌어 저장하지 않았어요. 동기화를 다시 눌러 확인해 주세요.',5500);
         return { ok: false, conflict: true, serverUpdatedAt: conflict.serverUpdatedAt };
       }
 
@@ -28761,6 +28769,10 @@ const READ_AUTH = {
       }
 
       const { updatedAt } = await res.json();
+      if(!Number.isSafeInteger(updatedAt)||updatedAt<=(expected??0)||this.getToken()!==approvalToken){
+        if(!options.auto)showToast('백업 결과를 확인하지 못했어요. 동기화를 다시 확인해 주세요.');
+        return {ok:false};
+      }
       if(!this._ownerOK() || this.getUser().id!==activeId)return {ok:false};
       if(!kbSafety.current() || !updatedAt || this._getBaseUpdatedAt()!==baseUpdatedAt)return {ok:false};
       this._setBaseUpdatedAt(updatedAt);
@@ -28795,19 +28807,19 @@ const READ_AUTH = {
   },
 
   /* 클라우드에서 복원 (pull) */
-  async restoreFromCloud() {
+  async restoreFromCloud(review) {
     if(kbFileReview||kbCloudGuard.pulling||this._pushing||kbReplacing)return {ok:false};
     kbCloudGuard.pulling=true;
     let result;
     try{
-      result=await this._pullForRestore();
+      result=await this._pullForRestore(review);
       return result;
     }finally{
       if(!result?.ok&&!result?.empty&&this.isLoggedIn())kbCloudGuard.pause();
       kbCloudGuard.pulling=false;
     }
   },
-  async _pullForRestore() {
+  async _pullForRestore(review) {
     if(!kbSafety.check(true)||this._pushing||kbReplacing)return {ok:false};
     if (!this.isLoggedIn()) {
       if (typeof showToast === 'function') showToast('로그인 후 사용해주세요');
@@ -28825,6 +28837,8 @@ const READ_AUTH = {
       }
 
       const body = await res.json();
+      if(review&&(!review.valid()||body.updatedAt!==review.version||body.readOnly||body.mirrorPending))
+        return classicSyncReview.retry();
       if (!body.data) {
         if (typeof showToast === 'function') showToast('클라우드에 백업된 데이터가 없어요');
         return { ok: false, empty: true };
@@ -28852,26 +28866,37 @@ const READ_AUTH = {
 
     const remote=await KEEPBOOK_SYNC._fetchServerState(false).catch(()=>null);
     if(!remote){if(btn)btn.classList.remove('busy');return}
+    if(remote.updatedAt && remote.updatedAt!==this._getBaseUpdatedAt()){
+      try {
+        if(KEEPBOOK_SYNC._busy)return;
+        KEEPBOOK_SYNC._busy=true;
+        try{
+          if(!this._getBaseUpdatedAt()||!BOOKS.some(b=>!_isDemoBook(b)))await KEEPBOOK_SYNC._restoreWithConfirm(remote);
+          else await KEEPBOOK_SYNC._showConflictModal(remote);
+        }finally{KEEPBOOK_SYNC._busy=false}
+      }finally{btn?.classList.remove('busy')}
+      return;
+    }
     const local=this._buildSyncPayload().payload;
     if(remote.data && (remote.data.books?.length>local.books.length || remote.data.notes?.length>local.notes.length)){
       const accept=await kbAsk('백업 갱신','클라우드보다 기록이 적습니다.\n클라우드 · 책 '+(remote.data.books?.length||0)+'권, 노트 '+(remote.data.notes?.length||0)+'개\n이 기기 · 책 '+local.books.length+'권, 노트 '+local.notes.length+'개\n현재 기기의 기록으로 교체할까요?');
       if(!accept){if(btn)btn.classList.remove('busy');return}
     }
-    const result = await this.backupToCloud();
+    await this.backupToCloud();
 
-    if (result.conflict) {
-      // 충돌 다이얼로그
-      const date = result.serverUpdatedAt ? new Date(result.serverUpdatedAt) : null;
-      const dateStr = date ? `${date.getMonth()+1}/${date.getDate()} ${date.getHours()}시` : '최근';
-      const ok = confirm(
-        `충돌 발생\n\n` +
-        `다른 기기(${dateStr})에서 더 최근에 백업한 데이터가 있어요.\n\n` +
-        `이 기기 데이터로 덮어쓸까요? (다른 기기 백업은 사라져요)`
-      );
-      if (ok) {
-        await this.backupToCloud({ force: true });
-      }
-    }
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     if (btn) btn.classList.remove('busy');
   },
@@ -29041,6 +29066,45 @@ const READ_AUTH = {
      - busy: 동기화 진행 중 (아이콘 회전)
      - dirty: 로컬 변경 있음 (빨간 점) — 변경 추적은 후속 작업
    ═══════════════════════════════════════════════════════════ */
+// Keep the user's choice in memory only. Never advance the local sync base
+// to authorize a write. The server checks the displayed version atomically.
+const classicSyncReview=(()=>{
+  function session(){
+    const id=READ_AUTH.getUser()?.id, epoch=READ_AUTH.getUser()?.kbEpoch??0;
+    const token=READ_AUTH.getToken(),base=READ_AUTH._getBaseUpdatedAt();
+    return ()=>!!id&&!!token&&READ_AUTH.getToken()===token&&READ_AUTH.getUser()?.id===id&&
+      (READ_AUTH.getUser()?.kbEpoch??0)===epoch&&READ_AUTH._getBaseUpdatedAt()===base&&
+      !READ_AUTH._leaving&&READ_AUTH._ownerOK(true)&&kbSafety.current();
+  }
+  const content=({meta,...data})=>JSON.stringify(data);
+  const retry=()=>{showToast('계정이나 기록이 바뀌어 동기화를 멈췄어요. 다시 확인해 주세요.',5000);return {ok:false,blocked:true}};
+  function capture(remote){
+    const version=remote?.updatedAt,base=READ_AUTH._getBaseUpdatedAt();
+    if(!Number.isSafeInteger(version)||version<=0||version<base||!remote.data||
+      !Array.isArray(remote.data.books)||!Array.isArray(remote.data.notes)||remote.readOnly||remote.mirrorPending){
+      showToast('클라우드 상태를 확인할 수 없어 동기화를 보류했어요. 잠시 후 다시 시도해 주세요.');return null;
+    }
+    const active=session(),rev=kbSafety.revision,local=READ_AUTH._buildSyncPayload().payload;
+    const snapshot=content(local);
+    const valid=()=>active()&&rev===kbSafety.revision&&kbSafety.syncable(true)&&
+      snapshot===content(READ_AUTH._buildSyncPayload().payload);
+    if(!valid()){retry();return null}
+    const notesDiffer=JSON.stringify(local.notes)!==JSON.stringify(remote.data.notes);
+    return {version,valid,notesDiffer,identical:remote.data.meta?.app==='keepbook'&&
+      Object.keys(remote.data.meta).every(k=>['app','version','syncedAt'].includes(k))&&
+      snapshot===content(remote.data),hash:READ_AUTH._hashPayload(local)};
+  }
+  function match(review){
+    if(!review.identical||!review.hash||!review.valid()||kbCloudGuard.held()||kbCloudGuard.pulling||
+      READ_AUTH._pushing||kbFileReview||kbReplacing)return false;
+    READ_AUTH._setBaseUpdatedAt(review.version);
+    READ_AUTH._setLastSyncHash(review.hash);
+    KEEPBOOK_SYNC.updateButton();
+    showToast('클라우드와 이 기기의 기록이 같아요.');
+    return true;
+  }
+  return {session,capture,retry,match};
+})();
 window.KEEPBOOK_SYNC = {
   _busy: false,
   
@@ -29161,6 +29225,7 @@ window.KEEPBOOK_SYNC = {
   async _fetchServerState(silent) {
     if(!READ_AUTH._ownerOK(silent))return null;
     try {
+      const sameSession=classicSyncReview.session();
       const res = await READ_AUTH.authFetch(ALADIN_PROXY_URL + '/sync/pull', { method: 'GET' });
       if (res.status === 401) {
         if (!silent && typeof showToast === 'function') showToast('로그인이 만료됐어요');
@@ -29170,7 +29235,9 @@ window.KEEPBOOK_SYNC = {
         if (!silent && typeof showToast === 'function') showToast('서버 응답 오류');
         return null;
       }
-      return await res.json();
+      const remote=await res.json();
+      if(!sameSession()){if(!silent)classicSyncReview.retry();return null}
+      return remote;
     } catch (e) {
       console.error('[sync] fetch state error', e);
       if (!silent && typeof showToast === 'function') showToast('네트워크 오류');
@@ -29218,6 +29285,8 @@ window.KEEPBOOK_SYNC = {
   
   /* 충돌 모달 (양쪽 다 변경) — v1.0.1 커스텀 모달로 교체 */
   async _showConflictModal(serverState) {
+    const review=classicSyncReview.capture(serverState);
+    if(!review||classicSyncReview.match(review))return;
     // 로컬 통계
     const localBooks = (typeof BOOKS !== 'undefined') ? (BOOKS || []) : [];
     const local = this._countByStatus(localBooks);
@@ -29259,7 +29328,7 @@ window.KEEPBOOK_SYNC = {
     set('scCloudReadingUp', cloud.reading > local.reading ? '▲' : '');
     set('scCloudDoneUp',    cloud.done    > local.done    ? '▲' : '');
     set('scCloudDroppedUp', cloud.dropped > local.dropped ? '▲' : '');
-    set('scTime', `클라우드 · ${timeStr} 백업`);
+    set('scTime','클라우드 · '+timeStr+' 백업'+(review.notesDiffer?' · 노트가 달라요. 선택한 쪽의 내용이 남습니다.':''));
     
     // 모달 노출 + 버튼 핸들러 — Promise로 사용자 선택 대기
     const backdrop = document.getElementById('scBackdrop');
@@ -29299,11 +29368,12 @@ window.KEEPBOOK_SYNC = {
       modal.setAttribute('aria-hidden', 'false');
     });
     
+    if(choice!=='later'&&!review.valid())return classicSyncReview.retry();
     if (choice === 'local') {
-      const result = await READ_AUTH.backupToCloud({ force: true });
+      const result = await READ_AUTH.backupToCloud({review});
       if (result.ok) this.markClean();
     } else if (choice === 'cloud') {
-      const result = await READ_AUTH.restoreFromCloud();
+      const result = await READ_AUTH.restoreFromCloud(review);
       if (result.ok) this.markClean();
     }
     // 'later' → 아무것도 안 함
