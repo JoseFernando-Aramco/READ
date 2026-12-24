@@ -23496,6 +23496,35 @@ body:has(#kbResult[open]){overflow:hidden}
 #kbNoteChoice #knTitle{outline:none}
 #kbNoteChoice button.kn-option:focus-visible{outline:2px dashed var(--c-text-2);outline-offset:1px}
 </style>
+<style>
+#kbCompare205{position:fixed;inset:0;margin:auto;padding:0;border:0;border-radius:24px;width:min(94vw,500px);max-width:96vw;max-height:88vh;max-height:88dvh;background:var(--c-surface);color:var(--c-text);box-shadow:0 16px 60px #0002;text-align:left;font-size:14px;line-height:1.5;overflow:hidden;overflow-wrap:anywhere;word-break:keep-all}
+#kbCompare205[open]{display:flex;flex-direction:column}
+#kbCompare205::backdrop{background:#1116;backdrop-filter:blur(7px)}
+#kbCompare205 h2{font-size:21px;margin:0;padding:20px 20px 8px;outline:0}
+#kbCompare205 .scroll{overflow-y:auto;overscroll-behavior:contain;padding:0 20px 14px}
+#kbCompare205 p{margin:0 0 12px;color:var(--c-text-2)}
+#kbCompare205 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+#kbCompare205 .summary{background:var(--c-surface-2);border-radius:16px;padding:12px}
+#kbCompare205 strong{font-size:24px;display:block;line-height:1.2;margin-top:6px}
+#kbCompare205 small{display:block;font-size:12px;margin-top:8px;white-space:pre-line;color:var(--c-text-2)}
+#kbCompare205 summary{list-style:none;padding:12px 0;cursor:pointer;font-weight:600}
+#kbCompare205 summary::-webkit-details-marker{display:none}
+#kbCompare205 summary:after{content:'';float:right;width:7px;height:7px;margin:5px 4px 0 2px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg)}
+#kbCompare205 details[open] summary:after{transform:rotate(225deg);margin-top:9px}
+#kbCompare205 section,#kbCompare205 details{border-bottom:1px solid var(--c-border);padding:4px 0}
+#kbCompare205 section{padding-top:12px}
+#kbCompare205 h3{font-size:17px;margin:16px 0 4px}
+#kbCompare205 button{border:1px solid var(--c-border-2);border-radius:14px;background:var(--c-surface);color:inherit;font:inherit;padding:10px 8px;min-height:44px;cursor:pointer}
+#kbCompare205 section button{display:flex;flex-direction:column;text-align:left;gap:4px;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+#kbCompare205 section span{max-width:100%;font-size:13px}
+#kbCompare205 button[aria-pressed=true]{border-color:var(--c-text);box-shadow:inset 0 0 0 1px var(--c-text);background:var(--c-surface-2)}
+#kbCompare205 button[aria-pressed=true] b:before{content:'✓ '}
+#kbCompare205 .help{font-size:13px;margin:14px 0 0}
+#kbCompare205 footer{border-top:1px solid var(--c-border);padding:12px 20px 18px;text-align:center}
+#kbCompare205 .actions{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:10px}
+#kbCompare205 .confirm{background:var(--c-text);color:var(--c-surface);border:0;font-weight:700}
+#kbCompare205 .confirm:disabled{opacity:.45}
+</style>
 </head>
 <body>
 
@@ -27803,7 +27832,7 @@ const kbRecovery=(()=>{
     const section=dialog.querySelector('section');
     for(const row of rows){
       const button=document.createElement('button');
-      const label=row.kind==='import'?'가져오기 직전':row.kind==='repair'?'정보 보완 직전':row.kind==='before'?'복원 직전':row.kind==='deleted'?'삭제 직전':'자동 저장';
+      const label=row.kind==='s205Device'?'비교 전 · 이 기기':row.kind==='s205Cloud'?'비교 전 · 서버':row.kind==='import'?'가져오기 직전':row.kind==='repair'?'정보 보완 직전':row.kind==='before'?'복원 직전':row.kind==='deleted'?'삭제 직전':'자동 저장';
       const date=new Date(row.at).toLocaleString('ko-KR',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
       button.type='button';
       button.innerHTML='<strong></strong><span></span>';
@@ -27829,7 +27858,51 @@ const kbRecovery=(()=>{
     return run('readwrite',s=>s.clear());
   }
   document.getElementById('kbRecoveryRow').onclick=open;
-  return {schedule,snapshot,list,open,clear};
+  // S205 copies are independent of the rotating daily/before slots. Commit both or neither.
+  async function preservePair(local,remote,valid){
+    const device=scope(true),account=owner(),at=new Date().toISOString();
+    const same=()=>valid()&&device===scope()&&account===owner();
+    const mine=JSON.parse(JSON.stringify({...local,books:BOOKS,notes:NOTES}));
+    const theirs=JSON.parse(JSON.stringify(remote));
+    await kbPrepareCopy(mine);
+    if(!same()||kbCoverWarning(mine)||kbCoverWarning(theirs))throw Error('unsafe-copy');
+    // Preserve private cover bytes even if an unchosen version later expires on the server.
+    const images=new Map();
+    for(const data of [mine,theirs]){
+      for(const book of data.books){
+        if(kbLocalImage(book.coverUrl))continue;
+        if(kbDeviceImage(book.coverUrl))throw Error('cover');
+        const hash=book.kbCoverHash;
+        if(hash==null)continue;
+        if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('cover');
+        if(!images.has(hash)){
+          if(!same())throw Error('changed');
+          const r=await READ_AUTH.authFetch(ALADIN_PROXY_URL+'/sync/covers/'+hash,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+          if(!r.ok)throw Error('cover');
+          const blob=await r.blob();
+          if(blob.size>1048576||!['image/webp','image/jpeg','image/png'].includes(blob.type)||await kbR2.digest(blob)!==hash)throw Error('cover');
+          images.set(hash,await _blobToDataUrl(blob));
+        }
+        book.kbPublicCoverUrl=book.coverUrl||'';
+        book.coverUrl=images.get(hash);
+        if(!kbLocalImage(book.coverUrl))throw Error('cover');
+      }
+      if(!kbValidateBackup(data,true))throw Error('copy');
+    }
+    if(!same())throw Error('changed');
+    const pair=crypto.randomUUID();
+    const rows=[mine,theirs].map((data,i)=>({kind:i?'s205Cloud':'s205Device',device,owner:account,at,data}));
+    await run('readwrite',s=>{
+      try{rows.forEach((row,i)=>s.add(row,pair+':'+i))}catch{ s.transaction.abort() }
+    });
+    for(const [i,row] of rows.entries()){
+      const read=await run('readonly',s=>s.get(pair+':'+i));
+      if(!allowed(read)||JSON.stringify(read)!==JSON.stringify(row))throw Error('verify');
+    }
+    if(!same())throw Error('changed');
+    return {warning:''};
+  }
+  return {schedule,snapshot,list,open,clear,preservePair};
 })();
 
 function kbFullBackup(books,notes){
@@ -29689,6 +29762,249 @@ const classicSyncReview=(()=>{
   }
   return {session,capture,retry,match};
 })();
+// A regressed server revision has no trustworthy common ancestor. Absence never means deletion.
+const kbS205=(()=>{
+  const copy=v=>JSON.parse(JSON.stringify(v));
+  const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?
+    Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+  const equal=(a,b)=>canonical(a)===canonical(b);
+  const index=rows=>new Map(rows.map(r=>[String(r.id),r]));
+  const union=(a=[],b=[])=>[...new Map([...b,...a].map(v=>[canonical(v),v])).values()];
+  function compare(mine,cloud){
+    const local=copy(mine),remote=copy(cloud);
+    const pairs=[],left=[],right=[],split=new Map();
+    const merged={...remote,...local,tags:{...remote.tags,...local.tags},goals:{...remote.goals,...local.goals}};
+    const next=kbNoteIds(local.books,remote.books,kbCuts.rows(local,true),kbCuts.rows(remote,true));
+    const books=index(local.books);
+    // Unrelated books with the same ID must not inherit one another's notes.
+    for(const b of remote.books){
+      const old=books.get(String(b.id));
+      if(old&&!kbSameCoverBook(old,b)){
+        split.set(String(b.id),next());
+        b.id=split.get(String(b.id));
+      }
+    }
+    const remap=id=>split.get(String(id))??id;
+    for(const n of remote.notes)n.bookId=remap(n.bookId);
+    const nextNote=kbNoteIds(local.notes,remote.notes,kbCuts.rows(local),kbCuts.rows(remote));
+    const notes=index(local.notes);
+    for(const n of remote.notes){
+      const other=notes.get(String(n.id));
+      if(other&&String(other.bookId)!==String(n.bookId))n.id=nextNote();
+    }
+    for(const key of ['hiddenTags','dropReasonsCustom','milestoneReached'])merged[key]=union(local[key],remote[key]);
+    merged.shelfOrder=union((remote.shelfOrder||[]).map(k=>typeof k==='string'&&k[0]==='b'?'b'+remap(k.slice(1)):k),local.shelfOrder);
+    merged.shelfFronts=union((remote.shelfFronts||[]).map(remap),local.shelfFronts);
+    const titles=index([...remote.books,...local.books]);
+    for(const key of ['books','notes','groups']){
+      const l=local[key]||[],r=remote[key]||[],one=index(l),two=index(r);
+      if(one.size!==l.length||two.size!==r.length||[...l,...r].some(x=>x.id==null))throw Error('ids');
+      merged[key]=l.slice();
+      const title=row=>key==='books'?row.title:key==='groups'?row.name||row.title||'시리즈':
+        (titles.get(String(row.bookId))?.title||'노트')+' · '+row.body;
+      for(const row of l)if(!two.has(String(row.id))&&key!=='groups')left.push({key,title:title(row)});
+      for(const row of r){
+        const old=one.get(String(row.id));
+        if(!old){
+          merged[key].push(row);
+          if(key!=='groups')right.push({key,title:title(row)});
+        }else if(!equal(old,row)){
+          pairs.push({key,old,row,title:key==='notes'?titles.get(String(old.bookId))?.title||'노트':title(old)});
+        }
+      }
+    }
+    merged.meta={...remote.meta,...local.meta,pendingCoverIds:union((remote.meta?.pendingCoverIds||[]).map(x=>String(remap(x))),local.meta?.pendingCoverIds)};
+    kbCuts.carry(merged,mine,cloud);
+    function apply(){
+      const result=copy(merged),maps={};
+      for(const p of pairs){
+        if(!['device','cloud'].includes(p.pick))throw Error('choice');
+        const map=maps[p.key]??=new Map();
+        const chosen={...(p.pick==='device'?p.old:p.row)};
+        if(p.key==='books'&&p.row.kbCoverHash&&!chosen.kbCoverHash&&chosen.kbRemovedCover!==p.row.kbCoverHash)
+          chosen.kbCoverHash=p.row.kbCoverHash;
+        map.set(String(p.old.id),chosen);
+      }
+      for(const [key,map] of Object.entries(maps))result[key]=result[key].map(item=>map.get(String(item.id))||item);
+      result.meta.syncedAt=new Date().toISOString();
+      if(!kbValidateBackup(result,true)||kbWouldLoseRecords(mine,result)||kbWouldLoseRecords(cloud,result))throw Error('loss');
+      return result;
+    }
+    return {left,right,pairs,merged,apply};
+  }
+  const labels={wish:'위시',reading:'독서 중',done:'완독',dropped:'하차'};
+  const fields={acquisitions:'소유 기록',groupId:'시리즈',groupOrder:'시리즈 순서',kbCoverCheck:'표지 확인일',date:'날짜',isbn:'ISBN',isbn13:'ISBN',dateAddedAt:'등록일',priceStandard:'정가',priceSource:'가격 출처',cover:'표지',dropped:'하차 기록',note:'메모',status:'독서 상태',body:'노트',currentPage:'읽은 쪽',pages:'전체 쪽',percent:'진도',dateStart:'시작일',dateEnd:'완독일',rating:'별점',tags:'태그',author:'저자',title:'제목',readingSessions:'독서 기록',rereads:'재독',priceSales:'가격',priceList:'정가',review:'감상',format:'형식',coverUrl:'표지',kbCoverHash:'첨부 표지',name:'이름',dateAdded:'추가일',updatedAt:'수정 시각',createdAt:'등록 시각',memo:'메모',publisher:'출판사',genre:'장르',page:'쪽',type:'종류'};
+  function value(k,v){
+    if(v==null||v==='')return '없음';
+    if(k==='status')return labels[v]||v;
+    if(k==='kbCoverHash')return '첨부됨';
+    if(k==='currentPage'||k==='pages'||k==='page')return v+'쪽';
+    if(k==='percent')return v+'%';
+    if(typeof v==='boolean')return v?'예':'아니요';
+    if(Array.isArray(v))return v.length?v.map(x=>value('',x)).join(' · '):'없음';
+    if(typeof v==='object')return Object.entries(v).map(([name,x])=>(Object.hasOwn(fields,name)?fields[name]:name)+' '+value(name,x)).join(' / ');
+    return String(v);
+  }
+  function review(plan,local,remote,base,at,session){
+    const d=document.createElement('dialog');
+    d.id='kbCompare205';
+    d.setAttribute('aria-labelledby','kbCompareTitle');
+    function add(parent,tag,text,cls){
+      const el=document.createElement(tag);
+      if(text!=null)el.textContent=text;
+      if(cls)el.className=cls;
+      parent.append(el);return el;
+    }
+    const heading=add(d,'h2','두 서재 비교');
+    heading.id='kbCompareTitle';heading.tabIndex=-1;heading.autofocus=true;
+    const area=add(d,'div','','scroll');
+    add(area,'p','서버 백업이 이 기기의 동기화 기준일보다 오래됐어요. 한쪽에만 있는 기록은 모두 남기고, 양쪽 원본은 ‘기기 복구본’에 따로 저장합니다.');
+    const cards=add(area,'div','','two');
+    for(const [title,data,time] of [['이 기기',local,base],['서버 백업',remote,at]]){
+      const card=add(cards,'div','','summary');
+      add(card,'b',title);
+      add(card,'strong',data.books.length+'권');
+      add(card,'span','노트 '+data.notes.length+'개');
+      const counts=Object.keys(labels).map(k=>labels[k]+' '+data.books.filter(b=>b.status===k).length);
+      add(card,'small',counts.slice(0,2).join(' · ')+'\n'+counts.slice(2).join(' · '));
+      add(card,'small',(title==='이 기기'?'기준일 ':'저장일 ')+new Date(time).toLocaleDateString('ko-KR'));
+    }
+    for(const [label,rows] of [['기기에만',plan.left],['서버에만',plan.right]]){
+      if(!rows.length)continue;
+      const more=add(area,'details'),n=rows.filter(x=>x.key==='books').length;
+      add(more,'summary',label+' 있는 책 '+n+'권 · 노트 '+(rows.length-n)+'개');
+      more.ontoggle=()=>{
+        if(more.open&&more.children.length===1)for(const x of rows)add(more,'p',(x.key==='notes'?'노트 · ':'')+x.title);
+      };
+    }
+    const pairs=plan.pairs,refresh=[];
+    if(pairs.length){
+      add(area,'h3','어느 기록을 남길까요?');
+      add(area,'p','내용이 다른 '+pairs.length+'건만 선택해 주세요. 한꺼번에 고른 뒤 개별로 바꿀 수 있어요.');
+      if(pairs.length>1){
+        const bulk=add(area,'div','','two bulk');
+        for(const [label,side] of [['모두 이 기기','device'],['모두 서버','cloud']]){
+          add(bulk,'button',label).onclick=()=>{pairs.forEach(p=>p.pick=side);update()};
+        }
+      }
+      for(const p of pairs){
+        const block=add(area,'section');
+        add(block,'b',({books:'책',notes:'노트',groups:'시리즈'})[p.key]+' · '+p.title);
+        const group=add(block,'div','','two');
+        const keys=[...new Set([...Object.keys(p.old),...Object.keys(p.row)])].filter(k=>!equal(p.old[k],p.row[k]));
+        for(const [label,key,row] of [['이 기기','device',p.old],['서버','cloud',p.row]]){
+          const btn=add(group,'button');
+          add(btn,'b',label);
+          for(const k of keys)add(btn,'span',(Object.hasOwn(fields,k)?fields[k]:k)+' · '+value(k,row[k]));
+          btn.onclick=()=>{p.pick=key;update()};
+          refresh.push(()=>btn.setAttribute('aria-pressed',String(p.pick===key)));
+        }
+      }
+    }
+    add(area,'p','이전에 지운 기록이 다시 나타날 수 있어요. 설정은 이 기기를 우선합니다.','help');
+    const footer=add(d,'footer'),count=add(footer,'b');
+    count.setAttribute('aria-live','polite');
+    const actions=add(footer,'div','','actions');
+    const cancel=add(actions,'button','나중에'),ok=add(actions,'button','합치고 동기화','confirm');
+    function update(){
+      refresh.forEach(fn=>fn());
+      const missing=pairs.filter(p=>!p.pick).length;
+      ok.disabled=!!missing;
+      count.textContent=missing?'선택이 필요한 기록 '+missing+'건':'합친 뒤 책 '+plan.merged.books.length+'권 · 노트 '+plan.merged.notes.length+'개';
+    }
+    update();
+    return new Promise(resolve=>{
+      let accepted=false;
+      cancel.onclick=()=>d.close();
+      ok.onclick=()=>{if(!ok.disabled){accepted=true;d.close()}};
+      const watch=setInterval(()=>{if(!kbDiag.current(session)||kbSessionChanged)d.close()},400);
+      d.onclose=()=>{clearInterval(watch);d.remove();resolve(accepted)};
+      document.body.append(d);d.showModal();
+    });
+  }
+  function start(){
+    const a=READ_AUTH;
+    return {session:kbDiag.session(),rev:kbSafety.revision,base:a._getBaseUpdatedAt(),last:a._getLastSyncHash(),epoch:a.getUser()?.kbEpoch??0};
+  }
+  async function run(server,ctx){
+    const a=READ_AUTH,{session,rev,base,last,epoch}=ctx,at=server.updatedAt,data=server.data;
+    const unchanged=()=>kbDiag.current(session)&&!kbSessionChanged&&!a._leaving&&a._ownerOK(true)&&
+      session.id===localStorage.getItem(KB_OWNER)&&(a.getUser()?.kbEpoch??0)===epoch&&rev===kbSafety.revision&&
+      base===a._getBaseUpdatedAt()&&last===a._getLastSyncHash()&&!kbFileReview&&!TIMER.bookId&&!kbR2.busy&&
+      !kbCloudGuard.pulling&&!kbCloudGuard.held()&&!a._pushing&&!kbCuts.pending&&!_kbAutoBusy;
+    const stop=(code,msg)=>{
+      if(kbDiag.current(session)){
+        kbDiag.send(code,session);
+        showToast(msg+' · '+code,6000,true);
+      }
+    };
+    const changed=()=>stop('S308','비교 중 기록이 바뀌었습니다. 다시 비교해 주세요.');
+    const safe=s=>s&&!s.mirrorPending&&!s.readOnly&&!s.needsInit&&Number.isSafeInteger(s.updatedAt)&&s.updatedAt>0;
+    if(!safe(server)||!Number.isSafeInteger(base)||at>=base)return stop(server.readOnly?'S209':server.mirrorPending?'S208':'S201','서버 상태를 확인할 수 없습니다.');
+    if(kbCloudGuard.held())return stop('S106','백업 보호가 켜져 있어 서재를 변경하지 않았습니다.');
+    if(!unchanged()||!kbSafety.syncable(true)||kbReplacing)return stop('S107','기기 저장 상태와 타이머를 확인한 뒤 다시 시도해 주세요.');
+    if(!data?.books?.length||!Array.isArray(data.notes)||!kbValidateBackup(data,true)||
+       data.books.some(b=>!equal(kbCloudBook(b),b)||_isDemoBook(b)))return stop('S203','서버 기록이 불완전해 비교하지 않았습니다.');
+    const snapshot=()=>copy(a._buildSyncPayload().payload);
+    const local=snapshot();
+    if(!local.books.length||local.books.length!==BOOKS.length||local.notes.length!==NOTES.length||!kbValidateBackup(local,true))
+      return stop('S102','기기 기록을 온전히 확인할 수 없습니다.');
+    const stable=d=>canonical({...d,meta:{...d.meta,syncedAt:null}});
+    const original=stable(local);
+    const current=()=>unchanged()&&stable(snapshot())===original;
+    const ready=()=>!kbReplacing&&kbSafety.syncable(true)&&current();
+    kbAutoSync.paint('blocked','S205');
+    let plan;
+    try{plan=compare(local,data)}catch{return stop('S203','서재를 안전하게 비교할 수 없습니다.')}
+    if(!await review(plan,local,data,base,at,session))return;
+    if(!ready())return changed();
+    let merged;
+    try{merged=plan.apply()}catch{return stop('S307','빠지는 기록이 있을 수 있어 적용하지 않았습니다.')}
+    const body=JSON.stringify({protocol:9,epoch,data:merged,deviceId:a._getDeviceId(),baseUpdatedAt:at,force:false});
+    if(/data:image\/[^"\s,]+;base64,[a-z0-9+/]{16}/i.test(body))return stop('S109','첨부 이미지가 남아 있어 전송하지 않았습니다.');
+    let protectedCopy;
+    showToast('두 서재의 복구본을 저장하고 있습니다.',3500);
+    try{protectedCopy=await kbRecovery.preservePair(local,data,ready)}
+    catch{return stop('S107','원본 보관을 마치지 못했습니다. 저장 공간과 연결을 확인해 주세요.')}
+    if(!ready())return changed();
+    const pull=async()=>{
+      const res=await a.authFetch(ALADIN_PROXY_URL+'/sync/pull',{cache:'no-store'});
+      return res.ok?res.json():null;
+    };
+    const fresh=await pull();
+    if(!safe(fresh))return stop(fresh?.readOnly?'S209':fresh?.mirrorPending?'S208':'S502','서버 백업을 다시 확인하지 못했습니다.');
+    if(!ready()||fresh.updatedAt!==at||!equal(fresh.data,data))return changed();
+    // Compare-and-swap against the reviewed server revision, never force or reset the device base.
+    let sent=false;
+    const unconfirmed=()=>{
+      if(kbDiag.current(session)&&localStorage.getItem(KB_OWNER)===session.id)kbCloudGuard.pause();
+      stop('S108','서버와 기기 반영을 모두 확인하지 못했습니다. 자동 동기화를 멈췄습니다. 기기 복구본을 확인해 주세요.');
+    };
+    try{
+      let res;
+      a._pushing=true;
+      try{
+        sent=true;
+        res=await a.authFetch(ALADIN_PROXY_URL+'/sync/push',{method:'POST',headers:{'Content-Type':'application/json'},body});
+      }finally{a._pushing=false}
+      if(res.status===409)return changed();
+      if(!res.ok){
+        if(res.status>=500)return unconfirmed();
+        return stop(kbDiag.http(res.status),'서버가 저장을 거절했습니다. 기기 기록은 그대로입니다.');
+      }
+      const ack=await res.json();
+      if(!ack.ok||!Number.isSafeInteger(ack.updatedAt)||ack.updatedAt<=at||!ready())return unconfirmed();
+      const saved=await pull();
+      if(!ready()||!safe(saved)||saved.updatedAt!==ack.updatedAt||!equal(saved.data,merged))return unconfirmed();
+      const applied=await kbReplace(merged,{auto:true,id:session.id,updatedAt:saved.updatedAt,check:current,protectedCopy});
+      if(!applied.ok||a._getBaseUpdatedAt()!==saved.updatedAt)return unconfirmed();
+    }catch(e){if(sent)return unconfirmed();throw e}
+    a.refreshUI();kbAutoSync.paint('clean');
+    showToast('동기화를 재개했습니다. 책 '+merged.books.length+'권 · 노트 '+merged.notes.length+'개',5000);
+  }
+  return {start,run};
+})();
+
 window.KEEPBOOK_SYNC = {
   _busy: false,
   
@@ -29742,6 +30058,7 @@ window.KEEPBOOK_SYNC = {
     try {
       // 1. 서버 상태 확인 (pull로 메타만 확인)
       const session=classicSyncReview.session(),startRev=kbSafety.revision;
+      const comparison=kbS205.start();
       const serverState = await this._fetchServerState();
       if(!session()||startRev!==kbSafety.revision||!kbSafety.syncable(true)){kbDiag.send('S113',diagnostic);return classicSyncReview.retry()}
       if (serverState === null) {
@@ -29749,6 +30066,10 @@ window.KEEPBOOK_SYNC = {
         return;
       }
       
+      if(serverState.updatedAt>0&&serverState.updatedAt<comparison.base){
+        await kbS205.run(serverState,comparison);
+        return;
+      }
       if(serverState.data || serverState.updatedAt){
         const review=classicSyncReview.capture(serverState);
         if(!review||!kbValidateBackup(serverState.data)){
@@ -59285,6 +59606,7 @@ const kbAutoSync=(()=>{
   const reasons={clean:'S000',blocked:'S110',retry:'S502',conflict:'S301',review:'S303',bookReview:'S302',legacy:'S206',paused:'S106'};
   function statusText(){
     if(n11Notice.message())return n11Notice.message()+' · '+n11Notice.code;
+    if(diagnosis==='S205')return '서버 백업이 더 오래됐어요. 상단 동기화에서 두 서재를 비교해 주세요. · S205';
     if(state!=='clean')return label[state]+(diagnosis?' · '+diagnosis:'');
     if(probeFailures)return '최신 기록 확인이 지연되고 있습니다. 자동으로 다시 확인합니다. · S507';
     return '마지막 동기화 완료';
@@ -59719,7 +60041,7 @@ const kbR2=(()=>{
   window.addEventListener('storage',e=>{if([pref,KB_OWNER,auth.TOKEN_KEY,null].includes(e.key)){generation++;controller?.abort();show('');kick()}});
   // No missing response may remove a local reference. n9Cloud retries from verified local content.
   function expired(){return false}
-  return {kick,toggle,enabled,expired,get message(){return info||'직접 올린 표지를 비공개로 보관합니다.'},get busy(){return busy}};
+  return {kick,toggle,enabled,expired,digest,get message(){return info||'직접 올린 표지를 비공개로 보관합니다.'},get busy(){return busy}};
 })();
 
 function _kbAutoBackupSoon(){kbAutoSync.changed()}
