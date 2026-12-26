@@ -23488,7 +23488,12 @@ body:has(#kbResult[open]){overflow:hidden}
 #kbNoteChoice footer{flex:none;position:static;padding:0;background:none}
 #kbNoteChoice .kn-summary{margin:12px auto;text-align:center;font-size:13px;line-height:1.45;color:var(--c-text-2)}
 #kbNoteChoice .kn-ok{display:block;width:100%;background:var(--c-text);color:var(--c-surface);font-size:16px;font-weight:700;border-radius:24px;min-height:48px}
-#kbNoteChoice .kn-nav{justify-content:center}
+#kbNoteChoice .kn-nav{justify-content:center;flex-wrap:wrap}
+#kbNoteChoice .kn-nav:has(.kn-remove-all) button{padding:0 6px;font-size:13px}
+#kbNoteChoice .kn-nav:has(.kn-remove-all) button:disabled{opacity:.45}
+#kbNoteChoice label.kn-option{box-sizing:border-box;cursor:pointer;overflow-wrap:anywhere;font-size:14px}
+#kbNoteChoice label.kn-option:has(:checked){border-color:var(--c-text)}
+#kbNoteChoice label.kn-option input{width:18px;height:18px;accent-color:var(--c-text);vertical-align:middle;margin:0 8px 0 0}
 #kbNoteChoice .kn-nav button{padding:0 15px;color:var(--c-text-2);font-size:14px;font-weight:600;min-height:44px}
 #kbNoteChoice button:focus-visible{outline:2px solid var(--c-text);outline-offset:-4px}
 @media(prefers-reduced-motion:no-preference){#kbNoteChoice[open]{animation:kn-show .2s ease-out}@keyframes kn-show{from{opacity:0;transform:translateY(8px)}}}
@@ -59597,6 +59602,48 @@ function kbChooseNotes(plan,local,remote){
   const mine=titles(local),other=titles(remote);
   const list=plan.pairs,deletion=!!list[0].keep,answers=new Map(list.map(x=>[x.id,deletion?'keep':'both']));
   const books=plan.field==='books';
+  // Missing records need a deliberate decision. Bulk selection excludes edited notes.
+  if(deletion&&!books&&list.length>1){
+    const ordinary=list.filter(p=>p.edited===false),changed=list.length-ordinary.length;
+    $('#knTitle').textContent='노트 삭제를 반영할까요?';
+    $('.kn-count').textContent=list.length+'개';
+    $('.kn-book').textContent='삭제할 노트만 선택하세요.'+(changed?' 수정 여부를 확인할 '+changed+'개는 일괄 선택에서 제외합니다.':'');
+    const nav=$('.kn-nav');$('.kn-back').remove();
+    const keep=add(nav,'button','kn-back-all','모두 남기기');
+    const bulk=add(nav,'button','kn-remove-all',changed?'미수정만 선택':'전체 선택');
+    bulk.disabled=!ordinary.length;
+    const widgets=[];
+    const update=()=>{
+      const removed=widgets.filter(({box})=>box.checked).length;
+      const selected=widgets.filter(({pair,box})=>pair.edited!==false&&box.checked).length;
+      $('.kn-summary').textContent='남김 '+(list.length-removed)+'개 · 삭제 '+removed+'개'+(selected?' (수정 확인 필요 '+selected+'개 포함)':'');
+      $('.kn-ok').textContent=removed?'선택한 '+removed+'개 삭제 반영':'모두 남기고 동기화';
+    };
+    for(const pair of list){
+      const note=pair.keep;
+      const row=add($('.kn-options'),'label','kn-option','');
+      const box=add(row,'input','','');box.type='checkbox';box.onchange=update;
+      const title=(pair.source+'에 남아 있음 · ')+(mine.get(String(note.bookId))||other.get(String(note.bookId))||'노트');
+      add(row,'strong','',title);
+      if(pair.edited!==false)add(row,'span','kn-extra','수정된 내용이 있을 수 있습니다.');
+      add(row,'span','kn-body',note.body);
+      if(note.thought)add(row,'span','kn-extra',note.thought);
+      for(const c of Array.isArray(note.comments)?note.comments:[])add(row,'span','kn-extra',c?.body??c);
+      widgets.push({pair,box});
+    }
+    keep.onclick=()=>{for(const {box} of widgets)box.checked=false;update()};
+    bulk.onclick=()=>{for(const {pair,box} of widgets)box.checked=pair.edited===false;update()};
+    return new Promise(resolve=>{
+      let result=null;
+      $('.kn-later').onclick=()=>dialog.close();
+      $('.kn-ok').onclick=()=>{
+        result=new Map(widgets.map(({pair,box})=>[pair.id,box.checked?'remove':'keep']));
+        dialog.close();
+      };
+      dialog.onclose=()=>{dialog.remove();resolve(result)};
+      update();document.body.append(dialog);dialog.showModal();$('#knTitle').focus({preventScroll:true});
+    });
+  }
   if(books){
     $('.kn-kicker').lastChild.textContent='서재 동기화';
     $('#knTitle').textContent='이 책을 남길까요?';
