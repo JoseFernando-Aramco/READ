@@ -29538,6 +29538,9 @@ const READ_AUTH = {
       if(remote.data&&await kbReviewMissingRecords(remote,local))return;
       const hash=this._hashPayload(local),base=this._getBaseUpdatedAt();
       if(remote.data&&kbWouldLoseRecords(remote.data,local))return;
+      // With no missing IDs, a changed note or book can still need history recovery.
+      if(remote.data&&base>0&&remote.updatedAt>base&&ctx.last&&hash&&hash!==ctx.last&&
+         await kbResolveNoteConflict(remote,false,true))return;
       if(!hash||account!==this.getUser()?.id||token!==this.getToken()||base!==this._getBaseUpdatedAt()||
          hash!==this._hashPayload(this._buildSyncPayload().payload)){
         showToast('계정이나 기록이 바뀌었습니다. 다시 확인해 주세요.');return;
@@ -29847,7 +29850,7 @@ const kbS205=(()=>{
     if(typeof v==='object')return Object.entries(v).map(([name,x])=>(Object.hasOwn(fields,name)?fields[name]:name)+' '+value(name,x)).join(' / ');
     return String(v);
   }
-  function review(plan,local,remote,base,at,session){
+  function review(plan,local,remote,base,at,session,issue){
     const d=document.createElement('dialog');
     d.id='kbCompare205';
     d.setAttribute('aria-labelledby','kbCompareTitle');
@@ -29860,7 +29863,10 @@ const kbS205=(()=>{
     const heading=add(d,'h2','두 서재 비교');
     heading.id='kbCompareTitle';heading.tabIndex=-1;heading.autofocus=true;
     const area=add(d,'div','','scroll');
-    add(area,'p','서버 백업이 이 기기의 동기화 기준일보다 오래됐어요. 한쪽에만 있는 기록은 모두 남기고, 양쪽 원본은 ‘기기 복구본’에 따로 저장합니다.');
+    const reason=issue==='S305'?'이전에 동기화한 백업을 찾지 못했어요. (S305)':
+      issue==='S306'?'이전 백업이 이 기기의 동기화 기록과 일치하는지 확인할 수 없어요. (S306)':
+      '서버 백업이 이 기기의 동기화 기준일보다 오래됐어요.';
+    add(area,'p',reason+' 한쪽에만 있는 기록은 모두 남기고, 양쪽 원본은 ‘기기 복구본’에 따로 저장합니다.');
     const cards=add(area,'div','','two');
     for(const [title,data,time] of [['이 기기',local,base],['서버 백업',remote,at]]){
       const card=add(cards,'div','','summary');
@@ -29933,7 +29939,7 @@ const kbS205=(()=>{
   function restored(ctx,server){
     return ctx.held&&ctx.base===null&&ctx.last===null&&!!(server.data||server.updatedAt);
   }
-  async function run(server,ctx,resume=false){
+  async function run(server,ctx,resume=false,issue=''){
     const a=READ_AUTH,{session,rev,base,last,epoch}=ctx,at=server.updatedAt,data=server.data;
     const unchanged=()=>kbDiag.current(session)&&!kbSessionChanged&&!a._leaving&&a._ownerOK(true)&&
       session.id===localStorage.getItem(KB_OWNER)&&(a.getUser()?.kbEpoch??0)===epoch&&rev===kbSafety.revision&&
@@ -29947,7 +29953,11 @@ const kbS205=(()=>{
     };
     const changed=()=>stop('S308','비교 중 기록이 바뀌었습니다. 다시 비교해 주세요.');
     const safe=s=>s&&!s.mirrorPending&&!s.readOnly&&!s.needsInit&&Number.isSafeInteger(s.updatedAt)&&s.updatedAt>0;
-    if(!safe(server)||(resume?!restored(ctx,server):!Number.isSafeInteger(base)||at>=base))return stop(server.readOnly?'S209':server.mirrorPending?'S208':'S201','서버 상태를 확인할 수 없습니다.');
+    // Manual review requires a known baseline. A same-revision mismatch must never imply deletion.
+    const historyGap=(issue==='S305'||issue==='S306')&&!!last&&Number.isSafeInteger(base)&&base>0&&
+      (at>base||(issue==='S306'&&at===base));
+    const eligible=resume?restored(ctx,server):issue?historyGap:Number.isSafeInteger(base)&&at<base;
+    if(!safe(server)||!eligible)return stop(server.readOnly?'S209':server.mirrorPending?'S208':'S201','서버 상태를 확인할 수 없습니다.');
     if(!resume&&kbCloudGuard.held())return stop('S106','백업 보호가 켜져 있어 서재를 변경하지 않았습니다.');
     if(!unchanged()||!kbSafety.syncable(true)||kbReplacing)return stop('S107','기기 저장 상태와 타이머를 확인한 뒤 다시 시도해 주세요.');
     if(!data?.books?.length||!Array.isArray(data.notes)||!kbValidateBackup(data,true)||
@@ -29983,10 +29993,10 @@ const kbS205=(()=>{
       if(!ready())return changed();
       merged=local;
     }else{
-      kbAutoSync.paint('blocked','S205');
+      kbAutoSync.paint(issue?'conflict':'blocked',issue||'S205');
       let plan;
       try{plan=compare(local,data)}catch{return stop('S203','서재를 안전하게 비교할 수 없습니다.')}
-      if(!await review(plan,local,data,base,at,session))return;
+      if(!await review(plan,local,data,base,at,session,issue))return;
       if(!ready())return changed();
       try{merged=plan.apply()}catch{return stop('S307','빠지는 기록이 있을 수 있어 적용하지 않았습니다.')}
     }
@@ -59460,7 +59470,7 @@ async function kbReviewMissingRecords(server,local,incoming=false){
   return true;
 }
 
-async function kbResolveNoteConflict(server,removal=false){
+async function kbResolveNoteConflict(server,removal=false,historyOnly=false){
   const auth=READ_AUTH,id=auth.getUser()?.id,token=auth.getToken();
   const base=auth._getBaseUpdatedAt(),last=auth._getLastSyncHash(),rev=kbSafety.revision;
   const data=server.data,at=server.updatedAt;
@@ -59478,13 +59488,24 @@ async function kbResolveNoteConflict(server,removal=false){
     return stop('현재 기록을 확인할 수 없어 동기화를 보류했습니다.','S107');
   let ancestor=at===base&&last===auth._hashPayload(data)?data:at>base&&hash===last?local:null;
   if(!ancestor&&at>base&&Number.isSafeInteger(base)&&base>0&&last){
+    const ctx=kbS205.start();
     const r=await auth.authFetch(ALADIN_PROXY_URL+'/sync/history/'+base,{cache:'no-store'});
     if(r.ok){
       const old=await r.json();
       if(kbValidateBackup(old,true)&&kbVerifiedBase(old,local,last))ancestor=old;
     }else if(r.status!==404)return stop('이전 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',kbDiag.http(r.status));
+    if(!ancestor){
+      if(!ready())return stop(changed,'S113');
+      await kbS205.run(server,ctx,false,r.status===404?'S305':'S306');
+      return true;
+    }
   }
   if(!ready())return stop(changed,'S113');
+  if(!ancestor&&removal&&at===base&&last&&hash!==last){
+    await kbS205.run(server,kbS205.start(),false,'S306');
+    return true;
+  }
+  if(historyOnly)return false;
   if(!ancestor&&(removal||kbMissingBook(local,data)||kbMissingBook(data,local)))return stop('이전 기록을 확인할 수 없어 교체하지 않았습니다.','S305');
   const compared=kbSeparateNewNotes(ancestor,local,data);
   const cuts=ancestor&&await kbCuts.plan(ancestor,compared,data,base,at);
