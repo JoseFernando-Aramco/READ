@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="keepbook-shell" content="classic-12.1">
+<meta name="keepbook-release" content="classic-12.1-sync67">
 <script>
 /* v4.0 — 장르 아트 책등 엔진 (KBArtSpine v2: 18장르×판화4×종이3=216, 수동 태그 우선) */
 // KEEPBOOK · only mount in a dedicated, sized spine artwork slot.
@@ -28297,6 +28298,74 @@ async function kbBeforeImport(revision,kind='import'){
 }
 
 // 파일·기기 복구본·클라우드가 같은 검증 및 롤백 경로를 사용한다.
+function kbRepairRows(source){
+  if(!Array.isArray(source?.books)||!Array.isArray(source.notes))return null;
+  const data=JSON.parse(JSON.stringify(source)),stat={books:0,notes:0,titles:0,rows:0,kept:[]};
+  const row=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  const key=x=>['number','string'].includes(typeof x)?String(x).trim():'';
+  for(const kind of ['books','notes']){
+    if(!data[kind].every(row))return null;
+    const used=new Set(data[kind].map(x=>key(x.id))),first=new Map(),seen=new Map();
+    const face=x=>(kind==='books'?[x.title,x.author,x.isbn13,x.isbn]:[x.createdAt,x.bookId,x.body]).map(v=>JSON.stringify(v==null?'':v));
+    const rows=data[kind].map(item=>{const f=face(item);return {item,top:f[0],all:f.join('\n')}}).sort((a,b)=>a.all<b.all?-1:a.all>b.all?1:0);
+    for(const {item,top} of rows){
+      const id=key(item.id),mark=kind+'|'+id+'|'+top,n=seen.get(mark)||0;
+      seen.set(mark,n+1);
+      if(id&&!first.has(id))first.set(id,item);
+      else{
+        if(id&&kind==='books'&&data.notes.some(x=>key(x?.bookId)===id)&&!stat.kept.includes(first.get(id).title))stat.kept.push(first.get(id).title);
+        let h=2166136261;
+        for(const c of mark+'|'+n)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;
+        let next=2**47+h;
+        while(used.has(String(next)))next++;
+        item.id=next;used.add(String(next));stat[kind]++;
+      }
+      if(kind==='notes'){
+        if(typeof item.body!=='string'){item.body=item.body==null?'':typeof item.body==='object'?JSON.stringify(item.body):String(item.body);stat.rows++}
+        continue;
+      }
+      if(typeof item.title!=='string'||!item.title.trim()){
+        item.title=typeof item.title==='number'?String(item.title):'제목 없음';stat.titles++;
+      }
+      for(const f of ['readingSessions','rereads'])if(Array.isArray(item[f])&&item[f].some(x=>x==null)){
+        item[f]=item[f].filter(x=>x!=null);stat.rows++;
+      }
+    }
+  }
+  return stat.books||stat.notes||stat.titles||stat.rows?{data,stat}:null;
+}
+// 서재 전체의 백업을 막는 항목만 고친다. 원본 전체를 기기에 먼저 보관하지 못하면 아무것도 바꾸지 않는다.
+let kbRepairing=null;
+function kbRepairLibrary(){
+  return kbRepairing||=(async()=>{
+    if(!BOOKS.length||kbValidateBackup({books:BOOKS,notes:NOTES},true))return false;
+    const fixed=kbRepairRows({books:BOOKS,notes:NOTES});
+    if(!fixed||!kbValidateBackup(fixed.data,true)||kbReplacing||!kbSafety.syncable(true))return false;
+    const rev=kbSafety.revision;
+    try{await kbLedger.keepOriginal({books:kbSafety.raw('books'),notes:kbSafety.raw('notes')})}catch{return false}
+    if(rev!==kbSafety.revision||kbReplacing||!kbSafety.syncable(true))return false;
+    const undo=[];
+    for(const [list,next] of [[BOOKS,fixed.data.books],[NOTES,fixed.data.notes]])list.forEach((item,i)=>{
+      for(const f of ['id','title','body','readingSessions','rereads']){
+        if(JSON.stringify(item[f])===JSON.stringify(next[i][f]))continue;
+        const had=f in item,old=item[f];
+        undo.push(()=>{if(had)item[f]=old;else delete item[f]});
+        item[f]=next[i][f];
+      }
+    });
+    if(!STORE.set('books',BOOKS)||!STORE.set('notes',NOTES)){
+      for(const back of undo)back();
+      STORE.set('books',BOOKS);return false;
+    }
+    try{renderLibraryCards();renderNotesTab()}catch{}
+    const {books,notes,titles}=fixed.stat,parts=[];
+    if(books+notes)parts.push('번호가 겹친 기록 '+(books+notes)+'건');
+    if(titles)parts.push('제목이 빈 책 '+titles+'권');
+    const kept=fixed.stat.kept.map(x=>'「'+(String(x??'').trim()||'제목 없음')+'」').join(', ');
+    showToast((parts.join(', ')||'형식이 잘못된 기록')+'을 정리했습니다. 지워진 기록은 없습니다.'+(kept?' 겹친 책의 노트는 '+kept+'에 모아 두었으니 확인해 주세요.':''),kept?10000:6500);
+    return true;
+  })().finally(()=>{kbRepairing=null});
+}
 function kbValidateBackup(data,silent=false) {
   const unique=(key,items)=>{
     const ids=new Set();
@@ -28876,7 +28945,7 @@ const n9Cloud=(()=>{
     if(!challenge||challenge.token!==token||challenge.id!==id||!challenge.nonce)return false;
     lock=true;
     try{
-      const yes=await kbAsk('첫 백업 만들기','서버에서 기존 백업을 찾지 못했어요. 처음 사용하는 계정이라면 이 기기의 서재로 시작하세요. 예전에 백업했다면 취소하고 기존 기기의 기록을 확인해 주세요.');
+      const yes=auth._firstApproved===token||await kbAsk('첫 백업 만들기','서버에서 기존 백업을 찾지 못했어요. 처음 사용하는 계정이라면 이 기기의 서재로 시작하세요. 예전에 백업했다면 취소하고 기존 기기의 기록을 확인해 주세요.');
       if(!yes){declined=id;return false}
       return auth.getToken()===token&&id===auth.getUser()?.id&&rev===kbSafety.revision&&auth._ownerOK(true)&&!auth._getBaseUpdatedAt()&&!auth._getLastSyncHash()&&kbSafety.syncable(true)&&challenge===newAccount&&challenge.nonce;
     }finally{lock=false}
@@ -28928,7 +28997,11 @@ const n9Cloud=(()=>{
     if(!url.endsWith('/sync/backups')&&[422,428].includes(result.status))showToast('표지나 서재를 확인하지 못했어요. 원본이 있는 기기에서 동기화해 주세요.',5500);
     return result;
   }
-  return {initial,send};
+  function virgin(auth){
+    return !!newAccount?.nonce&&newAccount.token===auth.getToken()&&newAccount.id===auth.getUser()?.id&&
+      !auth._getBaseUpdatedAt()&&!auth._getLastSyncHash();
+  }
+  return {initial,send,virgin};
 })();
 const READ_AUTH = {
   _ownerOK(silent=false) {
@@ -28942,20 +29015,22 @@ const READ_AUTH = {
   },
   _approveLibrary(auto) {
     if(!this._ownerOK(auto))return false;
-    const u=this.getUser();
+    const u=this.getUser(),token=this.getToken(),first=n9Cloud.virgin(this);
     if(localStorage.getItem(KB_OWNER)===u.id)return true;
     if(BOOKS.length || NOTES.length){
       if(auto && (this._ownerAsked || localStorage.getItem('read.sync.declined.v1')===u.id))return false;
       this._ownerAsked=true;
       const name=(u.provider==='kakao'?'카카오':u.provider==='google'?'Google':'')+' '+(u.nickname||'현재 계정');
-      if(!confirm('이 기기의 책 '+BOOKS.length+'권과 노트 '+NOTES.length+'개가 '+name+' 님의 기록인가요?\n\n확인하면 이 계정에 서재를 연결합니다. 다른 사람의 기록이라면 취소해 주세요.')){
+      const approved=first?(this._emptyLogin===token||confirm('이 기록을 내 계정에 저장할까요?\n'+name+' · 책 '+BOOKS.length+'권 · 노트 '+NOTES.length+'개')):
+        confirm('이 기기의 책 '+BOOKS.length+'권과 노트 '+NOTES.length+'개가 '+name+' 님의 기록인가요?\n\n확인하면 이 계정에 서재를 연결합니다. 다른 사람의 기록이라면 취소해 주세요.');
+      if(!approved){
         try{localStorage.setItem('read.sync.declined.v1',u.id)}catch{}
         showToast('연결을 취소했어요. 설정의 백업 버튼에서 다시 확인할 수 있어요.');
         return false;
       }
     }
-    if(!this._ownerOK()||this.getUser().id!==u.id)return false;
-    try{localStorage.setItem(KB_OWNER,u.id);return true}catch{showToast('저장 공간을 확인해 주세요. 동기화를 중단했어요.');return false}
+    if(!this._ownerOK()||this.getUser().id!==u.id||this.getToken()!==token)return false;
+    try{localStorage.setItem(KB_OWNER,u.id);if(first)this._firstApproved=token;return true}catch{showToast('저장 공간을 확인해 주세요. 동기화를 중단했어요.');return false}
   },
   TOKEN_KEY: 'read.auth.token',
   USER_KEY:  'read.auth.user',
@@ -28987,11 +29062,18 @@ const READ_AUTH = {
     localStorage.setItem(this.USER_KEY,JSON.stringify(user));
     localStorage.setItem(this.TOKEN_KEY,token);
     this._ownerAsked=false;
+    this._firstApproved=null;
+    // Capture this before the user adds the first book. Never infer it from
+    // a missing owner alone (upgrades, imports and previous accounts).
+    this._emptyLogin=!owner&&!this._getBaseUpdatedAt()&&!this._getLastSyncHash()&&
+      !STORE.get('books',[]).length&&!STORE.get('notes',[]).length&&
+      !BOOKS.length&&!NOTES.length&&kbSafety.syncable(true)?token:null;
     this._authExpiredNotified=false;
     try{kbAutoSync.schedule(1300)}catch{}
     return true;
   },
   clearSession() {
+    this._emptyLogin=this._firstApproved=null;
     kbDiag.discard();
     // Retain the previous account even after logout or expiry.
     const id=this.getUser()?.id;
@@ -29565,13 +29647,14 @@ const READ_AUTH = {
       const copies=Array.isArray(manual?.copies)?manual.copies.filter(r=>typeof r.id==='string'&&/^[a-f0-9-]{36}$/.test(r.id)):null;
       const history=Array.isArray(auto?.versions)?auto.versions:null;
       if(!copies&&!history)throw Error();
-      const versions=[...(copies||[]).map(row=>({...row,manual:true})),...(history||[]).map(row=>({...row,manual:false}))].sort((a,b)=>b.updatedAt-a.updatedAt);
+      const versions=[...(copies||[]).map(row=>({...row,manual:true})),...(history||[]).map(row=>({...row,manual:false}))].sort((a,b)=>Number(!!a.late)-Number(!!b.late)||b.updatedAt-a.updatedAt);
       status.textContent=!copies?'수동 백업을 조회하지 못해 동기화 이력만 표시합니다.':!history?'동기화 이력을 조회하지 못해 수동 백업만 표시합니다.':
-        versions.length?'최신 수동 백업은 계속 보관합니다. 이전 수동 백업은 최대 6개, 동기화 이력은 최대 7개까지 30일간 보관합니다.':'아직 저장된 복구본이 없습니다.';
+        versions.length?'최신 수동 백업은 계속 보관합니다. 이전 백업 6개, 지연 전송본 7개, 동기화 이력 7개까지 각각 30일간 보관합니다.':'아직 저장된 복구본이 없습니다.';
       let busy=false;
       for(const row of versions){
         if(!Number.isSafeInteger(row.updatedAt)||row.updatedAt<=0)continue;
-        const date=new Date(row.updatedAt).toLocaleString('ko-KR');
+        const date=(row.late?'지연 전송본 · ':'')+new Date(row.capturedAt||row.updatedAt).toLocaleString('ko-KR')+
+          (row.late?' 작성 · '+new Date(row.updatedAt).toLocaleString('ko-KR')+' 수신':'');
         const until=new Date(row.expiresAt).toLocaleDateString('ko-KR');
         const button=document.createElement('button');
         button.type='button';
@@ -29598,6 +29681,8 @@ const READ_AUTH = {
             if(!unchanged()||!this._approveLibrary(false)||!unchanged()){
               showToast('계정 또는 기록을 확인한 뒤 다시 시도해 주세요.');return;
             }
+            await kbLedger.importArchive(data);
+            if(!unchanged()){showToast('기록이 바뀌어 복원을 멈췄습니다.');return}
             const result=await kbReplace(data,{id:owner,history:true,token});
             if(result.ok){this.refreshUI();KEEPBOOK_SYNC.markDirty()}
           }catch{
@@ -29663,6 +29748,8 @@ const READ_AUTH = {
       }
       if(!Number.isSafeInteger(body.updatedAt)||body.updatedAt<=0||!Array.isArray(body.data.notes)||!kbValidateBackup(body.data)){kbDiag.send('S203',session);return {ok:false,invalid:true}}
       if((BOOKS.length||NOTES.length) && !this._approveLibrary(false))return {ok:false};
+      await kbLedger.importArchive(body.data);
+      if(!kbDiag.current(session)||previousHash!==this._hashPayload(this._buildSyncPayload().payload))return {ok:false};
       const result=await kbReplace(body.data,{id:activeId,updatedAt:body.updatedAt});
       if(result.ok)this.refreshUI();else if(!result.deferred)kbDiag.send('S108',session);
       return result;
@@ -30319,6 +30406,7 @@ window.KEEPBOOK_SYNC = {
       return;
     }
     
+    await kbRepairLibrary();
     const btn = document.getElementById('syncBtn');
     const diagnostic=kbDiag.session(),finishDiag=kbDiag.begin();
     this._busy = true;
@@ -31013,7 +31101,7 @@ function closeLtModal(){quoteLens.close()}
 (function _initAuth() {
   const init = () => {
     if(location.origin==='https://keepbook.co.kr'&&'serviceWorker' in navigator){
-      const installShell=()=>navigator.serviceWorker.register('/kb-classic-offline.js',{scope:'/',updateViaCache:'none'}).catch(()=>{});
+      const installShell=()=>navigator.serviceWorker.register('/kb-classic-offline.js?v=sync67',{scope:'/',updateViaCache:'none'}).catch(()=>{});
       if(navigator.onLine)installShell();
       window.addEventListener('online',installShell,{once:true});
     }
@@ -59897,10 +59985,10 @@ const kbLedger=(()=>{
     });
     return opening;
   }
-  async function tx(work,mode='readwrite'){
+  async function tx(work,mode='readwrite',options){
     const d=await db();
     return new Promise((ok,no)=>{
-      const t=d.transaction('records',mode),s=t.objectStore('records');
+      const t=d.transaction('records',mode,options),s=t.objectStore('records');
       t.onabort=()=>no(Error('ledger'));
       let result;
       try{result=work(s)}catch{t.abort();return}
@@ -59929,29 +60017,40 @@ const kbLedger=(()=>{
   }
   let alarm,delay=5000,draining=false;
   function wake(ms=delay){clearTimeout(alarm);alarm=setTimeout(()=>resume().catch(()=>{}),ms)}
+  let fallbackDevice;
+  function diagnosticDevice(){
+    const k='kb.diagnostic.browser.v1';
+    const id=localStorage.getItem(k);
+    if(/^[a-f0-9]{12}$/.test(id||''))return id;
+    fallbackDevice||=crypto.randomUUID().replaceAll('-','').slice(0,12);
+    try{localStorage.setItem(k,fallbackDevice)}catch{}
+    return fallbackDevice;
+  }
   async function signal(c,state){
     if(!c.current()||!navigator.onLine)return;
-    try{await c.post('/sync/backup-status',{state})}catch{}
+    try{await c.post('/sync/backup-status',{state,device:diagnosticDevice()})}catch{}
   }
   async function upload(c,job,notify){
-    const {data,id,key,attached}=job,route='/sync/backups';
+    const {data,id,key,attached,direct}=job,route='/sync/backups';
+    const capture=job.capture||{mode:'queued',seq:0,device:diagnosticDevice(),parent:null};
+    const kept=direct?' 기기에 사본을 저장하지 못했습니다. 다시 백업해 주세요.':' 기기 사본을 보관했습니다.';
     if(!c.current())return;
     for(let attempt=0;attempt<3;attempt++){
       try{
         if(!navigator.onLine)break;
-        let res=await c.post(route,{id,data});
+        let res=await c.post(route,{id,data,capture});
         if(!c.current())return;
         if(res.status===422&&(await res.clone().json()).error==='cover_unavailable'){
           // A pending snapshot holds all text and original cover identifiers.
           // Never evict a complete restore point for a partial copy.
-          res=await c.post(route,{id,data,partial:true});
+          res=await c.post(route,{id,data,capture,partial:true});
         }
         if(!res.ok){
           if(res.status>=500||res.status===429)throw Error('retry');
           if(!c.current())return;
           const msg=res.status===413?'백업 크기 제한을 초과했습니다.':res.status===428?'첨부 표지를 확인하고 있습니다.':'서버가 백업을 확인하지 못했습니다.';
-          if([413,400,422,409].includes(res.status))await put(key,{...job,failed:true});
-          status(msg+' 기기 사본을 보관했습니다.',notify);void signal(c,'failed');return;
+          if(!direct&&[413,400,422,409].includes(res.status))await put(key,{...job,failed:true});
+          status(msg+kept,notify);void signal(c,'failed');return;
         }
         const saved=await res.json();
         if(!saved.ok||saved.id!==id||!Number.isSafeInteger(saved.updatedAt)||!c.current())throw Error('receipt');
@@ -59961,26 +60060,32 @@ const kbLedger=(()=>{
         if(!c.current())return;
         if(result.id!==id||result.updatedAt!==saved.updatedAt||json(result.data)!==json(data))throw Error('verify');
         if(result.partial){
-          await put(key,{...job,partial:true});
-          status('독서 기록 저장 완료 · 첨부 표지 확인 대기',notify);void signal(c,'covers');return;
+          if(!direct)await put(key,{...job,partial:true});
+          status('독서 기록 저장 완료 · 첨부 표지 확인 대기'+(direct?' · 표지 확인 후 다시 백업해 주세요.':''),notify);void signal(c,'covers');return;
         }
-        await tx(s=>{s.delete(key);s.put({at:saved.updatedAt,attached},c.scope+'last')});
+        const receipt={at:saved.updatedAt,attached,late:!!result.late};
+        if(!direct)await tx(s=>{s.delete(key);s.put(receipt,c.scope+'last')});
+        else{
+          volatileReceipt.set(c.scope,receipt);
+          try{await put(c.scope+'last',receipt)}catch{}
+        }
         if(c.current()){
           delay=5000;
-          status('백업 완료 · '+new Date(saved.updatedAt).toLocaleString('ko-KR')+(attached?' · 미전송 첨부 표지 '+attached+'개 제외':''),notify);
+          status((result.late?'지연 전송본 보관 완료 · 최신본 유지 · ':'백업 완료 · ')+new Date(saved.updatedAt).toLocaleString('ko-KR')+(attached?' · 미전송 첨부 표지 '+attached+'개 제외':''),notify);
           void signal(c,'verified');
         }
         return true;
       }catch(e){
         if(!c.current())return;
         if(e.message==='verify'){
-          status('백업 완료를 확인하지 못했습니다. 기기 사본을 보관했습니다.',notify);
+          status('백업 완료를 확인하지 못했습니다.'+kept,notify);
           void signal(c,'unverified');return;
         }
         if(attempt<2)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
       }
     }
     if(c.current()){
+      if(direct){status('백업 완료를 확인하지 못했습니다.'+kept,true);void signal(c,'unverified');return}
       status('기기에 저장했습니다. 연결되면 자동으로 백업합니다.',notify);
       void signal(c,'queued');
     }
@@ -59992,6 +60097,7 @@ const kbLedger=(()=>{
     try{
       await lock(c.scope+'backups',async()=>{
         const jobs=await list(c.scope+'backup/');
+        jobs.sort((a,b)=>(a.capture?.seq||0)-(b.capture?.seq||0)||a.at-b.at);
         for(const job of jobs){
           if(!c.current()||job.failed||(!focus&&job.partial&&Date.now()-job.at<60000))continue;
           if(job.partial&&focus&&job.id!==focus)continue;
@@ -60007,7 +60113,20 @@ const kbLedger=(()=>{
       });
     }finally{draining=false}
   }
+  const volatileReceipt=new Map();
+  async function observeHead(c){
+    if(navigator.onLine&&c.current())try{
+      const res=await auth.authFetch(url+'/sync/backups',{cache:'no-store',signal:AbortSignal.timeout(3500)});
+      if(res.ok&&c.current()){
+        const {copies}=await res.json();
+        if(Array.isArray(copies))return {mode:'live',parent:copies.find(x=>!x.expiresAt&&!x.partial)?.id||null};
+      }
+    }catch{}
+    return {mode:'queued',parent:null};
+  }
+  const keepOriginal=data=>put('repair/'+Date.now(),{at:Date.now(),owner:localStorage.getItem(KB_OWNER),...data});
   async function backup(){
+    await kbRepairLibrary();
     if(auth._savingCopy||!auth._ownerOK())return;
     if(kbReplacing||auth._leaving||kbFileReview||kbCloudGuard.pulling||!kbSafety.syncable(false)){
       status('기기 저장 상태를 확인한 뒤 백업해 주세요.',true);return;
@@ -60017,7 +60136,7 @@ const kbLedger=(()=>{
     if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true')}
     try{
       const c=context(),owner=localStorage.getItem(KB_OWNER),rev=kbSafety.revision;
-      const snapshot=auth._buildSyncPayload(),data=copy(snapshot.payload);
+      let snapshot=auth._buildSyncPayload(),data=copy(snapshot.payload);
       if(!data.books.length||!kbValidateBackup(data,true)||/data:image\/[^"\s,]+;base64,/i.test(json(data))){
         status('책과 노트를 확인해 주세요. 기존 백업은 유지됩니다.',true);return;
       }
@@ -60028,8 +60147,43 @@ const kbLedger=(()=>{
       if(!c.current()||owner!==localStorage.getItem(KB_OWNER)||rev!==kbSafety.revision||!kbSafety.syncable(true)){
         status('계정이나 서재가 바뀌어 백업을 멈췄습니다.',true);return;
       }
-      const id=crypto.randomUUID(),at=Date.now(),key=c.scope+'backup/'+at+'-'+id;
-      await tx(s=>{s.add({data,id,key,at,attached:snapshot.attachedCoverCount},key);if(!owner)s.put(true,consent)});
+      const id=crypto.randomUUID();
+      status('백업 준비 중…');
+      const capture={...await observeHead(c),device:diagnosticDevice(),seq:0};
+      // Capture after observing the head. A concurrent save changes the
+      // parent id, so the server keeps the losing snapshot in delayed history.
+      if(!c.current()||owner!==localStorage.getItem(KB_OWNER)||rev!==kbSafety.revision){
+        status('서재가 변경됐습니다. 다시 백업해 주세요.',true);return;
+      }
+      const at=Date.now(),key=c.scope+'backup/'+at+'-'+id;
+      snapshot=auth._buildSyncPayload();
+      const fresh=copy(snapshot.payload);
+      if(!same(comparable(fresh),comparable(data))){
+        status('서재가 변경됐습니다. 다시 백업해 주세요.',true);return;
+      }
+      data=fresh;
+      if(!c.current()||owner!==localStorage.getItem(KB_OWNER)||rev!==kbSafety.revision||!kbSafety.syncable(true)){
+        status('서재가 변경됐습니다. 다시 백업해 주세요.',true);return;
+      }
+      const job={data,id,key,at,attached:snapshot.attachedCoverCount,capture};
+      try{
+        await tx(s=>{
+          const k=c.scope+'sequence',q=s.get(k);
+          q.onsuccess=()=>{
+            try{
+              capture.seq=(q.result||0)+1;
+              s.put(capture.seq,k);s.add(job,key);
+              if(!owner)s.put(true,consent);
+            }catch{s.transaction.abort()}
+          };
+        });
+      }catch{
+        if(!c.current())return;
+        if(!navigator.onLine){status('기기에 저장할 공간이 없습니다. 연결 후 다시 백업해 주세요.',true);return}
+        status('기기 공간이 부족해 서버에 직접 백업 중…');
+        await upload(c,{...job,capture:{...capture,seq:0},direct:true},true);
+        return;
+      }
       if(!c.current())return;
       if(draining||!navigator.onLine){
         status('기기에 저장했습니다. 자동으로 백업합니다.',true);wake(3000);return;
@@ -60040,12 +60194,16 @@ const kbLedger=(()=>{
   }
   async function display(){
     if(!auth._ownerOK(true))return;
-    const c=context(),jobs=await list(c.scope+'backup/'),last=await read(c.scope+'last');
-    const issues=await tx(s=>s.count(IDBKeyRange.bound(c.scope+'conflict/',c.scope+'conflict/\uffff')),'readonly');
+    const c=context(),jobs=await list(c.scope+'backup/'),stored=await read(c.scope+'last');
+    const temp=volatileReceipt.get(c.scope),last=temp&&temp.at>(stored?.at||0)?temp:stored;
+    const prefix=c.scope+'conflict/';
+    const keys=await tx(s=>s.getAllKeys(IDBKeyRange.bound(prefix,prefix+'\uffff')),'readonly');
+    const online=await archiveCall(c,{op:'summary'}).catch(()=>null);
+    const issues=new Set([...keys.map(k=>k.slice(prefix.length)),...(online?.items||[]).map(x=>x.id)]).size;
     if(!c.current())return;
     if(!auth._savingCopy){
       if(jobs.length)status('기기 보관 '+jobs.length+'건 · '+(jobs.some(j=>j.failed)?'저장 확인 필요':jobs.some(j=>j.partial)?'첨부 표지 확인 대기':'전송 대기'));
-      else if(last)status('백업 완료 · '+new Date(last.at).toLocaleString('ko-KR')+(last.attached?' · 미전송 첨부 표지 '+last.attached+'개 제외':''));
+      else if(last)status((last.late?'지연 전송본 보관 완료 · 최신본 유지 · ':'백업 완료 · ')+new Date(last.at).toLocaleString('ko-KR')+(last.attached?' · 미전송 첨부 표지 '+last.attached+'개 제외':''));
     }
     const b=document.getElementById('kbSeparate');
     if(b){b.hidden=!issues;b.style.display=issues?'':'none';b.textContent='따로 보관한 기록 '+issues+'건 보기'}
@@ -60146,12 +60304,18 @@ const kbLedger=(()=>{
       const localFirst=(!serverMoved&&mineMoved)||
         (same([...r.keys()],[...b.keys()])&&![...r.keys()].some(k=>!l.has(k)&&map.has(k)));
       draft[kind]=(localFirst?[...new Set([...l.keys(),...r.keys()])]:order).filter(k=>map.has(k)).map(k=>map.get(k));
-      draft.meta[key]=[...marks.values()].filter(m=>!map.has(m.id)).slice(-256);
+      // Unsent proofs may span thousands of rows. The server's change index
+      // keeps accepted proofs for peers. Preserve the latest batch on the head too.
+      draft.meta[key]=[...marks.values()].filter(m=>!map.has(m.id)&&m.rev===at);
     }
-    // A removed parent with a live note cannot be silently discarded.
+    // A verified book-only deletion keeps independent notes. If a new
+    // note or an edited note raced the deletion, retain the book as well.
+    const authorized=new Set([...kbCuts.rows(mine,true),...kbCuts.rows(remote,true),...(deleted?.books||[])].map(x=>x.id));
+    const originalNotes=index(before?.notes||[]);
     const alive=index(draft.books),oldBooks=index(before?.books||[]),allBooks=index([...mine.books,...remote.books]);
     for(const n of draft.notes){
       const id=String(n.bookId);
+      if(authorized.has(id)&&same(originalNotes.get(String(n.id)),n))continue;
       if(!alive.has(id)&&oldBooks.has(id)){
         const keep=allBooks.get(id)||oldBooks.get(id);
         draft.books.push(keep);alive.set(id,keep);
@@ -60199,19 +60363,129 @@ const kbLedger=(()=>{
     }
     return local;
   }
+  async function archiveRows(c,rows){
+    if(!Array.isArray(rows))throw Error('archive');
+    return Promise.all(rows.map(async ({queued,...row})=>{
+      if(!['settings','books','notes'].includes(row?.kind)||!Array.isArray(row.keys)||!Number.isSafeInteger(row.at))throw Error('archive');
+      const {at,...record}=row;
+      return [c.scope+'conflict/'+await sig(record),row];
+    }));
+  }
+  async function importArchive(data){
+    if(!data?.meta?.conflictArchive)return;
+    const c=context(),entries=await archiveRows(c,data.meta.conflictArchive);
+    if(!c.current())throw Error('account');
+    await tx(s=>{for(const [k,v] of entries){
+      const r=s.get(k);
+      r.onsuccess=()=>{if(!r.result?.queued)s.put(v,k)};
+    }});
+  }
+  async function archiveCall(c,body){
+    if(!c.current())throw Error('account');
+    const res=await auth.authFetch(url+'/sync/conflicts',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:json({...body,account:c.account,epoch:c.epoch}),signal:AbortSignal.timeout(5000)});
+    const value=await res.json();
+    if(!res.ok||!c.current())throw Error(value.error||'archive');
+    return value;
+  }
+  // The local commit must precede both the network request and kbReplace.
+  // queued is device-only. It is excluded from the stable archive ID and payload.
+  async function queueArchive(c,rows){
+    if(!rows.length)return true;
+    try{
+      const entries=await archiveRows(c,rows);
+      if(!c.current())throw Error('account');
+      await tx(s=>{for(const [k,row] of entries)s.put({...row,queued:true},k)},'readwrite',{durability:'strict'});
+      return true;
+    }catch{return false}
+  }
+  async function preserveArchive(c){
+    try{
+      const pending=(await list(c.scope+'conflict/')).filter(row=>row.queued);
+      if(!pending.length)return '';
+      // One oversized original must not starve smaller pending originals.
+      const encoder=new TextEncoder();
+      const entries=(await archiveRows(c,pending)).map(([k,row])=>[k,row,encoder.encode(json(row)).length])
+        .sort((a,b)=>a[2]-b[2]);
+      // A save acknowledges the whole batch atomically. On a quota rejection
+      // try a smaller batch, leaving every unconfirmed row in this device.
+      let count=0,bytes=0;
+      for(const [,,size] of entries){
+        if(count===100||bytes+size>1048576)break;
+        count++;bytes+=size;
+      }
+      while(count){
+        const batch=entries.slice(0,count);
+        try{
+          const saved=await archiveCall(c,{op:'save',rows:batch.map(([,row])=>row)});
+          if(saved.ok!==true)throw Error('archive');
+        }catch(e){
+          if(e.message!=='archive_full')throw e;
+          if(count===1)break;
+          count=Math.floor(count/2);
+          continue;
+        }
+        await tx(s=>{for(const [k,row] of batch){
+          const r=s.get(k);
+          r.onsuccess=()=>{if(r.result?.queued&&r.result.at===row.at)s.delete(k)};
+        }});
+        if(count===entries.length)return '';
+        break;
+      }
+      return '충돌 보관 한도에 도달했습니다. 보관함을 정리해 주세요. 미전송 원본은 기기에 보관하고 다음 동기화 때 다시 전송합니다.';
+    }catch{
+      if(!c.current())throw Error('account');
+      return '충돌 원본을 서버에 보관하지 못해 기기에 저장했습니다. 다음 동기화 때 다시 전송합니다.';
+    }
+  }
   async function review(){
     if(!auth._ownerOK())return;
-    const c=context(),rows=await list(c.scope+'conflict/');
+    const c=context(),prefix=c.scope+'conflict/';
+    const local=await list(prefix);
+    const entries=await archiveRows(c,local);
+    const pending=new Set(entries.filter((_,i)=>local[i].queued).map(([k])=>k.slice(prefix.length)));
+    const remote=await archiveCall(c,{op:'list'}).catch(()=>null);
+    const combined=new Map(entries.map(([k,row])=>[k.slice(prefix.length),row]));
+    for(const item of remote?.items||[])combined.set(item.id,item.row);
+    const rows=[...combined.values()];
     if(!c.current())return;
     const d=document.createElement('dialog');
     d.style.cssText='max-width:min(92vw,580px);max-height:80dvh;overflow:auto;overflow-wrap:anywhere';
     d.className='kp-dialog kb-recovery';
-    d.innerHTML='<h2>따로 보관한 기록</h2><p>두 기기에서 동시에 변경한 원본을 이 기기에 보관했습니다. 필요한 내용을 복사할 수 있습니다.</p><section></section><form method="dialog"><button type="submit" class="kp-cancel">닫기</button></form>';
-    for(const row of rows.reverse()){
+    d.innerHTML='<h2>따로 보관한 기록</h2><p>두 기기에서 동시에 변경한 원본입니다. 필요한 내용을 복사할 수 있습니다.</p><section></section><form method="dialog"><button type="submit" class="kp-cancel">닫기</button></form>';
+    const info=d.querySelector('p');
+    info.textContent+=' 계정당 최대 100건 · 1MiB · 보관 후 90일이 지나면 자동 삭제됩니다.';
+    if(pending.size)info.textContent+=' 전송 대기 '+pending.size+'건은 기기에 유지하며 정리 대상에서 제외됩니다.';
+    if(entries.length>pending.size)info.textContent+=' 이전 버전에서 이 기기에 보관한 원본은 직접 삭제할 때까지 유지됩니다.';
+    if(!remote)info.textContent+=' 클라우드 조회 실패로 기기 기록만 표시합니다.';
+    else if(remote.items.length)info.textContent+=' 첫 만료일 '+new Date(remote.items[0].expires).toLocaleDateString('ko-KR');
+    if(rows.length>pending.size){
+      const erase=document.createElement('button');
+      erase.type='button';erase.className='kp-cancel';erase.textContent=pending.size?'보관 기록 삭제 (전송 대기 제외)':'표시된 보관 기록 삭제';
+      erase.onclick=async()=>{
+        if(!c.current()||!await kbAsk('삭제',(pending.size?'전송 대기를 제외한 충돌 원본 ':'표시된 충돌 원본 ')+(rows.length-pending.size)+'건을 삭제할까요?\n서재와 이전 백업은 그대로 유지됩니다.')||!c.current())return;
+        erase.disabled=true;
+        try{
+          const remove=(remote?.items||[]).filter(x=>!pending.has(x.id)).map(({id,expires})=>({id,expires}));
+          if(remove.length){
+            if(!(await archiveCall(c,{op:'delete',remove})).ok)throw Error('archive');
+          }
+          if(!c.current())return;
+          await tx(s=>{for(const [k] of entries){
+            if(pending.has(k.slice(prefix.length)))continue;
+            const r=s.get(k);
+            r.onsuccess=()=>{if(!r.result?.queued)s.delete(k)};
+          }});
+          d.close();display().catch(()=>{});
+        }catch{erase.disabled=false;showToast('보관 기록 삭제를 확인하지 못했습니다. 다시 확인해 주세요.')}
+      };
+      d.querySelector('form').prepend(erase);
+    }
+    for(const row of rows.sort((a,b)=>b.at-a.at)){
       const detail=document.createElement('details'),title=document.createElement('summary');
       title.textContent=(row.mine?.title||row.remote?.title||({notes:'노트',settings:'설정',books:'책'})[row.kind])+' · '+new Date(row.at).toLocaleString('ko-KR');
       detail.append(title);
-      for(const [label,value] of [['이 기기',row.mine],['클라우드',row.remote]]){
+      for(const [label,value] of [['충돌 당시 기기 기록',row.mine],['충돌 당시 서버 기록',row.remote]]){
         const pane=document.createElement('pre');
         pane.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text';
         pane.textContent=label+'\n'+(value==null?'삭제됨':row.kind==='notes'?value.body:JSON.stringify(value,null,2));
@@ -60240,7 +60514,7 @@ const kbLedger=(()=>{
       owner===localStorage.getItem(KB_OWNER)&&!auth._pushing&&!kbCloudGuard.pulling&&!kbCloudGuard.held()&&kbSafety.syncable(true)&&
       same(comparable(original),comparable(auth._buildSyncPayload().payload));
     const retry=(code='S502')=>{
-      if(c.current()){kbAutoSync.paint('retry',code);kbAutoSync.schedule(Math.min(120000,4000*2**Math.min(failures++,5)))}
+      if(c.current()){kbAutoSync.paint('retry',code);kbAutoSync.schedule(Math.min(30000,4000*2**Math.min(failures++,5)))}
       if(manual)showToast('기기에 보관했습니다. 다시 연결되면 자동으로 동기화합니다.');
       return true;
     };
@@ -60261,7 +60535,7 @@ const kbLedger=(()=>{
       const saved=await read(baseKey);
       let cache=saved&&base===saved.at&&owner===c.account&&saved.sum===await sig(saved.data)?saved:null;
       if(!current())return defer();
-      if(!base&&!manual&&!owner)return block('S105','계정 연결을 확인해 주세요.');
+      if(!base&&!manual&&!owner)return false; // First pull must distinguish an empty server from an existing library.
       let server;
       if(!base){
         server=await KEEPBOOK_SYNC._fetchServerState(true);
@@ -60292,7 +60566,7 @@ const kbLedger=(()=>{
       if(at<base)return false;
       if(!owner||!base){
         if(!manual)return block(owner?'S304':'S105','이 기기와 계정을 먼저 연결해 주세요.');
-        const msg=(auth.getUser().nickname||'현재 계정')+' 님의 서재와 이 기기를 연결할까요?\n기기 '+original.books.length+'권 · 서버 '+remote.books.length+'권\n양쪽 기록을 합치고 충돌한 원본은 이 기기에 따로 보관합니다.';
+        const msg=(auth.getUser().nickname||'현재 계정')+' 님의 서재와 이 기기를 연결할까요?\n기기 '+original.books.length+'권 · 서버 '+remote.books.length+'권\n양쪽 기록을 합치고 충돌한 원본은 기기와 클라우드에 따로 보관합니다.';
         if(!await kbAsk('서재 연결',msg)){kbDiag.send('S012',kbDiag.session(),true);return true}
         if(!current())return defer();
         if(!owner){
@@ -60301,6 +60575,54 @@ const kbLedger=(()=>{
         }
       }
       let before=cache?.data;
+      const pending=await read(out),trail=pending?.sent||[];
+      const inputOf=d=>sig([base,comparable(d),d.meta.deletedBooks,d.meta.deletedNotes]);
+      // A single-entry outbox lacks local. Reconstruct it from the edits only
+      // when its original input digest matches. Never use the merged output.
+      const req=pending?.request,changed=req?.patch?.changed;
+      if(!pending?.sent&&base&&owner===c.account&&req?.deviceId===c.deviceId&&
+         Number.isSafeInteger(req.since)&&req.since>=base&&req.since<at&&
+         fields.every(k=>Array.isArray(changed?.[k])&&changed[k].every(row=>row?.id!=null))){
+        for(const source of [original,cache?.data]){
+          if(!source?.meta)continue;
+          const local={...source};
+          for(const k of fields){
+            const edits=index(changed[k]);
+            local[k]=source[k].map(row=>edits.get(String(row.id))??row);
+          }
+          if(await inputOf(local)===pending.input){
+            // No sum shortcut for legacy entries. Require a server replay receipt.
+            trail.push({request:req,local});
+            break;
+          }
+        }
+      }
+      // 보낸 요청 중 서버에 반영된 가장 최근 것을 찾는다. 기준은 보낸 병합 결과가 아니라
+      // 그때 이 기기에 있던 서재(local)다. 병합 결과를 쓰면 아직 화면에 없는 다른 기기의 수정을 내가 지운 것으로 오인한다.
+      if(base)for(const p of trail){
+        if(p.request.deviceId!==c.deviceId||p.request.since<base||p.request.since>=at)continue;
+        let landed=p.sum===server.sum;
+        if(!landed){
+          if(!current())return defer();
+          const receipt=await c.post('/sync/changes',p.request);
+          if(receipt.ok){
+            const ack=await receipt.json();
+            if(ack.current!==at||ack.replay!==true||!(ack.updatedAt>p.request.since&&ack.updatedAt<=at))return defer();
+            landed=true;
+          }else if(receipt.status!==409)return retry(kbDiag.http(receipt.status));
+        }
+        if(landed){before=p.local;break}
+      }
+      const prior=trail[0];
+      // 서버가 옛 백업의 번호를 고친 첫 버전이면 그것이 공통 기준이다. 없으면 막혀 있던 동안의 새 기록이 밀린다.
+      if(!before&&base&&base<at){
+        if(remote.meta?.kbRepairedFrom===base)before=remote;
+        else if(at>base+1&&last){
+          const first=await auth.authFetch(url+'/sync/history/'+(base+1),{cache:'no-store'});
+          if(first.ok){const old=await first.json();if(old.meta?.kbRepairedFrom===base&&kbValidateBackup(old,true))before=old}
+          else if(first.status!==404)return retry();
+        }
+      }
       if(!before&&base===at&&auth._hashPayload(remote)===last)before=remote;
       if(!before&&base&&base<at&&last){
         if(auth._hashPayload(original)===last)before=original;
@@ -60317,25 +60639,39 @@ const kbLedger=(()=>{
       const {data,conflicts}=await merge(before,mine,remote,base,at,server.removed);
       if(!data.books.length||!kbValidateBackup(data,true))return block('S102','기기 기록을 그대로 유지합니다.');
       const incoming=!same(comparable(data),comparable(original));
-      const sending=!same(comparable(data),comparable(remote));
       if(incoming&&(busy()||TIMER.bookId||document.hidden)){
         if(manual)showToast('독서 타이머와 편집이 끝나면 기록을 자동으로 반영합니다.');
         kbAutoSync.idle();return true;
       }
       if(!current())return defer();
-      const conflictRows=await Promise.all(conflicts.map(async row=>[c.scope+'conflict/'+await sig(row),{...row,at:Date.now()}]));
+      const legacy=remote.meta?.conflictArchive;
+      const held=!await queueArchive(c,conflicts.map(row=>({...row,at:Date.now()})));
+      const migration=Array.isArray(legacy)&&legacy.length&&!await queueArchive(c,legacy)?'pending':'';
+      if(migration==='pending')data.meta.conflictArchive=legacy;
+      const sending=!!(legacy&&migration!=='pending')||!same(comparable(data),comparable(remote));
+      if(!current())return defer();
+      const warning=await preserveArchive(c);
+      if(!current())return defer();
       let next={at,data:remote,sum:server.sum},committed=false;
-      const prior=await read(out);
-      const input=await sig([base,comparable(original),original.meta.deletedBooks,original.meta.deletedNotes]);
+      const input=await inputOf(original);
       if(sending){
         let request={key:crypto.randomUUID(),deviceId:c.deviceId,since:at,sum:server.sum,patch:patch(remote,data)};
         if(prior?.input===input&&prior.request.since===at&&prior.request.sum===server.sum&&
-           same(comparable(prior.data),comparable(data)))request=prior.request;
+           same(comparable(prior.data),comparable(data))&&
+           same(prior.data.meta?.conflictArchive,data.meta?.conflictArchive))request=prior.request;
         const intended=normalize(request.patch===prior?.request.patch?prior.data:data);
-        await tx(s=>{
-          for(const [k,v] of conflictRows)s.put(v,k);
-          s.put({input,request,data:intended},out);
-        });
+        // A held merge is safe to send, but cannot become the local ancestor:
+        // it contains the remote winner for an as-yet unprotected local edit.
+        const entry={input,request,data:intended,sum:await sig(intended),local:copy(original)};
+        if(!held){
+          const sent=[entry,...trail.filter(p=>p.request.key!==request.key&&base&&p.request.since>=base).map(({data,...p})=>p)].slice(0,6);
+          try{await put(out,{sent})}
+          catch(e){
+            // Keep S107 and re-enter the normal guarded sync after a failed outbox write.
+            if(c.current()&&(e.message==='ledger'||e.name==='QuotaExceededError'))kbAutoSync.schedule(30000);
+            throw e;
+          }
+        }
         if(!current())return defer();
         const res=await c.post('/sync/changes',request);
         if(!current())return defer();
@@ -60351,8 +60687,13 @@ const kbLedger=(()=>{
         if(!ack.ok||ack.replay||ack.mirrorPending||ack.sum!==sum||!(ack.updatedAt>at))return retry(ack.mirrorPending?'S208':'S507');
         next={at:ack.updatedAt,sum,data:intended};
         committed=true;
-      }else if(conflicts.length)await tx(s=>{for(const [k,v] of conflictRows)s.put(v,k)});
+      }
       if(!current())return defer();
+      if(held){
+        retry('S107');
+        showToast('충돌 원본을 기기에 저장할 수 없어 기존 기록을 유지했습니다. 저장 공간을 확인해 주세요.',7500);
+        return true;
+      }
       if(incoming){
         const result=await kbReplace(copy(next.data),{auto:true,ledger:true,id:c.account,updatedAt:next.at,check:current,busy});
         if(!result.ok)return result.deferred?defer():block('S108','기기 복구본과 저장 상태를 확인해 주세요.');
@@ -60371,7 +60712,9 @@ const kbLedger=(()=>{
       n11Notice.update(auth.getToken(),{});
       auth.refreshUI();
       kbAutoSync.paint('clean');
-      if(conflicts.length)showToast('동기화 완료 · 충돌 원본 '+conflicts.length+'개를 이 기기에 따로 보관했습니다.',5500);
+      const notice=migration==='pending'?'이전 충돌 원본을 옮기지 못해 기존 위치에 유지했습니다.':'';
+      if(warning||notice)showToast('동기화 완료 · '+[warning,notice].filter(Boolean).join(' '),7500);
+      else if(conflicts.length||legacy?.length)showToast('동기화 완료 · 충돌 원본을 따로 보관했습니다. 90일 후 자동 삭제됩니다.',6500);
       else if(manual)showToast(incoming||committed?'동기화 완료':'이미 최신 상태예요');
       return true;
     }catch(e){
@@ -60382,7 +60725,7 @@ const kbLedger=(()=>{
     }
   }
   let failures=0;
-  return {backup,resume,display,review,seed,sync,clear:()=>tx(s=>s.clear())};
+  return {keepOriginal,backup,resume,display,review,seed,sync,importArchive,clear:()=>{volatileReceipt.clear();return tx(s=>s.clear())}};
 })();
 
 const kbAutoSync=(()=>{
@@ -60541,7 +60884,7 @@ const kbAutoSync=(()=>{
       document.querySelector('dialog[open], [class*="backdrop" i].open, .sheet.open, [aria-modal="true"].open'));
   }
   function later(code){
-    schedule([4000,15000,45000,120000,300000][Math.min(4,retry++)]);
+    schedule([4000,15000,30000,30000,30000][Math.min(4,retry++)]);
     return paint('retry',code);
   }
   async function run(reason){
@@ -60560,6 +60903,10 @@ const kbAutoSync=(()=>{
       schedule(3000);return;
     }
     if(!coverWait && ['focus','boot'].includes(reason) && Date.now()-lastRead<3000 && state==='clean')return;
+    if(BOOKS.length&&!kbValidateBackup({books:BOOKS,notes:NOTES},true)&&kbRepairRows({books:BOOKS,notes:NOTES})){
+      if(busyUI()){schedule(3000);return paint('waiting')}
+      if(await kbRepairLibrary()){schedule(300);return paint('waiting')}
+    }
     let candidate=null;
     _kbAutoBusy=true;
     try{
@@ -60731,7 +61078,7 @@ const kbAutoSync=(()=>{
     }catch{
       if(token===auth.getToken()&&id===auth.getUser()?.id){
         if(stillHere())kbDiag.send(n11Notice.code||'S507');
-        probeBackoff=Date.now()+[15000,30000,60000,120000][Math.min(probeFailures++,3)];
+        probeBackoff=Date.now()+[15000,30000][Math.min(probeFailures++,1)];
       }
     }finally{probing=false}
   }
@@ -65353,15 +65700,17 @@ async function handleImportFile(file,source='',fromList=null,selected=kbImportCo
        (data.meta?.app!=null&&data.meta.app!=='keepbook')||(fromList&&data.meta?.app!=='keepbook')){
       return tell('책과 노트가 포함된 킵북 JSON 백업을 선택해 주세요. 이전 형식의 파일은 내보내기와 복원에서 JSON 가져오기를 이용해 주세요.');
     }
-    if(!kbValidateBackup(data,true)){
-      return tell('기록이 누락되거나 중복된 백업 또는 비어 있는 백업입니다. 현재 서재를 유지합니다.');
-    }
+    // 원본 검증이 먼저다. 번호를 고친 뒤에는 정상 파일도 해시가 달라진다.
     const check=data.meta?.attachmentCheck;
     if(check!=null){
       if(!/^[a-f0-9]{64}$/.test(check.sha256||''))return tell('백업의 확인 정보가 손상됐습니다. 원본 파일을 선택해 주세요.');
       await n11VerifyCopy(data);
       if(check.sha256!==data.meta.attachmentCheck.sha256)
         return tell('백업 내용이나 사진이 달라 복원을 중단했습니다. 원본 파일을 확인해 주세요.');
+    }
+    if(!kbValidateBackup(data,true))data=kbRepairRows(data)?.data||data;
+    if(!kbValidateBackup(data,true)){
+      return tell('기록이 누락되거나 중복된 백업 또는 비어 있는 백업입니다. 현재 서재를 유지합니다.');
     }
     if(!current())return changed();
     const report=await kbInspectRestore(data);
