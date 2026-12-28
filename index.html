@@ -29828,7 +29828,6 @@ const READ_AUTH = {
           </div>
           <div class="settings-row-right" id="kbR2Switch">${kbR2.enabled()?'켜짐':'꺼짐'}</div>
         </button>
-        <button id="kbSeparate" style="display:none" type="button" class="settings-row" hidden onclick="kbLedger.review()"></button>
         <button type="button" class="settings-row" onclick="READ_AUTH.openCloudHistory()">
           <div class="settings-row-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-refresh-cw"/></svg></div>
           <div class="settings-row-main"><div class="settings-row-ttl">백업 목록 및 복원</div>
@@ -60188,17 +60187,11 @@ const kbLedger=(()=>{
     if(!auth._ownerOK(true))return;
     const c=context(),jobs=await list(c.scope+'backup/'),stored=await read(c.scope+'last');
     const temp=volatileReceipt.get(c.scope),last=temp&&temp.at>(stored?.at||0)?temp:stored;
-    const prefix=c.scope+'conflict/';
-    const keys=await tx(s=>s.getAllKeys(IDBKeyRange.bound(prefix,prefix+'\uffff')),'readonly');
-    const online=await archiveCall(c,{op:'summary'}).catch(()=>null);
-    const issues=new Set([...keys.map(k=>k.slice(prefix.length)),...(online?.items||[]).map(x=>x.id)]).size;
     if(!c.current())return;
     if(!auth._savingCopy){
       if(jobs.length)status('기기 보관 '+jobs.length+'건 · '+(jobs.some(j=>j.failed)?'저장 확인 필요':jobs.some(j=>j.partial)?'첨부 표지 확인 대기':'전송 대기'));
       else if(last)status((last.late?'지연 전송본 보관 완료 · 최신본 유지 · ':'백업 완료 · ')+new Date(last.at).toLocaleString('ko-KR')+(last.attached?' · 미전송 첨부 표지 '+last.attached+'개 제외':''));
     }
-    const b=document.getElementById('kbSeparate');
-    if(b){b.hidden=!issues;b.style.display=issues?'':'none';b.textContent='따로 보관한 기록 '+issues+'건 보기'}
   }
   window.addEventListener('online',()=>wake(200));
   window.addEventListener('pageshow',()=>wake(1500));
