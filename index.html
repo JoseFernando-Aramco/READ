@@ -28369,11 +28369,10 @@ function kbRepairLibrary(){
       STORE.set('books',BOOKS);return false;
     }
     try{renderLibraryCards();renderNotesTab()}catch{}
-    const {books,notes,titles}=fixed.stat,parts=[];
-    if(books+notes)parts.push('번호가 겹친 기록 '+(books+notes)+'건');
-    if(titles)parts.push('제목이 빈 책 '+titles+'권');
-    const kept=fixed.stat.kept.map(x=>'「'+(String(x??'').trim()||'제목 없음')+'」').join(', ');
-    showToast((parts.join(', ')||'형식이 잘못된 기록')+'을 정리했습니다. 지워진 기록은 없습니다.'+(kept?' 겹친 책의 노트는 '+kept+'에 모아 두었으니 확인해 주세요.':''),kept?10000:6500);
+    try{
+      const {books,notes,titles}=fixed.stat;
+      console.debug('[keepbook] local repair completed',{books,notes,titles});
+    }catch{}
     return true;
   })().finally(()=>{kbRepairing=null});
 }
@@ -29612,7 +29611,6 @@ const READ_AUTH = {
 
       if(this._hashPayload(this._buildSyncPayload().payload)!==uploadHash){
         KEEPBOOK_SYNC.markDirty();
-        showToast('백업 도중 변경된 기록은 다음 동기화에 포함됩니다.');
         return {ok:false,changed:true};
       }
       let msg = `백업 완료 · 책 ${payload.books.length}권 · 노트 ${payload.notes.length}개`;
@@ -38515,9 +38513,12 @@ async function kbRecover(){
     kbPaused=!finished;
     kbGenreActions();
     if(kbRun){
-      if(finished&&!kbAgain)kbShowResult();
+      if(finished&&!kbAgain){
+        if(kbRun.manual)kbShowResult();
+        else kbFinishRun();
+      }
       else if(kbRun.manual&&!finished&&!document.hidden)showToast('분류를 잠시 멈췄어요. 연결이나 요청 제한을 확인한 뒤 이어서 진행합니다.');
-    }else if(added)showActionToast(added+'권의 장르를 채웠어요','목록',()=>openDrillDown('자동 분류','BOOKS',BOOKS.filter(kbUndoable),b=>esc(kbPrimary(b)||'')),6500);
+    }
     if(delay||kbAgain)kbSchedule(delay||1400);
   }
 }
@@ -51698,17 +51699,13 @@ function renderGoalsPane() {
   if (hero) hero.classList.toggle('achieved', achieved);
 
   // ── 연속독서일 row ──
-  // v1.0.1 — 달성 자동 승급 + 토스트
+  // 달성 자동 승급
   let streakTarget = goals.streak || DEFAULT_GOAL_STREAK;
   const streakAchieved = streak.current >= streakTarget && streakTarget > 0;
   if (streakAchieved) {
     // 다음 단계로 자동 승급
     const nextTarget = nextStreakGoal(streakTarget);
     saveGoals({ streak: nextTarget });
-    // 토스트 알림 (있으면)
-    if (typeof showToast === 'function') {
-      showToast(`${streakTarget}일 연속 독서 달성! 다음 목표는 ${nextTarget}일이에요`);
-    }
     streakTarget = nextTarget;
   }
   const streakPct = streakTarget > 0 ? Math.min(100, Math.round(streak.current / streakTarget * 100)) : 0;
@@ -56106,17 +56103,6 @@ const SPEND_MILESTONES = [
   { value: 3000000, label: '300만', stack: 7, icon: '🏆' },
 ];
 
-/* 마일스톤 도달 시 표시할 메시지 (값별로 톤이 다름) */
-const _MILESTONE_TOAST = {
-  100000:  '🪙 첫 10만 통과',
-  500000:  '📖 50만 통과',
-  1000000: '🏠 100만 — 한 책장 완성',
-  1500000: '🎩 150만 — 책 부자 인정',
-  2000000: '✨ 200만 도달',
-  2500000: '👑 250만 — 컬렉터 인증',
-  3000000: '🏆 300만 — 황금서재 달성',
-};
-
 /* 이미 도달 알림한 마일스톤 (1회만 알림 — 중복 방지) */
 function _wasMilestoneReached(value) {
   const reached = STORE.get('milestoneReached', []);
@@ -56131,7 +56117,7 @@ function _markMilestoneReached(value) {
   }
 }
 
-/* 합산 전/후 비교 → 새로 도달한 마일스톤만 알림 */
+/* 새로 도달한 단계는 북플렉스에서 확인 */
 function _checkAndCelebrateMilestone(prevTotal, newTotal) {
   if (newTotal <= prevTotal) return;  // 줄어든 경우 알림 X
   // prevTotal < m.value <= newTotal 이고 아직 기록 안 된 것
@@ -56140,14 +56126,7 @@ function _checkAndCelebrateMilestone(prevTotal, newTotal) {
   );
   if (newlyReached.length === 0) return;
 
-  // 여러 마일스톤 동시 도달 (한 번에 큰 값 입력) — 가장 높은 것만 알림
-  // 낮은 마일스톤들은 같이 마킹해서 다시 안 알리도록
-  const top = newlyReached[newlyReached.length - 1];
   newlyReached.forEach(m => _markMilestoneReached(m.value));
-
-  const msg = _MILESTONE_TOAST[top.value] || `🎉 ${top.label} 달성!`;
-  if (typeof showToast === 'function') showToast(msg, 4500);  // 토스트 좀 더 오래 (2.8s → 4.5s)
-  console.log('[milestone] 도달:', top.label, '·', newTotal);
 }
 
 /* 매체별 합산 — 완독 책만, priceSales 있는 책만 */
@@ -59153,15 +59132,6 @@ function _ksoRender() {
       if (kind === 'sort') {
         if (v !== _shelfSort()) {
           _shelfSortSet(v);
-          if (v === 'color') {
-            const sc0 = _spineHueCache();
-            const miss = (BOOKS || []).filter(b => {
-              if (b.status !== 'done') return false;
-              const su = _shelfShownSpineUrl(b);
-              return su && !(sc0[b.id] && sc0[b.id].u === su);
-            }).length;
-            if (miss > 3) showToast('책등 색을 읽는 중이에요 — 잠시 후 순서가 자동으로 정리돼요');
-          }
         }
       } else if (kind === 'year') SHELF.year = v;
       renderFinishedShelf();
@@ -66297,19 +66267,6 @@ window.kbmOpenWelcome = kbmOpenWelcome;
   } else {
     update();
   }
-})();
-
-/* v1.9.0 — 태그 마이그레이션 결과 토스트 (1회) */
-(function showTagMigrationToast() {
-  const result = window._tagsMigrationResult;
-  if (!result) return;
-  const total = (result.migratedCount || 0) + (result.absorbedCount || 0);
-  if (total === 0) return;
-  setTimeout(() => {
-    if (typeof showToast === 'function') {
-      showToast(`기존 태그 ${total}개가 카테고리에 정리됐어요`);
-    }
-  }, 1500);
 })();
 
 /* 업데이트 소식 모달 버튼 바인딩 */
