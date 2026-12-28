@@ -23296,6 +23296,22 @@ html:not([data-theme="midnight"]) .na-sheet .bas-grip { background: color-mix(in
 .nf-hide { display: none; }
 .nf-ocr { width: 42px; height: 42px; border-radius: 50%; border: none; background: var(--c-surface-2); display: flex; align-items: center; justify-content: center; color: var(--c-text-2); cursor: pointer; margin-left: auto; flex: 0 0 auto; }
 .nf-ocr svg { width: 18px; height: 18px; }
+.nf-tools .nf-del[hidden] { display:none; }
+.nf-tools { flex-wrap:wrap; }
+.nf-tools #naTypeSeg.status-seg, .nf-tools .nf-loc { flex:none; }
+.nf-tools #naTypeSeg .status-seg-btn { white-space:nowrap; }
+@media(max-width:410px) {
+  .nf-tools { gap:4px; padding-inline:8px; }
+  .nf-tools #naTypeSeg .status-seg-btn { padding-inline:8px; }
+  .nf-tools .nf-loc { padding-inline:6px; }
+}
+@media(max-width:374px) {
+  .nf-tools { gap:2px; padding-inline:4px; }
+  .nf-tools #naTypeSeg .status-seg-btn { padding-inline:5px; }
+  .nf-tools .nf-loc { padding-inline:4px; }
+  .nf-tools :is(.nf-ocr,.nf-star) { width:38px; height:38px; }
+}
+
 /* 책이 정해진 경우의 '책' 표시 필드 — 상단 책 바가 대신하므로 숨김 (미선택 시 picker는 그대로) */
 #naLockedBookField { display: none !important; }
 /* v2.4 — 월간 리포트 커버 무드 (①안, 아이콘 제로) · html2canvas 호환 고정색 */
@@ -32605,12 +32621,18 @@ function positionTabThumb() {
   const a = isl.querySelector('.tab-btn.active');
   if (!th) return;
   if (!a || !a.offsetWidth) { th.style.width = '0'; return; }
-  th.style.left = a.offsetLeft + 'px';
-  th.style.width = a.offsetWidth + 'px';
+  const button=a.getBoundingClientRect(), bar=isl.getBoundingClientRect();
+  th.style.left=(button.left-bar.left-parseFloat(getComputedStyle(isl).borderLeftWidth||0))+'px';
+  th.style.width=button.width+'px';
 }
 window.addEventListener('load', positionTabThumb);
 window.addEventListener('resize', positionTabThumb);
 requestAnimationFrame(positionTabThumb);
+// The seasonal button and late font loads can change all tab widths without resizing the viewport.
+if (window.ResizeObserver) {
+  const tabsObserver = new ResizeObserver(positionTabThumb);
+  document.querySelectorAll('.tab-isl,.tab-isl .tab-btn').forEach(el=>tabsObserver.observe(el,{box:'border-box'}));
+}
 
 function _closeOverlaysForNav(){
   var fns=['closeBookDetail','closeBookAdd','closeCatEditSheet','closeTagEditSheet','closeBulkSheet','closeQuickNote','closeAcqSheet','closeDotsSheet','closeKbMenu','closeAvatarSheet','closeLtModal','closeSettings','closeLibSearch','closeDelLockModal','closeNickModal','closePostView','closeMyView','closeDrillDown','closeDropSheet','closeExportModal','closeNoteBookSheet','closeNoteSheet','closeQuickReadConfirm','closeRetryDialog','closeSpendModal','closeTimerSessionEdit','closeTimerStop','closeBookSayu','closeSayuLimitModal','closeSayuLoginModal','closeSayuShareConfirm','closeAboutModal','closeContactModal'];
