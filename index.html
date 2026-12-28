@@ -28934,7 +28934,7 @@ const n11Notice=(()=>{
     const msg=message(),el=document.getElementById('kbSyncStatus');
     if(msg&&before!==msg)kbDiag.send(kbDiag.notice(kind));
     if(el&&!kbCloudGuard.held())el.textContent=kbAutoSync.message;
-    if(msg&&before!==msg&&kind!=='mirror_pending')showToast(msg,5500,true);
+    if(msg&&before!==msg&&kind==='mirror_conflict')showToast(msg,5500,true);
   }
   return {message,update,get code(){return message()?kbDiag.notice(kind):null}};
 })();
@@ -29005,7 +29005,7 @@ const n9Cloud=(()=>{
       newAccount=info?.needsInit===true&&info.data===null&&info.updatedAt===null?{nonce:info.nonce,token,id:u.id}:null;
     }
     if(result.status===426)showToast('앱을 새로고침해 주세요. 기기 기록은 그대로예요.',4500);
-    if(!url.endsWith('/sync/backups')&&[422,428].includes(result.status))showToast('표지나 서재를 확인하지 못했어요. 원본이 있는 기기에서 동기화해 주세요.',5500);
+    if(!url.endsWith('/sync/backups')&&!url.endsWith('/sync/conflicts')&&[422,428].includes(result.status))showToast('표지나 서재를 확인하지 못했어요. 원본이 있는 기기에서 동기화해 주세요.',5500);
     return result;
   }
   function virgin(auth){
@@ -29524,7 +29524,7 @@ const READ_AUTH = {
       const code=kbDiag.upload(sent);
       kbDiag.send(code,session);
       const el=document.getElementById('kbSyncStatus');
-      if(el)el.textContent=kbDiag.label(code)+' · '+code;
+      if(el)el.textContent=kbDiag.label(code);
     }
     return sent;
   },
@@ -29820,7 +29820,7 @@ const READ_AUTH = {
             <div class="settings-row-sub">${lastSyncText}</div>
           </div>
         </div>
-        <p role="status" id="kbSyncStatus" style="padding:0 18px;font-size:14px;line-height:1.6">${kbCloudGuard.held()?'자동 동기화 일시 중지 · S106':kbAutoSync.message}</p>
+        <p role="status" id="kbSyncStatus" style="padding:0 18px;font-size:14px;line-height:1.6">${kbCloudGuard.held()?'자동 동기화 일시 중지':kbAutoSync.message}</p>
         <p id="kbRestoreHold" role="status" ${kbCloudGuard.held()?'':'hidden'} style="padding:0 18px;font-size:14px;line-height:1.6">자동 동기화가 일시 중지됐습니다. 현재 기록은 따로 백업할 수 있습니다. 다른 기기에도 적용하려면 동기화를 눌러 주세요.</p>
         <button type="button" class="settings-row" onclick="kbR2.toggle()" aria-pressed="${kbR2.enabled()}">
           <div class="settings-row-icon"><svg class="ic ic-lg" aria-hidden="true"><use href="#i-upload"/></svg></div>
@@ -30177,7 +30177,7 @@ const kbS205=(()=>{
       kbDiag.send('S113',ctx.session);return true;
     }
     if(!kbSafety.syncable(true)){
-      kbAutoSync.paint('paused','S107');showToast('기기 저장 상태를 확인할 수 없어요. 먼저 JSON으로 내보내고 저장 공간을 확인해 주세요. · S107',6000);return true;
+      kbAutoSync.paint('paused','S107');return true;
     }
     if(server.data===null&&server.updatedAt===null){
       if(ctx.base||ctx.last){kbAutoSync.paint('blocked','S204');return true}
@@ -30214,7 +30214,7 @@ const kbS205=(()=>{
     const stop=(code,msg)=>{
       if(kbDiag.current(session)){
         kbDiag.send(code,session);
-        showToast(msg+' · '+code,6000,true);
+        showToast(msg,6000,true);
       }
     };
     const changed=()=>stop('S308','비교 중 기록이 바뀌었습니다. 다시 비교해 주세요.');
@@ -30511,7 +30511,7 @@ window.KEEPBOOK_SYNC = {
         await this._showConflictModal(serverState);
       } else {
         kbDiag.send('S205',diagnostic);
-        showToast('서버의 최신 기록을 확인하지 못해 교체하지 않았습니다. · S205',5000,true);
+        showToast('서버의 최신 기록을 확인하지 못해 교체하지 않았습니다.',5000,true);
       }
     } catch (e) {
       kbDiag.send(kbDiag.exception(e),diagnostic);
@@ -30533,7 +30533,7 @@ window.KEEPBOOK_SYNC = {
       if(!silent&&kbDiag.current(session)){
         kbDiag.send(code,session);
         const el=document.getElementById('kbSyncStatus');
-        if(el)el.textContent=kbDiag.label(code)+' · '+code;
+        if(el)el.textContent=kbDiag.label(code);
       }
       return null;
     };
@@ -30554,7 +30554,7 @@ window.KEEPBOOK_SYNC = {
     } catch (e) {
       console.error('[sync] fetch state error', e);
       const code=kbDiag.exception(e,'S502');
-      if (!silent && typeof showToast === 'function') showToast('동기화 확인 실패 · '+code);
+      if (!silent && typeof showToast === 'function') showToast('동기화 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
       return fail(code);
     }
   },
@@ -59912,7 +59912,7 @@ async function kbResolveNoteConflict(server,removal=false,historyOnly=false){
   const body=JSON.stringify({protocol:9,epoch:auth.getUser().kbEpoch??0,data:merged,deviceId:auth._getDeviceId(),baseUpdatedAt:at,force:false});
   if(/data:image\/[^"\s,]+;base64,[a-z0-9+/]{16}/i.test(body))return stop('첨부 이미지가 남아 있어 저장하지 않았습니다.','S109');
   let copy;
-  try{copy=await kbRecovery.preservePair(local,data,ready,null,merged)}catch(e){const [code,msg]=kbRecovery.copyIssue(e);return stop(msg+' · '+code,code)}
+  try{copy=await kbRecovery.preservePair(local,data,ready,null,merged)}catch(e){const [code,msg]=kbRecovery.copyIssue(e);return stop(msg,code)}
   if(!copy||copy.warning)return stop('현재 기록을 온전히 보관할 수 없어 변경하지 않았습니다.','S114');
   if(!ready())return stop(changed,'S113');
   let res;
@@ -60421,43 +60421,84 @@ const kbLedger=(()=>{
       return true;
     }catch{return false}
   }
-  async function preserveArchive(c){
+  // Only the strict local commit is on the sync path. The archive worker
+  // owns its own retries; it never resolves a conflict by evicting a copy.
+  const archiveJobs=new Map();
+  function wakeArchive(c,force=false){
+    let job=archiveJobs.get(c.scope);
+    if(!job){
+      job={failures:0,after:0};
+      archiveJobs.set(c.scope,job);
+    }
+    if(force)job.after=0;
+    if(job.running){job.again=true;return}
+    if(!navigator.onLine||document.hidden||!c.current())return;
+    if(job.after>Date.now()){
+      clearTimeout(job.timer);
+      job.timer=setTimeout(resumeArchive,job.after-Date.now());
+      return;
+    }
+    clearTimeout(job.timer);
+    job.running=true;
+    lock(c.scope+'archive',()=>sendArchive(c)).then(wait=>{
+      job.failures=0;
+      job.after=wait?Date.now()+wait:0;
+    }).catch(()=>{
+      job.after=Date.now()+Math.min(1800000,30000*2**Math.min(job.failures++,6));
+    }).finally(()=>{
+      job.running=false;
+      const again=job.again;
+      job.again=false;
+      if(job.after||again)resumeArchive();
+      else archiveJobs.delete(c.scope);
+    });
+  }
+  function resumeArchive(){
     try{
-      const pending=(await list(c.scope+'conflict/')).filter(row=>row.queued);
-      if(!pending.length)return '';
-      // One oversized original must not starve smaller pending originals.
-      const encoder=new TextEncoder();
-      const entries=(await archiveRows(c,pending)).map(([k,row])=>[k,row,encoder.encode(json(row)).length])
-        .sort((a,b)=>a[2]-b[2]);
-      // A save acknowledges the whole batch atomically. On a quota rejection
-      // try a smaller batch, leaving every unconfirmed row in this device.
-      let count=0,bytes=0;
-      for(const [,,size] of entries){
-        if(count===100||bytes+size>1048576)break;
-        count++;bytes+=size;
+      if(!auth.isLoggedIn()||!auth._ownerOK(true)||auth._leaving)return;
+      const c=context();
+      if(localStorage.getItem(KB_OWNER)===c.account)wakeArchive(c);
+    }catch{} // Storage/session checks also run on the next foreground sync.
+  }
+  window.addEventListener('online',resumeArchive);
+  window.addEventListener('pageshow',resumeArchive);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeArchive()});
+  async function sendArchive(c){
+    if(!c.current()||!navigator.onLine||document.hidden)return;
+    const pending=(await list(c.scope+'conflict/')).filter(row=>row.queued);
+    if(!pending.length)return;
+    const encoder=new TextEncoder();
+    const limit=1048576;
+    // A single oversized original stays readable on this device. Never
+    // truncate it, or block a smaller item behind it.
+    const entries=(await archiveRows(c,pending)).map(([k,row])=>[k,row,encoder.encode(json(row)).length])
+      .filter(x=>x[2]<=limit).sort((a,b)=>a[2]-b[2]);
+    let count=0,bytes=0;
+    for(const [,,size] of entries){
+      if(count===100||bytes+size>limit)break;
+      count++;bytes+=size;
+    }
+    while(count){
+      const batch=entries.slice(0,count);
+      try{
+        const saved=await archiveCall(c,{op:'save',rows:batch.map(([,row])=>row)});
+        if(saved.ok!==true)throw Error('archive');
+      }catch(e){
+        if(e.message!=='archive_full')throw e;
+        // Existing server copies expire automatically. Avoid resubmitting
+        // a full batch on every keystroke, even with no further edits.
+        if(count===1)return 3600000;
+        const summary=await archiveCall(c,{op:'summary'});
+        if(summary.items?.length>=100)return 3600000;
+        count=Math.floor(count/2);
+        continue;
       }
-      while(count){
-        const batch=entries.slice(0,count);
-        try{
-          const saved=await archiveCall(c,{op:'save',rows:batch.map(([,row])=>row)});
-          if(saved.ok!==true)throw Error('archive');
-        }catch(e){
-          if(e.message!=='archive_full')throw e;
-          if(count===1)break;
-          count=Math.floor(count/2);
-          continue;
-        }
-        await tx(s=>{for(const [k,row] of batch){
-          const r=s.get(k);
-          r.onsuccess=()=>{if(r.result?.queued&&r.result.at===row.at)s.delete(k)};
-        }});
-        if(count===entries.length)return '';
-        break;
-      }
-      return '충돌 보관 한도에 도달했습니다. 보관함을 정리해 주세요. 미전송 원본은 기기에 보관하고 다음 동기화 때 다시 전송합니다.';
-    }catch{
-      if(!c.current())throw Error('account');
-      return '충돌 원본을 서버에 보관하지 못해 기기에 저장했습니다. 다음 동기화 때 다시 전송합니다.';
+      if(!c.current())return;
+      await tx(s=>{for(const [k,row] of batch){
+        const r=s.get(k);
+        r.onsuccess=()=>{if(r.result?.queued&&r.result.at===row.at)s.delete(k)};
+      }});
+      return count<entries.length?1000:0;
     }
   }
   async function review(){
@@ -60476,8 +60517,8 @@ const kbLedger=(()=>{
     d.className='kp-dialog kb-recovery';
     d.innerHTML='<h2>따로 보관한 기록</h2><p>두 기기에서 동시에 변경한 원본입니다. 필요한 내용을 복사할 수 있습니다.</p><section></section><form method="dialog"><button type="submit" class="kp-cancel">닫기</button></form>';
     const info=d.querySelector('p');
-    info.textContent+=' 계정당 최대 100건 · 1MiB · 보관 후 90일이 지나면 자동 삭제됩니다.';
-    if(pending.size)info.textContent+=' 전송 대기 '+pending.size+'건은 기기에 유지하며 정리 대상에서 제외됩니다.';
+    info.textContent+=' 서버에 보관한 사본은 90일 후 자동으로 정리됩니다.';
+    if(pending.size)info.textContent+=' 원본 '+pending.size+'건은 이 기기에 보관 중입니다. 앱이나 사이트 데이터를 지우면 사라질 수 있습니다.';
     if(entries.length>pending.size)info.textContent+=' 이전 버전에서 이 기기에 보관한 원본은 직접 삭제할 때까지 유지됩니다.';
     if(!remote)info.textContent+=' 클라우드 조회 실패로 기기 기록만 표시합니다.';
     else if(remote.items.length)info.textContent+=' 첫 만료일 '+new Date(remote.items[0].expires).toLocaleDateString('ko-KR');
@@ -60498,7 +60539,7 @@ const kbLedger=(()=>{
             const r=s.get(k);
             r.onsuccess=()=>{if(!r.result?.queued)s.delete(k)};
           }});
-          d.close();display().catch(()=>{});
+          d.close();wakeArchive(c,true);display().catch(()=>{});
         }catch{erase.disabled=false;showToast('보관 기록 삭제를 확인하지 못했습니다. 다시 확인해 주세요.')}
       };
       d.querySelector('form').prepend(erase);
@@ -60537,13 +60578,12 @@ const kbLedger=(()=>{
       same(comparable(original),comparable(auth._buildSyncPayload().payload));
     const retry=(code='S502')=>{
       if(c.current()){kbAutoSync.paint('retry',code);kbAutoSync.schedule(Math.min(30000,4000*2**Math.min(failures++,5)))}
-      if(manual)showToast('기기에 보관했습니다. 다시 연결되면 자동으로 동기화합니다.');
+      if(manual&&code!=='S107')showToast('다시 연결되면 자동으로 동기화합니다.');
       return true;
     };
     function block(code,msg){
       if(c.current()){
-        kbAutoSync.paint('blocked',code);
-        if(manual)showToast(msg+' · '+code,5000);
+        kbAutoSync.paint('blocked',code,manual?msg:'');
       }
       return true;
     }
@@ -60672,8 +60712,7 @@ const kbLedger=(()=>{
       if(migration==='pending')data.meta.conflictArchive=legacy;
       const sending=!!(legacy&&migration!=='pending')||!same(comparable(data),comparable(remote));
       if(!current())return defer();
-      const warning=await preserveArchive(c);
-      if(!current())return defer();
+      resumeArchive();
       let next={at,data:remote,sum:server.sum},committed=false;
       const input=await inputOf(original);
       if(sending){
@@ -60713,7 +60752,6 @@ const kbLedger=(()=>{
       if(!current())return defer();
       if(held){
         retry('S107');
-        showToast('충돌 원본을 기기에 저장할 수 없어 기존 기록을 유지했습니다. 저장 공간을 확인해 주세요.',7500);
         return true;
       }
       if(incoming){
@@ -60734,10 +60772,7 @@ const kbLedger=(()=>{
       n11Notice.update(auth.getToken(),{});
       auth.refreshUI();
       kbAutoSync.paint('clean');
-      const notice=migration==='pending'?'이전 충돌 원본을 옮기지 못해 기존 위치에 유지했습니다.':'';
-      if(warning||notice)showToast('동기화 완료 · '+[warning,notice].filter(Boolean).join(' '),7500);
-      else if(conflicts.length||legacy?.length)showToast('동기화 완료 · 충돌 원본을 따로 보관했습니다. 90일 후 자동 삭제됩니다.',6500);
-      else if(manual)showToast(incoming||committed?'동기화 완료':'이미 최신 상태예요');
+      if(manual)showToast(incoming||committed?'동기화 완료':'이미 최신 상태예요');
       return true;
     }catch(e){
       if(!c.current())return true;
@@ -60859,16 +60894,16 @@ const kbAutoSync=(()=>{
   }
   const reasons={clean:'S000',blocked:'S110',retry:'S502',conflict:'S301',review:'S303',bookReview:'S302',legacy:'S206',paused:'S106'};
   function statusText(){
-    if(n11Notice.message())return n11Notice.message()+' · '+n11Notice.code;
-    if(diagnosis==='S105')return '동기화를 눌러 이 기기의 서재가 내 계정의 기록인지 확인해 주세요. · S105';
-    if(diagnosis==='S106')return '백업 보호 중입니다. 동기화를 눌러 두 서재를 확인해 주세요. · S106';
-    if(diagnosis==='S107')return '기기 기록을 JSON으로 내보낸 뒤 저장 공간과 다른 탭을 확인해 주세요. · S107';
-    if(diagnosis==='S205')return '서버 백업이 더 오래됐어요. 상단 동기화에서 두 서재를 비교해 주세요. · S205';
-    if(state!=='clean')return label[state]+(diagnosis?' · '+diagnosis:'');
-    if(probeFailures)return '최신 기록 확인이 지연되고 있습니다. 자동으로 다시 확인합니다. · S507';
+    if(diagnosis==='S107')return '이 기기에 저장할 수 없어요. 앱을 닫기 전에 기록을 내보내고 저장 공간을 확인해 주세요.';
+    if(n11Notice.message())return n11Notice.message();
+    if(diagnosis==='S105')return '동기화를 눌러 이 서재를 내 계정에 연결해 주세요.';
+    if(diagnosis==='S106')return '동기화를 눌러 두 서재를 확인해 주세요.';
+    if(diagnosis==='S205')return '이 기기의 기록이 더 최신이에요. 동기화에서 두 서재를 비교해 주세요.';
+    if(state!=='clean')return label[state];
+    if(probeFailures)return '연결되면 최신 기록을 다시 확인합니다.';
     return '마지막 동기화 완료';
   }
-  function paint(next,code){
+  function paint(next,code,requested=''){
     diagnosis=code||reasons[next]||'';
     if(diagnosis)kbDiag.send(n11Notice.code||diagnosis);
     if(next==='clean'){probeFailures=probeBackoff=0}
@@ -60880,7 +60915,16 @@ const kbAutoSync=(()=>{
       if(next==='clean'&&!n11Notice.message())KEEPBOOK_SYNC.markClean();
       else if(next!=='syncing')KEEPBOOK_SYNC.markDirty();
     }
-    if(['conflict','blocked','review','bookReview','legacy'].includes(next)&&notified!==next){notified=next;showToast(msg,5000,true)}
+    // Routine background activity belongs in status, not over the reader.
+    // Keep actionable choices and local write failures visible once.
+    if((diagnosis==='S107'||['conflict','blocked','review','bookReview','legacy'].includes(next))&&
+       (!n11Notice.message()||diagnosis==='S107')){
+      const issue=JSON.stringify([auth.getUser()?.id,diagnosis]);
+      if(requested||notified!==issue){
+        notified=issue;
+        showToast(diagnosis==='S107'?msg:requested||msg,5500,true);
+      }
+    }
     if(next==='clean'){notified='';retry=0;lastPrefs=preferences();kbR2.kick()}
     if(['blocked','paused','conflict','review','bookReview','legacy'].includes(next))stopCoverWait();
     return next;
