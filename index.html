@@ -36846,6 +36846,7 @@ function openTitleEdit(bookId) {
   document.getElementById('teBackdrop').classList.add('open');
   const sh = document.getElementById('teSheet');
   sh.classList.add('open');
+  sh.scrollTop = 0;
   sh.setAttribute('aria-hidden', 'false');
   lockBodyScroll();
 }
@@ -66507,13 +66508,14 @@ function openDropSheet(bookId) {
   const bd = document.getElementById('dropSheetBackdrop');
   if (bd) {
     bd.classList.add('open');
+    bd.setAttribute('aria-hidden','false');
     document.body.style.overflow = 'hidden';
   }
 }
 
 function closeDropSheet() {
   const bd = document.getElementById('dropSheetBackdrop');
-  if (bd) bd.classList.remove('open');
+  if (bd) {bd.classList.remove('open');bd.setAttribute('aria-hidden','true');}
   document.body.style.overflow = '';
 }
 
@@ -67655,6 +67657,111 @@ self.onmessage=async({data})=>{
   finally{stmt?.free();db?.close()}
 };
 
+</script>
+<style id="kb-mobile-fields">
+@media (max-width:1099px) {
+ /* Bound standalone forms even on browsers that resize the layout viewport. */
+ html body :is(#teSheet,#tmSheet,#tagEditSheet,#catEditSheet,#qnSheet.rv-mode,.qr-confirm-card,#sayuNickModal) {
+   box-sizing:border-box;
+   max-height:92vh;
+   max-height:min(92dvh,calc(100dvh - env(safe-area-inset-top,0px) - 8px));
+   overflow-y:auto;
+   overscroll-behavior-y:contain;
+   scroll-padding-block:14px;
+ }
+ #teSheet .te-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #teSheet .te-in{min-width:0;max-width:100%;box-sizing:border-box}
+ /* An overlay keyboard leaves vh/dvh unchanged. Size only the active surface. */
+ body #basSheet[data-field-fit],body [data-field-fit="sheet"], body [data-field-fit="dialog"] {
+   bottom:var(--field-gap)!important;
+   max-height:var(--field-room)!important;
+ }
+ body [data-field-fit="dialog"]{top:var(--field-top)!important}
+ body [data-field-fit="overlay"]{
+   box-sizing:border-box;
+   padding-top:calc(var(--field-top) + 6px)!important;
+   padding-bottom:var(--field-gap)!important;
+ }
+ body [data-field-fit="overlay"] > :is(.drop-sheet,.qr-confirm-card,.ct-card,.rs-card,.bde-card,.spend-sheet) {
+   max-height:var(--field-room)!important;
+ }
+ body [data-field-fit="center"]{top:var(--field-center)!important;max-height:var(--field-room)!important}
+ body #naSheet[data-field-fit] #nfTools{transform:none!important}
+}
+</style>
+<script>
+/* Keep the edited control in the visible part of the innermost scrolling pane.
+   Never pan the background document, move the selection or replace an input. */
+(()=>{
+ const mobile=matchMedia('(max-width:1099px)'),vv=window.visualViewport
+ const sheets='#teSheet,#tsSheet,#tmSheet,#pcSheet,#acqSheet,#qnSheet,#blkSheet,#tagEditSheet,#catEditSheet,#basSheet,#bdSheet,#libSearchSheet,#noteBookSheet,#naSheet,#sayuPostView,.gra-sheet,.grp-sheet'
+ const overlays='#qrConfirmBackdrop,#dropSheetBackdrop,#spendBackdrop,#ctModal,#rsModal,#bdeModal'
+ const surfaces=sheets+','+overlays+',#sayuNickModal,dialog[open]'
+ let fitted=null,frame=0,settled=0
+ function clear(){
+   if(!fitted)return
+   fitted.removeAttribute('data-field-fit')
+   for(const key of ['gap','top','center','room'])fitted.style.removeProperty('--field-'+key)
+   fitted=null
+ }
+ function align(field,panel,top,bottom){
+   for(let pane=field.parentElement;pane;pane=pane.parentElement){
+     if(pane.scrollHeight>pane.clientHeight+1&&/^(auto|scroll)$/.test(getComputedStyle(pane).overflowY)){
+       const box=pane.getBoundingClientRect(),r=field.getBoundingClientRect()
+       const start=Math.max(top,box.top+pane.clientTop),end=Math.min(bottom,box.top+pane.clientTop+pane.clientHeight)
+       const space=end-start
+       if(space>0){
+         const pad=Math.min(14,Math.max(0,(space-r.height)/2))
+         let delta=0
+         if(r.height>space){
+           // Keep native caret scrolling in long text. Only recover a lost field.
+           if(r.top>end-44)delta=r.top-start-8
+           else if(r.bottom<start+44)delta=r.bottom-end+8
+         }else if(r.top<start+pad)delta=r.top-start-pad
+         else if(r.bottom>end-pad)delta=r.bottom-end+pad
+         if(Math.abs(delta)>.75)pane.scrollBy({top:delta,behavior:'instant'})
+       }
+     }
+     if(pane===panel)break
+   }
+ }
+ function fit(){
+   frame=0
+   const field=document.activeElement
+   if(!mobile.matches||(vv&&Math.abs(vv.scale-1)>.03))return clear()
+   const panel=field?.matches('textarea,input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button],[type=hidden],[type=submit],[type=color],[type=date],[type=time],[readonly])')&&field.closest(surfaces)
+   const h=vv?.height||innerHeight,y=Math.max(0,vv?.offsetTop||0)
+   const gap=Math.max(0,innerHeight-y-h)
+   if(!panel||panel.closest('[aria-hidden="true"],[inert]')){
+     if(!fitted||!fitted.isConnected||innerHeight-h<80||fitted.closest('[aria-hidden="true"],[inert]'))clear()
+     return
+   }
+   if(panel!==fitted||innerHeight-h<80)clear()
+   if(innerHeight-h>=80){
+     const kind=panel.matches(overlays)?'overlay':panel.id==='sayuNickModal'?'center':panel.matches('dialog')?'dialog':'sheet'
+     fitted=panel
+     if(panel.dataset.fieldFit!==kind)panel.dataset.fieldFit=kind
+     for(const [key,val] of Object.entries({top:y,gap,room:Math.max(1,h-12),center:y+h/2})){
+       panel.style.setProperty('--field-'+key,Math.floor(val)+'px')
+     }
+   }
+   align(field,panel,y,y+h)
+ }
+ function queue(){
+   if(!mobile.matches&&!fitted)return
+   if(!frame)frame=requestAnimationFrame(fit)
+ }
+ function changed(){
+   queue()
+   clearTimeout(settled)
+   settled=setTimeout(queue,160)
+ }
+ for(const event of ['focusin','focusout'])document.addEventListener(event,changed,true)
+ window.addEventListener('resize',changed,{passive:true})
+ vv?.addEventListener('resize',changed,{passive:true})
+ vv?.addEventListener('scroll',queue,{passive:true})
+ window.addEventListener('pagehide',clear)
+})()
 </script>
 </body>
 </html>
