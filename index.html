@@ -5071,6 +5071,11 @@ body[data-note-font="sans"] .note-body { font-family: inherit; letter-spacing: -
 body[data-note-font="hand"] .note-body { font-family: 'Nanum Pen Script', 'Noto Serif KR', cursive; font-size: 19px; line-height: 1.55; }
 body[data-note-font="melody"] .note-body { font-family: 'Hi Melody', 'Noto Serif KR', cursive; font-size: 17px; line-height: 1.6; }
 body[data-note-font="gamja"] .note-body { font-family: 'Gamja Flower', 'Noto Serif KR', cursive; font-size: 17px; line-height: 1.6; }
+@font-face { font-family: "Gowun Dodum"; src: url("/gowun-dodum-v1.woff2") format("woff2"); font-display: swap; }
+html body[data-note-font="dodum"] .note-card:is(.quote,.review,.thought) .note-body,
+body[data-note-font="dodum"] :is(.note-thought-add, .bdn-review-body, #noteDaily .nd-body, #naBody, #naThought) {
+  font-family: "Gowun Dodum", sans-serif;
+}
 body[data-note-font="yeonsung"] .note-body { font-family: 'Yeon Sung', 'Noto Serif KR', cursive; font-size: 17px; line-height: 1.6; }
 .note-body {
   font-family: 'Noto Serif KR', Georgia, serif;
@@ -27707,7 +27712,7 @@ window.addEventListener('storage',e=>{
 // Missing fields preserve local choices. Null explicitly restores an unset preference.
 const kbUiFields = {
   theme: ['read.theme', '', v=>THEMES.some(t=>t.id===v)],
-  noteFont: ['read.noteFont', null, v=>v===null || ['serif','sans','hand','melody','gamja','yeonsung'].includes(v)],
+  noteFont: ['read.noteFont', null, v=>v===null || ['serif','sans','hand','melody','gamja','yeonsung','dodum'].includes(v)],
   avatar: ['read.selectedAvatar.v1', null, v=>v===null || AVATARS.some(a=>a.id===v)],
   keepBackground: ['read.sayu.bgTheme', 'lavender', v=>KEEP_BG_THEMES.some(t=>t.id===v)],
   timerButton: ['read.bcTimerBtn', null, v=>v===null || v==='hide'],
@@ -55943,9 +55948,9 @@ function scheduleNextNotif() {
   // v2.2.x — 노트 서체 (유저 제안): serif(기본·명조) / sans(고딕) / hand(손글씨·웹폰트)
   (function wireNoteFont() {
     const KEY = 'read.noteFont';
-    const LABEL = { serif: '명조', sans: '고딕', hand: '손글씨 펜', melody: '하이멜로디', gamja: '감자꽃', yeonsung: '연성' };
+    const LABEL = { serif: '명조', sans: '고딕', hand: '손글씨 펜', melody: '하이멜로디', gamja: '감자꽃', yeonsung: '연성', dodum: '고운돋움' };
     const GFONT = { hand: 'Nanum+Pen+Script', melody: 'Hi+Melody', gamja: 'Gamja+Flower', yeonsung: 'Yeon+Sung' };
-    const ORDER = ['serif', 'sans', 'hand', 'melody', 'gamja', 'yeonsung'];
+    const ORDER = ['serif', 'sans', 'hand', 'melody', 'gamja', 'yeonsung', 'dodum'];
     function ensureWebFont(v) {
       const fam = GFONT[v];
       if (!fam || document.getElementById('nfFont_' + v)) return;
