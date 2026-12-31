@@ -40577,44 +40577,53 @@ function renderMonthStrip() {
     }).join('');
   }
 
-  function renderHeatmap(dayOfWeekPages) {
-    const max = Math.max(...dayOfWeekPages, 1);
-    let peakDow = 0;
-    dayOfWeekPages.forEach((v, i) => { if (v > dayOfWeekPages[peakDow]) peakDow = i; });
-
-    // 주말/평일 평균
-    let wkdaySum = 0, wkdayCount = 0, wkndSum = 0, wkndCount = 0;
-    dayOfWeekPages.forEach((v, i) => {
-      if (i === 0 || i === 6) { wkndSum += v; wkndCount++; }
-      else { wkdaySum += v; wkdayCount++; }
-    });
-    const wkdayAvg = wkdayCount ? Math.round(wkdaySum / wkdayCount) : 0;
-    const wkndAvg = wkndCount ? Math.round(wkndSum / wkndCount) : 0;
-
+  // 요일별 하루 평균. 날짜 문자열을 현지 달력과 대조해 자정의 시차와 미래 기록을 제외한다.
+  function renderHeatmap(year, month, sessions, today = new Date()) {
+    const start = new Date(year, month ?? 0, 1, 12);
+    const end = new Date(year, month == null ? 12 : month + 1, 1, 12);
+    const until = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12);
+    const days = Array(7).fill(0), pages = Array(7).fill(0), dates = new Map();
+    for (let d = start; d < end && d <= until; d.setDate(d.getDate() + 1)) {
+      const i = d.getDay();
+      days[i]++;
+      dates.set([year, String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'), i);
+    }
+    for (const s of sessions) {
+      const i = dates.get(s.date);
+      if (i !== undefined) pages[i] += s.pages;
+    }
+    const average = indices => {
+      const count = indices.reduce((n, i) => n + days[i], 0);
+      return count ? indices.reduce((n, i) => n + pages[i], 0) / count : null;
+    };
+    const values = days.map((_, i) => average([i]));
+    const max = Math.max(...values);
+    if (!(max > 0)) return '';
+    const leaders = [];
     const lv = (v) => {
-      if (v === 0) return 0;
+      if (!v) return 0;
       const r = v / max;
       if (r < 0.25) return 1;
       if (r < 0.5)  return 2;
       if (r < 0.75) return 3;
       return 4;
     };
-    // v2.4 커버 무드 — 숫자 칩: 농도가 양, 최고 요일만 워시색. 1만 이상은 '1.4만' 축약(5자리 넘침 방지)
-    const fmtP = (n) => n >= 10000 ? (Math.round(n / 1000) / 10) + '만' : n.toLocaleString();
-    const chips = dayOfWeekPages.map((v, i) => {
+    const fmtP = v => v == null ? '—' : v > 0 && v < 0.5 ? '&lt;1' :
+      v >= 10000 ? (Math.round(v / 1000) / 10) + '만' : Math.round(v).toLocaleString('ko-KR');
+    const chips = values.map((v, i) => {
       const level = lv(v);
-      const isPeak = i === peakDow && v > 0;
+      const isPeak = v === max;
+      if (isPeak) leaders.push(DOW_LABELS[i] + '요일');
       return `<div class="mr-dow${isPeak ? ' top' : (level > 0 ? ' lv' + level : '')}"><span>${DOW_LABELS[i]}</span><b>${fmtP(v)}</b></div>`;
     }).join('');
 
-    const peakLabel = DOW_LABELS[peakDow];
-    const totalActive = dayOfWeekPages.reduce((a, b) => a + b, 0);
-    const summary = totalActive > 0
-      ? `<b>${peakLabel}요일</b>이 가장 활발 · 평일 평균 ${fmtP(wkdayAvg)}p · 주말 평균 ${fmtP(wkndAvg)}p`
-      : '';
-
-    return `<div class="mr-dow-wrap">${chips}</div>
-      ${summary ? `<div class="mr-dow-cap">${summary}</div>` : ''}`;
+    const peak = leaders.length === 7 ? '모든 요일의 평균이 같아요' :
+      leaders.join(' · ') + (leaders.length > 1 ? ' 공동 1위' : ' 1위');
+    const unit = v => v == null ? '—' : fmtP(v) + '쪽';
+    const summary = `<b>${peak}</b> · 평일 ${unit(average([1,2,3,4,5]))} · 주말 ${unit(average([0,6]))}`;
+    return `<div class="mr-sect-lbl">요일별 하루 평균 (쪽)</div>
+      <div class="mr-dow-wrap">${chips}</div>
+      <div class="mr-dow-cap">${summary}</div>`;
   }
 
   function renderHighlight(topSession) {
@@ -40763,7 +40772,7 @@ function renderMonthStrip() {
     }
     let heatSection = '';
     if (m.totalSessionCount > 0) {
-      heatSection = `<div class="mr-sect-lbl">요일 리듬</div>${renderHeatmap(data.dayOfWeekPages)}`;
+      heatSection = renderHeatmap(year, month, data.sessions);
     }
 
     // v2.4 커버 무드 — 하이라이트 4종 선별 카드
@@ -40995,6 +41004,7 @@ function renderMonthStrip() {
     const bookPages = doneBooks.reduce((a, b) => a + (Number(b.pages) || 0), 0);
     return {
       year, doneBooks, monthlyDone, formatPages, dayOfWeekPages, bestMonth, fastest, thickest, bookPages,
+      sessions: months.flatMap(x => x.sessions),
       topGenres: _mrGenresOf(doneBooks),
       topAuthor: _mrTopAuthor(doneBooks),
       avgRating: _mrAvgRating(doneBooks),
@@ -41039,7 +41049,7 @@ function renderMonthStrip() {
     let genreSection = '';
     if (data.topGenres.length >= 1) genreSection = `<div class="mr-sect-lbl">장르</div>${renderGenreBars(data.topGenres)}`;
     let heatSection = '';
-    if (m.totalSessionCount > 0) heatSection = `<div class="mr-sect-lbl">요일 리듬</div>${renderHeatmap(data.dayOfWeekPages)}`;
+    if (m.totalSessionCount > 0) heatSection = renderHeatmap(year, null, data.sessions);
 
     const recs = [];
     if (data.bestMonth) recs.push(['가장 많이 읽은 달', `${data.bestMonth.month + 1}월 · ${data.bestMonth.count}권`]);
