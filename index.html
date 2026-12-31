@@ -24439,8 +24439,41 @@ body.sayu-active #pane-sayu{ background:transparent; }
   <!-- ═══════════ [TAB 3] 목표 ═══════════ -->
 <style id="goalTilesCss">
 #collectionWall158::backdrop{background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-#kbWallEntry{display:flex;align-items:center;gap:10px;width:100%;border-radius:16px;min-height:53px;font:inherit;font-weight:700;color:var(--c-text,inherit);background:var(--c-surface,#fff);border:1px solid var(--c-border,#e8e4da);padding:12px 17px;margin:14px 0;cursor:pointer}
-html[data-theme=midnight] #kbWallEntry{color:#fff;background:#222a35;border-color:#374151}
+#kbWallEntry{
+ --wc-ink:var(--c-text);--wc-sub:var(--c-text-2);--wc-book:var(--c-terra-500);--wc-empty:var(--c-border);
+ display:flex;align-items:center;gap:clamp(14px,4.5vw,22px);width:100%;min-height:104px;padding:13px 16px;margin:14px 0;
+ border:1px solid var(--c-border);border-radius:16px;cursor:pointer;font:inherit;letter-spacing:-.025em;
+ color:var(--wc-ink);text-align:left;background:var(--c-surface);
+ background-image:radial-gradient(ellipse 130px 95px at 60px bottom,var(--c-surface-2),transparent);
+ -webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums
+}
+#kbWallEntry .wc-fan{position:relative;flex:0 0 clamp(80px,26vw,113px);height:74px;display:grid;place-items:center;transform:translateY(-1px)}
+#kbWallEntry .wc-fan>span{position:absolute;width:49%;height:96%;transform-origin:50% 92%;display:flex;align-items:center;justify-content:center}
+#kbWallEntry .wc-fan>span:first-child{transform:translateX(-42%) rotate(-12deg) scale(.88)}
+#kbWallEntry .wc-fan>span:last-child{transform:translateX(42%) rotate(12deg) scale(.88)}
+#kbWallEntry .wc-fan>span:nth-child(2){z-index:1;transform:translateY(-3px)}
+#kbWallEntry .wc-fan img{display:block;max-height:100%;max-width:100%;width:auto;height:auto;object-fit:contain;border-radius:1px 3px 3px 1px;box-shadow:0 5px 10px #15110d2e,0 1px 2px #15110d26}
+#kbWallEntry .wc-fan>span:empty{background:linear-gradient(90deg,#0002,transparent 10%),linear-gradient(transparent 13%,#f9e5b1 13% 15%,transparent 15% 81%,#f9e5b1 81% 83%,transparent 83%),var(--c-terra-500);border-radius:1px 4px 4px 1px;box-shadow:0 4px 9px #14252236}
+#kbWallEntry .wc-fan>span:empty:first-child{background-color:var(--c-terra-400)}
+#kbWallEntry .wc-fan>span:empty:last-child{background-color:var(--c-terra-700)}
+#kbWallEntry .wc-copy{flex:1;min-width:0;display:grid;gap:7px;line-height:1.35}
+#kbWallEntry .wc-title,#kbWallEntry .wc-data,#kbWallEntry .wc-meter{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#kbWallEntry .wc-title{font-weight:700;font-size:16px;letter-spacing:-.04em}
+#kbWallEntry .wc-data{font-size:13px;color:var(--wc-sub);font-weight:500;flex-wrap:wrap;row-gap:1px;word-break:keep-all}
+#kbWallEntry .wc-value{white-space:nowrap}
+#kbWallEntry .wc-value b{font-size:17px;color:var(--wc-ink);font-weight:700}
+#kbWallEntry .wc-meter{font-size:12px;gap:10px;color:var(--wc-ink);font-weight:650}
+#kbWallEntry .wc-meter[hidden]{display:none}
+#kbWallEntry .wc-spines{flex:1;height:15px;display:flex;align-items:flex-end;gap:2px}
+#kbWallEntry .wc-spines i{flex:1;background:var(--wc-empty);border-radius:1px}
+#kbWallEntry .wc-spines i.on{background:var(--wc-book)}
+#kbWallEntry .wc-spines i.on:nth-child(4n+1){background:var(--c-terra-400)}
+@media(max-width:355px){#kbWallEntry{padding:13px 14px;gap:12px}#kbWallEntry .wc-fan{flex-basis:74px;height:63px}#kbWallEntry .wc-data{font-size:12px}}
+@media(prefers-reduced-motion:no-preference){
+ #kbWallEntry .wc-fan>span{transition:transform .23s ease-out}
+ #kbWallEntry:active .wc-fan>span:first-child{transform:translateX(-47%) rotate(-18deg) scale(.91)}
+ #kbWallEntry:active .wc-fan>span:last-child{transform:translateX(47%) rotate(18deg) scale(.91)}
+}
 
 .br-panel{background:var(--c-surface-2);border-radius:16px;padding:14px;margin-bottom:14px}
 .br-head{display:flex;align-items:center;margin-bottom:12px}
@@ -24480,7 +24513,14 @@ html[data-theme=midnight] #kbWallEntry{color:#fff;background:#222a35;border-colo
 .gt-info .ic{width:14px;height:14px}
 </style>
   <section class="pane" id="pane-goals">
-    <button id="kbWallEntry" type="button" onclick="kbCollections.open()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 4h5v16H3zM8 6h5v14H8zM13 6l4-1 4 14-4 1zM4 15h3"/></svg>전집 도장깨기<svg style="margin-left:auto" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button id="kbWallEntry" type="button" onclick="kbCollections.open()">
+ <span class="wc-fan" aria-hidden="true"><span></span><span></span><span></span></span>
+ <span class="wc-copy">
+  <span class="wc-title">전집 도장깨기<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>
+  <span class="wc-data"><span class="wc-name">전집 둘러보기</span><span class="wc-value"></span></span>
+  <span class="wc-meter" hidden><span class="wc-spines" aria-hidden="true"></span><span class="wc-pct"></span></span>
+ </span>
+</button>
 
     <!-- 목표 타일 그리드 (v1.x — annual-hero 대체) -->
     <!-- Book records 패널 (목표 타일 그리드) -->
@@ -27785,18 +27825,21 @@ const kbCollections=(()=>{
    }
  }
  let loading
- async function open(){
+ async function load(){
    if(!loading)loading=new Promise((ok,fail)=>{
      const s=document.createElement('script')
-     s.src='/static151/collections-fc5fd7a97d179313.js'
+     s.src='/static151/collections-35d21bd7ea55896d.js'
      s.onload=()=>window.kbWall158?ok():fail()
      s.onerror=()=>{s.remove();fail()}
      document.head.append(s)
    })
-   try{await loading}catch{loading=null;showToast('전집을 불러오지 못했어요. 연결을 확인하고 다시 눌러 주세요.');return}
+   try{await loading;return true}catch{loading=null;return false}
+ }
+ async function open(){
+   if(!await load()){showToast('전집을 불러오지 못했어요. 연결을 확인하고 다시 눌러 주세요.');return}
    window.kbWall158()
  }
- return {open,records,visit,read,valid,merge,edit}
+ return {open,load,records,visit,read,valid,merge,edit}
 })()
 
 const kbUiFields = {
@@ -32934,6 +32977,7 @@ function switchTab(nextIdx, opts = {}) {
     return;
   }
   currentTabIdx = nextIdx;
+  if(TAB_ORDER[nextIdx]==='goals')refreshWallEntry166();
   if (typeof _kbTabSwitched === 'function') { try { _kbTabSwitched(nextIdx); } catch (e) {} }
   _closeOverlaysForNav();
   if (typeof window._libExitEdit === 'function') { try { window._libExitEdit(); } catch(e){} }
@@ -51890,7 +51934,47 @@ function extendLifeBookStages(current) {
   }));
 }
 
+// Read only the existing wall preview. Never load the catalog on other tabs.
+async function refreshWallEntry166(){
+  const visible=()=>TAB_ORDER[currentTabIdx]==='goals'&&!document.hidden;
+  if(!visible())return;
+  const card=document.getElementById('kbWallEntry');
+  if(!card)return;
+  const find=sel=>card.querySelector(sel),fan=find('.wc-fan'),meter=find('.wc-meter');
+  if(!window.kbWall158&&(!await kbCollections.load()||!visible()))return;
+  const {count,total,picks,name}=window.kbWall158.preview();
+  const key=[name,count,total,...picks.map(b=>b.key)].join('|');
+  if(card.dataset.preview===key)return;
+  card.dataset.preview=key;
+  find('.wc-name').textContent=total?name:'도전할 전집 고르기';
+  find('.wc-value').innerHTML=total?'<b>'+count+'</b> / '+total+'권':'';
+  meter.hidden=!total;
+  if(!total){find('.wc-pct').textContent='';find('.wc-spines').replaceChildren()}
+  else{
+    const pct=count/total*100;
+    find('.wc-pct').textContent=count===total?'완주':pct>0&&pct<1?'<1%':Math.floor(pct*10)/10+'%';
+    const heights=[71,92,80,100,83,65,93,74,85,100,75,90];
+    const n=Math.min(28,total),lit=count===total?n:count?Math.min(n-1,Math.max(1,Math.round(n*count/total))):0;
+    find('.wc-spines').innerHTML=Array.from({length:n},(_,i)=>'<i class="'+(i<lit?'on':'')+'" style="height:'+heights[i%heights.length]+'%"></i>').join('');
+  }
+  // Show the first finished cover in front of the other two.
+  [picks[1],picks[0],picks[2]].forEach((book,i)=>{
+    const slot=fan.children[i];
+    if(!book){slot.replaceChildren();return}
+    if(slot.firstChild?.src===book.cover)return;
+    const img=new Image();
+    img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';
+    img.onerror=()=>{img.remove();delete card.dataset.preview};
+    img.src=book.cover;
+    slot.replaceChildren(img);
+  });
+}
+document.addEventListener('close',e=>{if(e.target.id==='collectionWall158')refreshWallEntry166()},true);
+document.addEventListener('visibilitychange',refreshWallEntry166);
+window.addEventListener('online',refreshWallEntry166);
+
 function renderGoalsPane() {
+  refreshWallEntry166();
   const pane = document.getElementById('pane-goals');
   if (!pane) return;
   const goals = getGoals();
