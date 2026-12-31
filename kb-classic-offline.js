@@ -2,7 +2,7 @@
 // Network first, public application shell only. No API, OAuth, queries or personal images.
 const origin='https://keepbook.co.kr';
 const root=origin+'/';
-const marker='<meta name="keepbook-release" content="classic-12.1-sync67">';
+const marker='<meta name="keepbook-release" content="classic-12.1-sync68">';
 const cacheName='keepbook-classic-public-v2';
 const publicOnly={credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'};
 async function storePage(response){

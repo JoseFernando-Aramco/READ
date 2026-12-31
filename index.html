@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="keepbook-shell" content="classic-12.1">
-<meta name="keepbook-release" content="classic-12.1-sync67">
+<meta name="keepbook-release" content="classic-12.1-sync68">
 <script>
 /* v4.0 — 장르 아트 책등 엔진 (KBArtSpine v2: 18장르×판화4×종이3=216, 수동 태그 우선) */
 // KEEPBOOK · only mount in a dedicated, sized spine artwork slot.
@@ -30205,10 +30205,41 @@ const kbS205=(()=>{
     }
     return false;
   }
+  // Older snapshots can carry a device's IndexedDB pointer. It is neither
+  // an image nor a portable identifier. Never dereference a peer's pointer.
+  // Keep the exact snapshot for recovery and revision checks. Only use
+  // the portable view for reviewing differences and forming the new version.
+  function reviewSource(source){
+    if(!source?.books?.length||!Array.isArray(source.notes)||!kbValidateBackup(source,true))
+      return {error:['S203','서버의 책 또는 노트 형식을 확인하지 못했습니다. 기기 기록을 JSON으로 보관하고 문의해 주세요.']};
+    const books=[];
+    let changed=false;
+    for(const b of source.books){
+      if(_isDemoBook(b))return {error:['S203','샘플과 구분할 수 없는 책이 있습니다. 양쪽 기록을 유지합니다. JSON으로 보관하고 문의해 주세요.']};
+      const portable=kbCloudBook(b);
+      if(equal(portable,b)){books.push(b);continue}
+      // Do not discard embedded bytes, unfamiliar fields or unverified attachment IDs.
+      const pointer=v=>typeof v==='string'&&/^\s*(?:idb|blob|file|content):/i.test(v);
+      const absent=v=>v==null||v===''||v===false;
+      const safe=Object.keys(b).every(k=>{
+        if(Object.hasOwn(portable,k)&&equal(b[k],portable[k]))return true;
+        const v=b[k];
+        if(absent(v))return true;
+        if(['_coverRef','coverUrl','cover','manualCover','thumbnail','sideCover','image','imageUrl'].includes(k))return pointer(v);
+        if(k==='coverLocal'||k==='kbCoverHold')return v===true;
+        if(k==='kbCoverPin')return v===b.kbCoverHash&&typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+        if(k==='kbPublicCoverUrl')return v===portable.coverUrl&&typeof v==='string'&&/^https?:\/\//i.test(v);
+        return false;
+      });
+      if(!safe)return {error:['S407','서버에 원본 확인이 필요한 첨부 표지가 있어요. 기록을 JSON으로 보관하고 문의해 주세요.']};
+      books.push(portable);changed=true;
+    }
+    return {data:changed?{...source,books}:source};
+  }
   async function run(server,ctx,resume=false,issue=''){
     const linking=issue==='S105'&&!ctx.owner;
     const protectedReview=issue==='S106'&&ctx.held;
-    const a=READ_AUTH,{session,rev,base,last,epoch}=ctx,at=server.updatedAt,data=server.data;
+    const a=READ_AUTH,{session,rev,base,last,epoch}=ctx,at=server.updatedAt,source=server.data;
     const unchanged=()=>kbDiag.current(session)&&!kbSessionChanged&&!a._leaving&&a._ownerOK(true)&&
       (linking?ctx.owner:session.id)===localStorage.getItem(KB_OWNER)&&(a.getUser()?.kbEpoch??0)===epoch&&rev===kbSafety.revision&&
       base===a._getBaseUpdatedAt()&&last===a._getLastSyncHash()&&!kbFileReview&&!TIMER.bookId&&!kbR2.busy&&
@@ -30230,8 +30261,10 @@ const kbS205=(()=>{
     if(!safe(server)||!eligible)return stop(server.readOnly?'S209':server.mirrorPending?'S208':'S201','서버 상태를 확인할 수 없습니다.');
     if(!resume&&!linking&&!protectedReview&&kbCloudGuard.held())return stop('S106','백업 보호가 켜져 있어 서재를 변경하지 않았습니다.');
     if(!unchanged()||!kbSafety.syncable(true)||kbReplacing)return stop('S107','기기 저장 상태와 타이머를 확인한 뒤 다시 시도해 주세요.');
-    if(!data?.books?.length||!Array.isArray(data.notes)||!kbValidateBackup(data,true)||
-       data.books.some(b=>!equal(kbCloudBook(b),b)||_isDemoBook(b)))return stop('S203','서버 기록이 불완전해 비교하지 않았습니다.');
+    const {data,error}=reviewSource(source);
+    if(error)return stop(...error);
+    // A repaired snapshot must go through review, even for a restored device.
+    if(data!==source&&resume){resume=false;issue='S106'}
     const snapshot=()=>copy(a._buildSyncPayload().payload);
     const local=snapshot();
     if(!local.books.length||local.books.length!==BOOKS.length||local.notes.length!==NOTES.length||!kbValidateBackup(local,true))
@@ -30253,9 +30286,9 @@ const kbS205=(()=>{
         return;
       }
       if(!ready())return changed();
-      if(original===stable(data)&&!ctx.held){
+      if(data===source&&original===stable(data)&&!ctx.held){
         const check=await pull();
-        if(!ready()||!safe(check)||check.updatedAt!==at||!equal(check.data,data))return changed();
+        if(!ready()||!safe(check)||check.updatedAt!==at||!equal(check.data,source))return changed();
         const hash=a._hashPayload(local);
         if(!hash)return stop('S101','기기 기록을 확인하지 못했습니다.');
         try{
@@ -30316,12 +30349,13 @@ const kbS205=(()=>{
     if(/data:image\/[^"\s,]+;base64,[a-z0-9+/]{16}/i.test(body))return stop('S109','첨부 이미지가 남아 있어 전송하지 않았습니다.');
     let protectedCopy;
     showToast('두 서재의 복구본을 저장하고 있습니다.',3500);
-    try{protectedCopy=await kbRecovery.preservePair(local,data,ready,linking?session.id:null,merged)}
+    try{protectedCopy=await kbRecovery.preservePair(local,source,ready,linking?session.id:null,merged)}
     catch(e){return stop(...kbRecovery.copyIssue(e))}
     if(!ready())return changed();
+    if(!protectedCopy||protectedCopy.warning)return stop('S114','두 원본의 보관을 확인하지 못해 저장을 멈췄습니다.');
     const fresh=await pull();
     if(!safe(fresh))return stop(fresh?.readOnly?'S209':fresh?.mirrorPending?'S208':'S502','서버 백업을 다시 확인하지 못했습니다.');
-    if(!ready()||fresh.updatedAt!==at||!equal(fresh.data,data))return changed();
+    if(!ready()||fresh.updatedAt!==at||!equal(fresh.data,source))return changed();
     // Compare-and-swap against the reviewed server revision, never force or reset the device base.
     let sent=false;
     const unconfirmed=()=>{
@@ -30360,7 +30394,7 @@ const kbS205=(()=>{
         }
       }else{
         const applied=await kbReplace(merged,{auto:true,id:session.id,updatedAt:saved.updatedAt,check:current,protectedCopy});
-        if(!applied.ok||a._getBaseUpdatedAt()!==saved.updatedAt)return unconfirmed();
+        if(!applied.ok||kbCloudGuard.held()||a._getBaseUpdatedAt()!==saved.updatedAt)return unconfirmed();
         if(linking)return confirmLink(saved.updatedAt);
       }
     }catch(e){if(sent)return unconfirmed();throw e}
@@ -31114,7 +31148,7 @@ function closeLtModal(){quoteLens.close()}
 (function _initAuth() {
   const init = () => {
     if(location.origin==='https://keepbook.co.kr'&&'serviceWorker' in navigator){
-      const installShell=()=>navigator.serviceWorker.register('/kb-classic-offline.js?v=sync67',{scope:'/',updateViaCache:'none'}).catch(()=>{});
+      const installShell=()=>navigator.serviceWorker.register('/kb-classic-offline.js?v=sync68',{scope:'/',updateViaCache:'none'}).catch(()=>{});
       if(navigator.onLine)installShell();
       window.addEventListener('online',installShell,{once:true});
     }
