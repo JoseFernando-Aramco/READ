@@ -24438,6 +24438,10 @@ body.sayu-active #pane-sayu{ background:transparent; }
 
   <!-- ═══════════ [TAB 3] 목표 ═══════════ -->
 <style id="goalTilesCss">
+#collectionWall158::backdrop{background:transparent!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#kbWallEntry{display:flex;align-items:center;gap:10px;width:100%;border-radius:16px;min-height:53px;font:inherit;font-weight:700;color:var(--c-text,inherit);background:var(--c-surface,#fff);border:1px solid var(--c-border,#e8e4da);padding:12px 17px;margin:14px 0;cursor:pointer}
+html[data-theme=midnight] #kbWallEntry{color:#fff;background:#222a35;border-color:#374151}
+
 .br-panel{background:var(--c-surface-2);border-radius:16px;padding:14px;margin-bottom:14px}
 .br-head{display:flex;align-items:center;margin-bottom:12px}
 .br-title{font-size:15px;font-weight:600;color:var(--c-text)}
@@ -24476,6 +24480,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
 .gt-info .ic{width:14px;height:14px}
 </style>
   <section class="pane" id="pane-goals">
+    <button id="kbWallEntry" type="button" onclick="kbCollections.open()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 4h5v16H3zM8 6h5v14H8zM13 6l4-1 4 14-4 1zM4 15h3"/></svg>전집 도장깨기<svg style="margin-left:auto" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg></button>
 
     <!-- 목표 타일 그리드 (v1.x — annual-hero 대체) -->
     <!-- Book records 패널 (목표 타일 그리드) -->
@@ -27727,7 +27732,75 @@ window.addEventListener('storage',e=>{
 });
 // UI backup v1. Keys are defined here, never supplied by the file.
 // Missing fields preserve local choices. Null explicitly restores an unset preference.
+// Only two explicit choices travel with the library. ISBN matches never leave memory.
+const kbCollections=(()=>{
+ const key='collectionWall.v1'
+ const unique=(v,re)=>Array.isArray(v)&&new Set(v).size===v.length&&v.every(x=>typeof x==='string'&&re.test(x))
+ const valid=v=>!!v&&unique(v.selected,/^[a-z][a-z0-9_-]{0,50}$/)&&unique(v.manual,/^[a-z][a-z0-9_-]{0,50}:[1-9]\d{0,7}$/)
+ const read=()=>STORE.get(key,{selected:[],manual:[]})
+ function merge(base,left,right){
+   if(!valid(left))return valid(right)?right:base
+   if(!valid(right))return left
+   const out={}
+   for(const k of ['selected','manual']){
+     const b=new Set(base?.[k]),l=new Set(left[k]),r=new Set(right[k])
+     out[k]=[...new Set([...l,...r])].filter(x=>b.has(x)?l.has(x)&&r.has(x):true).sort()
+   }
+   return out
+ }
+ function edit(change){
+   try{
+     if(kbSafety.restoring||!kbSafety.check())return false
+     const raw=localStorage.getItem('read.'+key),v=raw===null?read():JSON.parse(raw)
+     if(!valid(v))return false
+     change(v)
+     if(!valid(v))return false
+     v.selected.sort();v.manual.sort()
+     if(JSON.stringify(v)===raw)return true
+     if(!STORE.set(key,v))return false
+     kbAutoSync.changed()
+     return true
+   }catch{return false}
+ }
+ function records(){
+   const map=new Map()
+   for(const b of BOOKS){
+     const isbn=shelfKey(b)
+     if(isbn&&(!map.has(isbn)||b.status==='done'))map.set(isbn,b)
+   }
+   return map
+ }
+ function visit(b){
+   const own=b.isbn&&records().get(b.isbn)
+   if(own)return openBookDetail(own.id)
+   openBookAdd()
+   if(BA.stage!=='search')return
+   if(b.isbn){
+     selectBook({isbn:b.isbn,title:b.title,author:b.author,cover:b.cover,publisher:b.publisher,format:'paper',language:'ko',itemId:b.itemId,year:b.year||'',source:'yes24',pages:0})
+   }else{
+     const input=document.getElementById('bookSearchInput')
+     input.value=b.title
+     input.dispatchEvent(new Event('input',{bubbles:true}))
+     document.getElementById('bookSearchBtn').click()
+   }
+ }
+ let loading
+ async function open(){
+   if(!loading)loading=new Promise((ok,fail)=>{
+     const s=document.createElement('script')
+     s.src='/static151/collections-e9e79d573a420913.js'
+     s.onload=()=>window.kbWall158?ok():fail()
+     s.onerror=()=>{s.remove();fail()}
+     document.head.append(s)
+   })
+   try{await loading}catch{loading=null;showToast('전집을 불러오지 못했어요. 연결을 확인하고 다시 눌러 주세요.');return}
+   window.kbWall158()
+ }
+ return {open,records,visit,read,valid,merge,edit}
+})()
+
 const kbUiFields = {
+  collectionWall:['read.collectionWall.v1',undefined,kbCollections.valid,true],
   theme: ['read.theme', '', v=>THEMES.some(t=>t.id===v)],
   noteFont: ['read.noteFont', null, v=>v===null || ['serif','sans','hand','melody','gamja','yeonsung','dodum'].includes(v)],
   avatar: ['read.selectedAvatar.v1', null, v=>v===null || AVATARS.some(a=>a.id===v)],
@@ -28689,6 +28762,8 @@ async function kbReplace(data,cloud,stillCurrent=null){
       if(data[field]!==undefined)entries.push([key,data[field]]);
     }
     const uiPlan=kbUiPlan(data);
+    if(!uiPlan.has('read.collectionWall.v1')&&(!cloud||cloud.history||cloud.id!==localStorage.getItem(KB_OWNER)))
+      uiPlan.set('read.collectionWall.v1',null);
     const keys=[KB_OWNER,kbCuts.key,kbCuts.bookKey,...uiPlan.keys(),...entries.map(([k])=>'read.'+k),GOALS_KEY,SHELF_ORDER_KEY,SHELF_FRONTS_KEY,'read.auth.baseUpdatedAt','read.auth.lastSyncHash',kbSafety.marker,kbSafety.pending];
     const before=new Map(keys.map(k=>[k,localStorage.getItem(k)]));
     const priorBooks=BOOKS.slice(), priorNotes=NOTES.slice(), priorTags={...TAGS}, priorHidden=[...HIDDEN_TAGS];
@@ -60160,6 +60235,7 @@ function kbMergeLibraries(base,local,remote){
     for(const key of new Set([...Object.keys(mine),...Object.keys(theirs),...Object.keys(before)])){
       if(key==='__proto__'||key==='constructor'||key==='prototype')throw Error('invalid key');
       const a=before[key],l=mine[key],r=theirs[key];
+      if(!root&&key==='collectionWall'){out[key]=kbCollections.merge(a,l,r);continue}
       if(root && key==='meta')out[key]=l;
       else if(root && ['books','notes'].includes(key))out[key]=combine(a,l,r,key);
       else if(root && key==='uiPreferences' && a && l && r)out[key]=fields(a,l,r);
@@ -60452,6 +60528,7 @@ const kbLedger=(()=>{
     const out=Object.create(null);
     for(const k of new Set([...Object.keys(r),...Object.keys(l)])){
       if(['constructor','prototype','__proto__'].includes(k))throw Error('key');
+      if(k==='collectionWall'&&l.version===1&&r.version===1){out[k]=kbCollections.merge(a?.[k],l[k],r[k]);continue}
       const v=three(a?.[k],l[k],r[k],()=>onOverlap(k));
       if(v!==undefined)out[k]=v;
     }
