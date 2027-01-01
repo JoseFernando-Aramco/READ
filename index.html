@@ -24315,7 +24315,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
       <div class="al-top">
         <div class="al-yearpill">
           <button class="al-yearbtn" id="annualYearPrev" aria-label="이전 연도">‹</button>
-          <span class="al-yearval" id="annualYear">2026</span>
+          <span class="al-yearval" id="annualYear"></span>
           <button class="al-yearbtn" id="annualYearNext" aria-label="다음 연도">›</button>
         </div>
         <span class="al-label">ANNUAL LEDGER</span>
@@ -26772,7 +26772,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
     <div class="mr-toolbar">
       <div class="mr-month-dd">
         <button class="mr-month-dd-btn" id="mrMonthDdBtn" type="button" aria-haspopup="true" aria-expanded="false">
-          <span id="mrMonthLabel">2026년 5월</span>
+          <span id="mrMonthLabel"></span>
           <span class="arrow">▾</span>
         </button>
         <div class="mr-month-dd-list" id="mrMonthDdList" role="menu"></div>
@@ -26790,7 +26790,7 @@ body.sayu-active #pane-sayu{ background:transparent; }
     <!-- 메인 티켓 -->
     <div class="mr-ticket" id="mrTicket">
       <div class="mr-stub">
-        <div class="mr-stub-line" id="mrStubLine"><span class="mr-stub-logo" aria-label="keepbook">keepbook</span><span class="mr-stub-date" id="mrStubDate"> · MAY 2026</span></div>
+        <div class="mr-stub-line" id="mrStubLine"><span class="mr-stub-logo" aria-label="keepbook">keepbook</span><span class="mr-stub-date" id="mrStubDate"></span></div>
       </div>
       <div class="mr-body" id="mrBody">
         <!-- renderMonthReport()가 채움 -->
@@ -52110,7 +52110,7 @@ document.addEventListener('close',e=>{if(e.target.id==='collectionWall158')refre
 document.addEventListener('visibilitychange',refreshWallEntry166);
 window.addEventListener('online',refreshWallEntry166);
 
-function renderGoalsPane() {
+function renderGoalsPane({ calendarOnly = false } = {}) {
   refreshWallEntry166();
   const pane = document.getElementById('pane-goals');
   if (!pane) return;
@@ -52225,7 +52225,7 @@ function renderGoalsPane() {
   // 달성 자동 승급
   let streakTarget = goals.streak || DEFAULT_GOAL_STREAK;
   const streakAchieved = streak.current >= streakTarget && streakTarget > 0;
-  if (streakAchieved) {
+  if (streakAchieved && !calendarOnly) {
     // 다음 단계로 자동 승급
     const nextTarget = nextStreakGoal(streakTarget);
     saveGoals({ streak: nextTarget });
@@ -52286,7 +52286,7 @@ function renderGoalsPane() {
 
   // ─── 달성 transition 감지 → 폭죽 ───
   const achievedNow = done >= target && target > 0;
-  if (_goalPrevAchieved === null) {
+  if (calendarOnly || _goalPrevAchieved === null) {
     // 첫 렌더 — 기존 달성 상태면 축하하지 않고 플래그만 세움 (재진입 방지)
     _goalPrevAchieved = achievedNow;
   } else if (!_goalPrevAchieved && achievedNow) {
@@ -53150,8 +53150,28 @@ function renderAllStats() {
   try { renderGoalsPane();        } catch(e) { console.error('[goals]', e); }
 }
 
-/* 자정, 앱 복귀 및 페이지 복원 시 알림만 갱신합니다. */
-(function bindRentDateRefresh(){
+/* 기기 현지 날짜 기준으로 자정, 앱 복귀, 페이지 복원 시 갱신합니다. */
+(function bindCalendarRefresh(){
+  function refreshMonth(previous, now){
+    // 통계 연도와 월 달력은 별개입니다. 지난달까지 현재 달을 보던 달력만 이동합니다.
+    if (MONTH_CAL_VIEW.year === Number(previous.slice(0,4)) &&
+        MONTH_CAL_VIEW.month === Number(previous.slice(5,7)) - 1) {
+      MONTH_CAL_VIEW.year = now.getFullYear();
+      MONTH_CAL_VIEW.month = now.getMonth();
+    }
+    // 기존 화면의 집계만 다시 그립니다. 서재 목록, 편집기, 열린 리포트는 유지합니다.
+    const strip = document.querySelector('#libCards .month-strip');
+    const updates = [
+      () => { if (strip) strip.outerHTML = renderMonthStrip(); },
+      renderNoteSummaryHead, renderNoteDaily,
+      () => renderGoalsPane({ calendarOnly: true }), renderGoalSettingsRow,
+      renderMonthCal, renderAnnualLedger, renderMonthlyStatCard
+    ];
+    for (const update of updates) {
+      try { update(); } catch (error) { console.error('[calendar]', error); }
+    }
+  }
+
   let last = _todayStr(), timer;
   function refresh(){
     clearTimeout(timer);
@@ -53159,6 +53179,7 @@ function renderAllStats() {
     const next = new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
     timer = setTimeout(refresh, Math.max(1000,next-now+100));
     if (today === last) return;
+    const previous = last;
     last = today;
     renderRentStatCard();
     const lib = document.getElementById('libCards');
@@ -53166,6 +53187,7 @@ function renderAllStats() {
       lib.querySelector('.return-alert-bar')?.remove();
       lib.insertAdjacentHTML('afterbegin',renderReturnAlertBar());
     }
+    if (previous.slice(0,7) !== today.slice(0,7)) refreshMonth(previous, now);
   }
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
   window.addEventListener('pageshow',refresh);
