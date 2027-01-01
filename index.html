@@ -23524,33 +23524,82 @@ body:has(#kbResult[open]){overflow:hidden}
 #kbNoteChoice button.kn-option:focus-visible{outline:2px dashed var(--c-text-2);outline-offset:1px}
 </style>
 <style>
-#kbCompare205{position:fixed;inset:0;margin:auto;padding:0;border:0;border-radius:24px;width:min(94vw,500px);max-width:96vw;max-height:88vh;max-height:88dvh;background:var(--c-surface);color:var(--c-text);box-shadow:0 16px 60px #0002;text-align:left;font-size:14px;line-height:1.5;overflow:hidden;overflow-wrap:anywhere;word-break:keep-all}
+#kbCompare205{position:fixed;inset:0;margin:auto;padding:0;border:0;border-radius:24px;width:min(94vw,510px);max-width:96vw;max-height:94vh;max-height:94dvh;background:var(--c-surface);color:var(--c-text);box-shadow:0 16px 60px #0002;text-align:left;font-size:14px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden;--pad:clamp(16px,4.8vw,24px);--wash:color-mix(in srgb,var(--c-text) 4%,var(--c-surface));--leaf:color-mix(in srgb,#45957b 13%,var(--c-surface));--pine:color-mix(in srgb,#419475 58%,var(--c-text))}
 #kbCompare205[open]{display:flex;flex-direction:column}
-#kbCompare205::backdrop{background:#1116;backdrop-filter:blur(7px)}
-#kbCompare205 h2{font-size:21px;margin:0;padding:20px 20px 8px;outline:0}
-#kbCompare205 .scroll{overflow-y:auto;overscroll-behavior:contain;padding:0 20px 14px}
-#kbCompare205 p{margin:0 0 12px;color:var(--c-text-2)}
-#kbCompare205 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
-#kbCompare205 .summary{background:var(--c-surface-2);border-radius:16px;padding:12px}
-#kbCompare205 strong{font-size:24px;display:block;line-height:1.2;margin-top:6px}
-#kbCompare205 small{display:block;font-size:12px;margin-top:8px;white-space:pre-line;color:var(--c-text-2)}
-#kbCompare205 summary{list-style:none;padding:12px 0;cursor:pointer;font-weight:600}
-#kbCompare205 summary::-webkit-details-marker{display:none}
-#kbCompare205 summary:after{content:'';float:right;width:7px;height:7px;margin:5px 4px 0 2px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg)}
-#kbCompare205 details[open] summary:after{transform:rotate(225deg);margin-top:9px}
-#kbCompare205 section,#kbCompare205 details{border-bottom:1px solid var(--c-border);padding:4px 0}
-#kbCompare205 section{padding-top:12px}
-#kbCompare205 h3{font-size:17px;margin:16px 0 4px}
-#kbCompare205 button{border:1px solid var(--c-border-2);border-radius:14px;background:var(--c-surface);color:inherit;font:inherit;padding:10px 8px;min-height:44px;cursor:pointer}
-#kbCompare205 section button{display:flex;flex-direction:column;text-align:left;gap:4px;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
-#kbCompare205 section span{max-width:100%;font-size:13px}
-#kbCompare205 button[aria-pressed=true]{border-color:var(--c-text);box-shadow:inset 0 0 0 1px var(--c-text);background:var(--c-surface-2)}
-#kbCompare205 button[aria-pressed=true] b:before{content:'✓ '}
-#kbCompare205 .help{font-size:13px;margin:14px 0 0}
-#kbCompare205 footer{border-top:1px solid var(--c-border);padding:12px 20px 18px;text-align:center}
-#kbCompare205 .actions{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:10px}
-#kbCompare205 .confirm{background:var(--c-text);color:var(--c-surface);border:0;font-weight:700}
-#kbCompare205 .confirm:disabled{opacity:.45}
+#kbCompare205::backdrop{background:#1117;backdrop-filter:blur(6px)}
+#kbCompare205 [hidden]{display:none!important}
+#kbCompare205 h2{font-size:21px;margin:0;padding:20px var(--pad) 14px;outline:0;line-height:1.35}
+#kbCompare205 h3{font-size:16px;margin:20px 0 10px;line-height:1.48}
+#kbCompare205 p{margin:0;color:var(--c-text-2)}
+#kbCompare205 button,#kbCompare205 input,#kbCompare205 select{border:1px solid var(--c-border-2);border-radius:13px;background:var(--c-surface);color:inherit;font:inherit;min-width:0;padding:9px 10px;min-height:44px;cursor:pointer;box-sizing:border-box}
+#kbCompare205 button:focus-visible{outline:2px solid var(--pine);outline-offset:1px}
+#kbCompare205 button:disabled{opacity:.45;cursor:default}
+#kbCompare205 .merge-scroll{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:0 var(--pad) 16px}
+#kbCompare205 .merge-result{padding:16px;border-radius:16px;background:var(--leaf)}
+#kbCompare205 .merge-result b{font-size:13px;color:var(--pine)}
+#kbCompare205 .merge-result strong{display:block;font-size:clamp(19px,5vw,24px);line-height:1.3;letter-spacing:-.04em;margin:4px 0 6px}
+#kbCompare205 .merge-result p,#kbCompare205 .merge-hint{font-size:13px}
+#kbCompare205 .merge-hint{margin:-4px 0 12px}
+#kbCompare205 .merge-sources{display:grid;gap:8px}
+#kbCompare205 .merge-source{display:flex;align-items:center;gap:10px;text-align:left;padding:12px}
+#kbCompare205 .merge-source:before{content:'';display:block;flex:none;box-sizing:border-box;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--c-border-2);background:var(--c-surface)}
+#kbCompare205 .merge-source[aria-pressed=true]:before{border:5px solid var(--pine)}
+#kbCompare205 .merge-source[aria-pressed=true],#kbCompare205 .merge-pair [aria-pressed=true]{border-color:var(--pine);background:var(--leaf);box-shadow:inset 0 0 0 .5px var(--pine)}
+#kbCompare205 .merge-source b{display:block;font-size:16px}
+#kbCompare205 .merge-source small{font-size:12px;color:var(--c-text-2);display:block}
+#kbCompare205 .merge-total{margin-left:auto;text-align:right;font-size:13px;font-weight:550;max-width:46%}
+#kbCompare205 .merge-inspect,#kbCompare205 .merge-custom{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;border:0;padding:0;margin-top:6px}
+#kbCompare205 .merge-description{display:grid;gap:2px;text-align:left;padding:8px 0}
+#kbCompare205 .merge-description small{font-size:12px;color:var(--c-text-2)}
+#kbCompare205 .merge-inspect .merge-arrow{font-size:23px;margin-right:5px}
+#kbCompare205 .merge-custom{font-size:13px}
+#kbCompare205 .merge-link{border:0;padding:0;text-decoration:underline}
+#kbCompare205 .merge-safety{font-size:12px;line-height:1.6;margin-top:6px}
+#kbCompare205 .merge-safety span{margin-right:4px}
+#kbCompare205 .merge-safety span:first-child{display:block}
+#kbCompare205 footer{display:grid;grid-template-columns:1fr 2fr;gap:8px;border-top:1px solid var(--c-border);padding:14px var(--pad) 18px}
+#kbCompare205 .confirm{background:var(--c-text);color:var(--c-surface);border:0;font-weight:700;min-height:46px}
+#kbCompare205 .merge-detail{display:flex;flex-direction:column;min-height:0;padding:0 var(--pad) 16px;height:min(670px,80dvh)}
+#kbCompare205 .merge-tabs,#kbCompare205 .merge-tools,#kbCompare205 .merge-pager{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+#kbCompare205 .merge-tabs{background:var(--wash);border-radius:12px;padding:3px;gap:0}
+#kbCompare205 .merge-tabs button{flex:1;align-self:stretch;border:0;padding:6px 1px;font-size:13px;background:none;font-weight:600;min-height:40px;border-radius:10px}
+#kbCompare205 .merge-tabs button[aria-pressed=true]{background:var(--c-text);color:var(--c-surface)}
+#kbCompare205 .merge-tools input{flex:1;cursor:text;font-size:16px;padding:8px}
+#kbCompare205 .merge-tools select{max-width:44%;font-size:13px;padding:5px}
+#kbCompare205 .merge-detail .merge-scroll{flex:1;padding:0 3px;margin:0 -3px 8px;border-block:1px solid var(--c-border);outline:none}
+#kbCompare205 .merge-detail .merge-hint{margin:0 0 8px}
+#kbCompare205 section{padding:14px 0}
+#kbCompare205 section+section{border-top:1px solid var(--c-border)}
+#kbCompare205 section p,#kbCompare205 section span{font-size:13px;white-space:pre-wrap}
+#kbCompare205 .merge-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+#kbCompare205 .merge-pair button{text-align:left;display:flex;flex-direction:column;gap:5px;overflow-wrap:anywhere}
+#kbCompare205 .merge-pair span{max-width:100%}
+#kbCompare205 .merge-pair [aria-pressed=true] b:before{content:'✓ '}
+#kbCompare205 summary{cursor:pointer;padding:8px 0}
+#kbCompare205 .merge-empty{padding:20px 0;text-align:center}
+#kbCompare205 .merge-pager{justify-content:space-between;font-size:13px}
+#kbCompare205 .merge-pager button{padding:6px 16px;min-height:38px}
+@media(max-width:370px){
+ #kbCompare205 .merge-source{gap:7px;padding:10px 8px}
+ #kbCompare205 .merge-total{font-size:12px;max-width:49%}
+ #kbCompare205 .merge-source small{font-size:11px}
+ #kbCompare205 .merge-result{padding:12px}
+ #kbCompare205 .merge-tabs button{font-size:12px}
+}
+@media(max-height:700px){
+ #kbCompare205 h2{padding-block:13px 9px}
+ #kbCompare205 h3{margin:12px 0 8px}
+ #kbCompare205 .merge-scroll{padding-bottom:8px}
+ #kbCompare205 .merge-hint{margin-bottom:8px}
+ #kbCompare205 .merge-safety{margin-top:0}
+ #kbCompare205 footer{padding-block:10px}
+}
+@media(max-height:600px){
+ #kbCompare205 h2{padding-block:10px}
+ #kbCompare205 .merge-detail{height:auto;overflow-y:auto;display:block;overscroll-behavior:contain}
+ #kbCompare205 .merge-detail .merge-scroll{max-height:45dvh}
+ #kbCompare205 .merge-detail .confirm{width:100%}
+}
 </style>
 </head>
 <body>
@@ -30238,79 +30287,167 @@ const kbS205=(()=>{
       if(cls)el.className=cls;
       parent.append(el);return el;
     }
-    const heading=add(d,'h2','두 서재 비교');
+    function button(parent,text,cls,click){
+      const el=add(parent,'button',text,cls);
+      el.type='button';el.onclick=click;return el;
+    }
+    const fmt=n=>n.toLocaleString('ko-KR');
+    const totals=x=>'책 '+fmt(x.books.length)+'권 · 노트 '+fmt(x.notes.length)+'개';
+    const date=t=>new Date(t).toLocaleDateString('ko-KR');
+    const {pairs,left,right,merged}=plan;
+    const sources=[['device','이 기기',local],['cloud','클라우드',remote]];
+    const extra=left.concat(right),books=extra.filter(x=>x.key==='books').length;
+    const added=[books&&'책 '+fmt(books)+'권',extra.length-books&&'노트 '+fmt(extra.length-books)+'개'].filter(Boolean).join(', ');
+    const kinds={books:'책',notes:'노트',groups:'시리즈'};
+    const category=p=>p.key!=='books'?p.key:p.old.status!==p.row.status?'status':'books';
+    const groups=[['status','독서 상태'],['notes','노트'],['books','책 정보'],['groups','시리즈']]
+      .map(([id,name])=>[id,name,pairs.filter(p=>category(p)===id)]).filter(x=>x[2].length);
+    const heading=add(d,'h2','서재 합치기');
     heading.id='kbCompareTitle';heading.tabIndex=-1;heading.autofocus=true;
-    const area=add(d,'div','','scroll');
-    const reason=issue==='S105'?'연결할 계정과 이 기기의 기록이 달라요.':
-      issue==='S106'?'보호 중인 기기와 서버 기록을 확인해 주세요.':
-      issue==='S309'?'저장 시각은 같지만 책이나 노트가 달라요.':
-      issue==='S304'?'처음 연결하는 두 서재의 기록을 비교합니다.':
-      issue==='S307'?'삭제 여부가 확실하지 않아 한쪽에만 있는 기록을 모두 남깁니다.':
-      issue==='S301'?'두 곳에서 바뀐 기록을 확인해 주세요.':
-      issue==='S305'?'이전에 동기화한 백업을 찾지 못했어요. (S305)':
-      issue==='S306'?'이전 백업이 이 기기의 동기화 기록과 일치하는지 확인할 수 없어요. (S306)':
-      '서버 백업이 이 기기의 동기화 기준일보다 오래됐어요.';
-    add(area,'p',reason+' 한쪽에만 있는 기록은 모두 남기고, 양쪽 원본은 ‘기기 복구본’에 따로 저장합니다.');
-    const cards=add(area,'div','','two');
-    for(const [title,data,time] of [['이 기기',local,base],['서버 백업',remote,at]]){
-      const card=add(cards,'div','','summary');
-      add(card,'b',title);
-      add(card,'strong',data.books.length+'권');
-      add(card,'span','노트 '+data.notes.length+'개');
-      const counts=Object.keys(labels).map(k=>labels[k]+' '+data.books.filter(b=>b.status===k).length);
-      add(card,'small',counts.slice(0,2).join(' · ')+'\n'+counts.slice(2).join(' · '));
-      if(time)add(card,'small',(title==='이 기기'?'기준일 ':'저장일 ')+new Date(time).toLocaleDateString('ko-KR'));
-    }
-    for(const [label,rows] of [['기기에만',plan.left],['서버에만',plan.right]]){
-      if(!rows.length)continue;
-      const more=add(area,'details'),n=rows.filter(x=>x.key==='books').length;
-      add(more,'summary',label+' 있는 책 '+n+'권 · 노트 '+(rows.length-n)+'개');
-      more.ontoggle=()=>{
-        if(more.open&&more.children.length===1)for(const x of rows)add(more,'p',(x.key==='notes'?'노트 · ':'')+x.title);
-      };
-    }
-    const pairs=plan.pairs,refresh=[];
+    const main=add(d,'div','','merge-scroll');
+    const result=add(main,'div','','merge-result');
+    add(result,'b','합친 뒤 내 서재');
+    add(result,'strong',totals(merged));
+    add(result,'p',added?'한쪽에만 있는 '+added+'도 남아요.':'양쪽에 있는 같은 기록은 한 번만 담아요.');
+    const buttons=new Map(),manual=new Map();
+    let standard='';
+    const pick=p=>manual.get(p)||standard;
     if(pairs.length){
-      add(area,'h3','어느 기록을 남길까요?');
-      add(area,'p','내용이 다른 '+pairs.length+'건만 선택해 주세요. 한꺼번에 고른 뒤 개별로 바꿀 수 있어요.');
-      if(pairs.length>1){
-        const bulk=add(area,'div','','two bulk');
-        for(const [label,side] of [['모두 이 기기','device'],['모두 서버','cloud']]){
-          add(bulk,'button',label).onclick=()=>{pairs.forEach(p=>p.pick=side);update()};
-        }
-      }
-      for(const p of pairs){
-        const block=add(area,'section');
-        add(block,'b',({books:'책',notes:'노트',groups:'시리즈'})[p.key]+' · '+p.title);
-        const group=add(block,'div','','two');
-        const keys=[...new Set([...Object.keys(p.old),...Object.keys(p.row)])].filter(k=>!equal(p.old[k],p.row[k]));
-        for(const [label,key,row] of [['이 기기','device',p.old],['서버','cloud',p.row]]){
-          const btn=add(group,'button');
-          add(btn,'b',label);
-          for(const k of keys)add(btn,'span',(Object.hasOwn(fields,k)?fields[k]:k)+' · '+value(k,row[k]));
-          btn.onclick=()=>{p.pick=key;update()};
-          refresh.push(()=>btn.setAttribute('aria-pressed',String(p.pick===key)));
-        }
+      add(main,'h3','내용이 다른 '+fmt(pairs.length)+'건은 어느 쪽을 쓸까요?');
+      if(issue==='S106')add(main,'p','파일에서 불러온 기록은 ‘이 기기’에 있어요.','merge-hint');
+      else if(issue==='S205'||!issue)add(main,'p','클라우드 백업이 이 기기의 마지막 동기화보다 오래됐어요.','merge-hint');
+      const choices=add(main,'div','','merge-sources');
+      for(const [side,name,data] of sources){
+        const b=button(choices,'','merge-source',()=>{standard=side;update()});
+        b.dataset.side=side;
+        const title=add(b,'span');
+        add(title,'b',name);
+        add(title,'small',side==='device'?'지금 열려 있는 서재':date(at)+' 백업');
+        add(b,'span',totals(data),'merge-total');
+        buttons.set(side,b);
       }
     }
-    add(area,'p','이전에 지운 기록이 다시 나타날 수 있어요. 설정은 이 기기를 우선합니다.','help');
-    const footer=add(d,'footer'),count=add(footer,'b');
-    count.setAttribute('aria-live','polite');
-    const actions=add(footer,'div','','actions');
-    const cancel=add(actions,'button','나중에'),ok=add(actions,'button','합치고 동기화','confirm');
+    const custom=add(main,'div','','merge-custom');
+    const status=add(custom,'span');
+    status.setAttribute('aria-live','polite');
+    const clear=button(custom,'개별 선택 초기화','merge-link',()=>{manual.clear();update();inspect.focus()});
+    const inspect=button(main,'','merge-inspect',()=>showDetails());
+    inspect.hidden=!pairs.length&&!extra.length;
+    const detailLabel=add(inspect,'span','','merge-description');
+    add(detailLabel,'b','기록별로 확인하기');
+    if(pairs.length)add(detailLabel,'small',groups.map(([key,name,rows])=>name+' '+fmt(rows.length)+({status:'권',notes:'개',books:'권',groups:'개'})[key]).join(' · '));
+    add(inspect,'span','›','merge-arrow').setAttribute('aria-hidden','true');
+    const safety=add(main,'p','','merge-safety');
+    add(safety,'span','양쪽 원본은 ‘기기 복구본’에 따로 보관해요.');
+    if(added)add(safety,'span','예전에 지운 기록이 다시 보일 수 있어요.');
+    add(safety,'span','설정은 이 기기를 따라요.');
+    const actions=add(d,'footer');
+    button(actions,'나중에','merge-cancel',()=>d.close());
+    const ok=button(actions,'합치고 동기화','confirm',()=>{
+      if(ok.disabled||pairs.some(p=>!pick(p)))return;
+      for(const p of pairs)p.pick=pick(p);
+      d.close('apply');
+    });
     function update(){
-      refresh.forEach(fn=>fn());
-      const missing=pairs.filter(p=>!p.pick).length;
-      ok.disabled=!!missing;
-      count.textContent=missing?'선택이 필요한 기록 '+missing+'건':'합친 뒤 책 '+plan.merged.books.length+'권 · 노트 '+plan.merged.notes.length+'개';
+      for(const [key,b] of buttons)b.setAttribute('aria-pressed',String(key===standard));
+      custom.hidden=!manual.size;clear.hidden=!manual.size;
+      const remaining=standard?0:pairs.length-manual.size;
+      status.textContent=remaining?'아직 선택하지 않은 기록 '+fmt(remaining)+'건':'개별 선택 '+fmt(manual.size)+'건 반영';
+      ok.disabled=remaining>0;
+    }
+
+    // Mount only the current page. Keep explicit choices across queries and pages.
+    const detail=add(d,'div','','merge-detail');
+    detail.hidden=true;
+    const overview=()=>{
+      detail.hidden=true;detail.replaceChildren();
+      heading.textContent='서재 합치기';main.hidden=actions.hidden=false;
+      update();inspect.focus({preventScroll:true});
+    };
+    function showDetails(){
+      heading.textContent='기록별로 확인하기';
+      main.hidden=actions.hidden=true;detail.hidden=false;
+      const tabs=add(detail,'div','','merge-tabs');
+      const sets=[['both','내용 다름',groups.flatMap(x=>x[2])],['left','이 기기에만',left],['right','클라우드에만',right]].filter(x=>x[2].length);
+      let active=sets[0],page=0;
+      const size=6;
+      const tabButtons=sets.map(set=>button(tabs,set[1]+' '+fmt(set[2].length),'',()=>{
+        active=set;page=0;filter.value='';search.value='';draw();
+      }));
+      const tools=add(detail,'div','','merge-tools');
+      const search=add(tools,'input');search.type='search';search.placeholder='책 제목, 노트 검색';
+      search.setAttribute('aria-label',search.placeholder);
+      const filter=add(tools,'select');filter.setAttribute('aria-label','차이 종류');
+      filter.add(new Option('전체',''));
+      for(const [key,label,rows] of groups)filter.add(new Option(label+' '+fmt(rows.length),key));
+      filter.add(new Option('미선택','missing'));
+      const hint=add(detail,'p','','merge-hint');
+      const list=add(detail,'div','','merge-scroll');
+      const nav=add(detail,'div','','merge-pager');
+      const prev=button(nav,'이전','',()=>{page--;draw();list.focus()});
+      const counter=add(nav,'span');counter.setAttribute('aria-live','polite');
+      const next=button(nav,'다음','',()=>{page++;draw();list.focus()});
+      list.tabIndex=-1;
+      button(detail,'선택 화면으로 돌아가기','confirm',overview);
+      const norm=v=>String(v??'').normalize('NFC').toLowerCase().replace(/\s/g,'');
+      const matches=(x,q)=>[x.title,x.old?.body,x.row?.body,x.old?.author,x.row?.author].some(v=>norm(v).includes(q));
+      const paintChoice=(pair,box)=>{
+        for(const b of box.children)b.setAttribute('aria-pressed',String(pick(pair)===b.dataset.side));
+      };
+      function draw(){
+        const both=active[0]==='both',q=norm(search.value);
+        const subset=active[2].filter(x=>(!q||matches(x,q))&&(!both||!filter.value||
+          (filter.value==='missing'?!pick(x):category(x)===filter.value)));
+        const pages=Math.ceil(subset.length/size);
+        page=Math.max(0,Math.min(page,pages-1));
+        tabButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(active===sets[i])));
+        filter.hidden=!both;
+        hint.textContent=both?'기록마다 원하는 쪽을 고를 수 있어요.':'이 기록은 선택하지 않아도 모두 남아요.';
+        list.replaceChildren();list.scrollTop=0;
+        nav.hidden=pages<2;prev.disabled=!page;next.disabled=page+1>=pages;
+        counter.textContent=(page+1)+' / '+fmt(pages);
+        if(!subset.length)add(list,'p',filter.value==='missing'&&!q?'모두 선택했어요.':'일치하는 기록이 없어요.','merge-empty');
+        for(const item of subset.slice(page*size,page*size+size)){
+          const block=add(list,'section');
+          const name=kinds[item.key]+' · '+item.title;
+          if(!both){
+            if(name.length<160)add(block,'p',name);
+            else{const full=add(block,'details');add(full,'summary',name.slice(0,120)+'…');add(full,'p',name)}
+            continue;
+          }
+          add(block,'b',name);
+          const box=add(block,'div','','merge-pair');
+          const keys=[...new Set([...Object.keys(item.old),...Object.keys(item.row)])].filter(k=>!equal(item.old[k],item.row[k]));
+          const previews=[];
+          for(const [side,label] of sources){
+            const row=side==='device'?item.old:item.row;
+            const b=button(box,'','',()=>{
+              if(standard===side||manual.get(item)===side)manual.delete(item);else manual.set(item,side);
+              if(filter.value==='missing')draw();else paintChoice(item,box);
+            });
+            b.dataset.side=side;
+            add(b,'b',label);
+            const text=keys.map(k=>(Object.hasOwn(fields,k)?fields[k]:k)+' · '+value(k,row[k])).join('\n');
+            add(b,'span',text.length>120?text.slice(0,117)+'…':text);
+            previews.push([label,text]);
+          }
+          if(previews.some(([,t])=>t.length>120)){
+            const more=add(block,'details');add(more,'summary','내용 전체 보기');
+            more.ontoggle=()=>{
+              if(more.open&&more.children.length===1)for(const [title,text] of previews){add(more,'b',title);add(more,'p',text)}
+            };
+          }
+          paintChoice(item,box);
+        }
+      }
+      search.oninput=filter.onchange=()=>{page=0;draw()};
+      draw();detail.scrollTop=0;heading.focus({preventScroll:true});
     }
     update();
     return new Promise(resolve=>{
-      let accepted=false;
-      cancel.onclick=()=>d.close();
-      ok.onclick=()=>{if(!ok.disabled){accepted=true;d.close()}};
       const watch=setInterval(()=>{if(!kbDiag.current(session)||kbSessionChanged)d.close()},400);
-      d.onclose=()=>{clearInterval(watch);d.remove();resolve(accepted)};
+      d.oncancel=e=>{if(!detail.hidden){e.preventDefault();overview()}};
+      d.onclose=()=>{clearInterval(watch);d.remove();resolve(d.returnValue==='apply')};
       document.body.append(d);d.showModal();
     });
   }
