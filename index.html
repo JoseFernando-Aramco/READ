@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="keepbook-shell" content="classic-12.1">
-<meta name="keepbook-release" content="classic-12.1-sync70">
+<meta name="keepbook-release" content="classic-12.1-sync71">
 <script>
 /* v4.0 — 장르 아트 책등 엔진 (KBArtSpine v2: 18장르×판화4×종이3=216, 수동 태그 우선) */
 // KEEPBOOK · only mount in a dedicated, sized spine artwork slot.
@@ -31609,7 +31609,7 @@ function closeLtModal(){quoteLens.close()}
 (function _initAuth() {
   const init = () => {
     if(location.origin==='https://keepbook.co.kr'&&'serviceWorker' in navigator){
-      const installShell=()=>navigator.serviceWorker.register('/kb-classic-offline.js?v=sync70',{scope:'/',updateViaCache:'none'}).catch(()=>{});
+      const installShell=()=>navigator.serviceWorker.register('/kb-classic-offline.js?v=sync71',{scope:'/',updateViaCache:'none'}).catch(()=>{});
       if(navigator.onLine)installShell();
       window.addEventListener('online',installShell,{once:true});
     }
@@ -33868,7 +33868,7 @@ function openBookAdd() {
 function closeBookAdd() {
   document.getElementById('manualForm').inert=false;
   document.querySelector('#basSheet [data-stage="confirm"] .bas-body').inert=false;
-  ++_searchReqId;
+  ++_searchReqId;kbSearchController?.abort();
   stopScanCamera();
   document.getElementById('basBackdrop').classList.remove('open');
   const sheet = document.getElementById('basSheet');
@@ -34524,8 +34524,8 @@ const barcodeUI=(()=>{
  $('bcRetry').onclick=()=>openScanStage();
  $('bcSearch').onclick=()=>{goToStage('search');input.focus()};
  $('searchAddStatus').addEventListener('click',()=>queueMicrotask(status));
- input.addEventListener('input',()=>{++_searchReqId;if(!input.value.trim())reset()});
- $('bcClear').onclick=()=>{++_searchReqId;input.value='';reset();input.focus()};
+ input.addEventListener('input',()=>{++_searchReqId;kbSearchController?.abort();if(!input.value.trim())reset()});
+ $('bcClear').onclick=()=>{++_searchReqId;kbSearchController?.abort();input.value='';reset();input.focus()};
  return {status,reset}
 })();
 
@@ -34689,7 +34689,7 @@ async function _searchGoogleOnce(finalQ, scanSignal) {
  * Worker에 /search 엔드포인트 필요 (?query= 또는 ?isbn=)
  * 응답 형식: 알라딘 ItemSearch / ItemLookUp 그대로 패스스루
  */
-async function _searchAladin(q, scanSignal, authorInfo) {
+async function _searchAladin(q, scanSignal, pageInfo) {
   if (typeof ALADIN_PROXY_URL === 'undefined' || !ALADIN_PROXY_URL) return [];
 
   const isbnMode = _isLikelyIsbn(q);
@@ -34698,13 +34698,15 @@ async function _searchAladin(q, scanSignal, authorInfo) {
     ? `${ALADIN_PROXY_URL}/search?isbn=${encodeURIComponent(cleanQ)}`
     : `${ALADIN_PROXY_URL}/search?query=${encodeURIComponent(cleanQ)}`;
 
-  const endpoint=authorInfo?url+'&authorPage='+authorInfo.page+(authorInfo.foreign?'&section=foreign':''):url;
-  const res = await fetch(endpoint,{signal:scanSignal});
-  if (!res.ok) throw new Error('Aladin HTTP ' + res.status);
-  const data = await res.json();
-  if(authorInfo){
-    if(data?.page!==authorInfo.page||!Array.isArray(data.item))throw Error('invalid_author_page');
-    authorInfo.more=data.hasMore===true;
+  let data;
+  if(pageInfo){
+    data=await kbCatalogPage(q,pageInfo.section,pageInfo.page,scanSignal,pageInfo.waiting);
+    pageInfo.more=data.hasMore;
+    pageInfo.total=data.totalResults;
+  }else{
+    const res=await fetch(url,{signal:scanSignal});
+    if(!res.ok)throw new Error('Aladin HTTP '+res.status);
+    data=await res.json();
   }
   const items = (data && data.item) || [];
   return items.map(it => {
@@ -34724,7 +34726,9 @@ async function _searchAladin(q, scanSignal, authorInfo) {
       pages,
       publisher: it.publisher || '',
       cover: it.cover || '',
-      language: 'ko',
+      language: pageInfo?.section==='foreign'?'foreign':'ko',
+      ...(pageInfo?{itemId:it.itemId}:{}),
+      ...(pageInfo?.section==='ebook'?{format:it.format==='audio'?'audio':'ebook'}:{}),
       isbn: it.isbn13 || it.isbn || '',
       contents: it.description || '',
       source: 'aladin',
@@ -34993,7 +34997,9 @@ async function searchBooks(query) {
 
   document.getElementById('basSheet').classList.add('bc-results');
   const myId = ++_searchReqId;
+  kbSearchController?.abort();
   renderSearchLoading();
+  if(!_isLikelyIsbn(q))return classicBookSearch(q,myId);
 
   try {
     // ISBN이면 정확도 모드, 한글이면 Kakao/알라딘 우선, 영어면 Google 우선
@@ -35050,7 +35056,7 @@ async function searchBooks(query) {
 
 /* ─── 검색 결과 상태별 렌더 ─── */
 function renderSearchWelcome() {
-   ++_searchReqId;barcodeUI.reset()
+   ++_searchReqId;kbSearchController?.abort();barcodeUI.reset()
 }
 
 function renderSearchNoKey() {
@@ -35084,43 +35090,144 @@ function renderSearchError(msg) {
 
 // 정규화된 결과를 렌더 (프록시가 이미 정규화·병합·dedupe까지 해줌)
 let _lastSearchItems = [];
-// Only extend a matching author query. The other search modes keep their first response.
-function kbAuthorMore(container,items,ctx) {
-  const q=ctx.query?.trim(),fold=x=>String(x||'').normalize('NFKC').toLowerCase().replace(/[\s.,·-]/g,'');
-  if(!q||ctx.isbnMode||!fold(q)||q.length>180||ctx.authorEnd)return;
-  if(!ctx.authorPage && (!(ctx.yesCount>=10)||!items.some(b=>fold(b.author).includes(fold(q)))))return;
-  const id=_searchReqId, next=ctx.authorPage||2;
-  const btn=document.createElement('button');
-  btn.type='button';btn.className='kb-author-more';btn.textContent='이 작가의 책 더 보기';
-  btn.style.cssText='display:block;width:100%;padding:14px;margin:8px 0;border-radius:14px;font:inherit;font-weight:650;background:var(--c-surface-2);color:var(--c-text)';
-  container.append(btn);
-  btn.onclick=async()=>{
-    if(id!==_searchReqId||btn.disabled)return;
-    btn.disabled=true;btn.textContent='더 불러오는 중…';
+// Shared, short-lived catalogue pages. Only successful pages are reusable.
+const kbCatalogPages=new Map();
+function kbPageUrl(query,section,page){
+  const url=new URL(ALADIN_PROXY_URL+'/search');
+  url.search=new URLSearchParams({query,section,catalogPage:page});
+  return url.href;
+}
+async function kbCatalogPage(query,section,page,signal,waiting){
+  const key=kbPageUrl(query,section,page), hit=kbCatalogPages.get(key);
+  if(hit&&Date.now()-hit.time<600000)return hit.data;
+  for(let attempt=0;;attempt++){
+    if(signal.aborted)throw new DOMException('Cancelled','AbortError');
+    const ctl=new AbortController(),cancel=()=>ctl.abort();
+    signal.addEventListener('abort',cancel,{once:true});
+    const timer=setTimeout(cancel,14000);
+    let seconds;
     try{
-      let page=next,more,merged=items;
-      do {
-        const info={page,foreign:ctx.foreign};
-        const rows=await _searchAladin(q,AbortSignal.timeout(12000),info);
-        if(id!==_searchReqId||!btn.isConnected)return;
-        more=info.more;page++;
-        const keys=new Set(items.map(b=>shelfKey(b)||b.title+'|'+b.author));
-        const extra=rows.filter(b=>{
-          if(!fold(b.author).includes(fold(q)))return false;
-          const key=shelfKey(b)||b.title+'|'+b.author;
-          if(keys.has(key))return false;
-          keys.add(key);return true;
-        });
-        if(extra.length)merged=items.concat(extra);
-      }while(more&&merged===items&&page<next+3);
-      const y=container.scrollTop;
-      renderSearchResults(merged,{}, {...ctx,authorPage:page,authorEnd:!more});
-      container.scrollTop=y;
-    }catch{
-      if(id!==_searchReqId)return;
-      btn.disabled=false;btn.textContent='불러오지 못했어요 · 다시 시도';
+      const res=await fetch(key,{signal:ctl.signal});
+      if(res.ok){
+        const data=await res.json();
+        if(data?.section!==section||data.page!==page||!Array.isArray(data.item)||typeof data.hasMore!=='boolean')throw Error('Invalid catalogue page');
+        if(kbCatalogPages.size>=160)kbCatalogPages.delete(kbCatalogPages.keys().next().value);
+        kbCatalogPages.set(key,{time:Date.now(),data});
+        return data;
+      }
+      seconds=Number(res.headers.get('Retry-After'))||60;
+      if(res.status!==429||seconds>90||attempt>0)throw Error('YES24 HTTP '+res.status);
+    }finally{
+      clearTimeout(timer);signal.removeEventListener('abort',cancel);
     }
-  };
+    const until=Date.now()+1000*Math.max(1,seconds);
+    while(Date.now()<until){
+      if(signal.aborted||waiting(Math.ceil((until-Date.now())/1000))===false)throw new DOMException('Cancelled','AbortError');
+      await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+  }
+}
+
+let kbSearchController;
+function classicBookSearch(q,id){
+  const root=document.getElementById('searchResults');
+  const ctl=kbSearchController=new AbortController();
+  const korean=_hasHangul(q);
+  // Keep Classic's existing providers and ranking for combined searches.
+  const other=Promise.allSettled([_searchKakao(q,ctl.signal),_searchGoogle(q)])
+    .then(results=>results.map(r=>r.status==='fulfilled'?r.value:[]));
+  root.innerHTML='<div class="book-scope"><select aria-label="도서 검색 범위"><option value="all">통합검색</option><option value="book">국내도서</option><option value="foreign">외국도서</option><option value="ebook">eBook</option></select><span role="status"></span></div><button class="book-next" type="button"></button>';
+  const select=root.querySelector('select'),label=root.querySelector('[role=status]'),btn=root.querySelector('.book-next');
+  let request;
+  const cancel=()=>request?.abort();
+  ctl.signal.addEventListener('abort',cancel,{once:true});
+  select.onchange=()=>show(select.value);
+  return show('all');
+
+  function show(mode){
+    cancel();
+    const current=request=new AbortController();
+    const valid=()=>!current.signal.aborted&&id===_searchReqId&&btn.isConnected;
+    const all=mode==='all', items=[],seen=new Set();
+    let section=all?(!korean&&/[a-z]/i.test(q)?'foreign':'book'):mode;
+    let page=1,total=null,signature='',observer,merged=false;
+    const stop=()=>observer?.disconnect();
+    current.signal.addEventListener('abort',stop,{once:true});
+    _lastSearchItems=items;
+    while(btn.previousElementSibling!==select.parentElement)btn.previousElementSibling.remove();
+    label.textContent='';
+    btn.disabled=false;btn.hidden=false;
+    btn.onclick=next;
+    return next();
+
+    function append(rows){
+      const key=b=>!all&&b.itemId?'p:'+b.itemId:shelfKey(b)||[b.title,b.author,b.publisher].join('|').normalize('NFKC').toLowerCase().replace(/\s/g,'');
+      const fresh=rows.filter(b=>{
+        const k=key(b);
+        if(!b.title?.trim()||seen.has(k))return false;
+        seen.add(k);return true;
+      });
+      if(!fresh.length)return;
+      const tpl=document.createElement('template');
+      tpl.innerHTML=classicResultRows(fresh,items.length);
+      items.push(...fresh);
+      classicBindResults(tpl.content,items);
+      btn.before(tpl.content);
+      barcodeUI.status();
+    }
+    async function combine(rows){
+      const [kakao,google]=await other;
+      if(!valid())return;
+      append(_dedupeByIsbn(korean?[...kakao,...rows,...google]:[...google,...rows,...kakao]));
+      merged=true;
+    }
+    async function next(){
+      stop();
+      if(!valid()||btn.disabled||btn.hidden)return;
+      btn.disabled=true;btn.textContent='도서를 불러오는 중…';
+      try{
+        const info={section,page,waiting:seconds=>{
+          if(!valid())return false;
+          btn.textContent=seconds+'초 후 이어서 불러올게요';
+        }};
+        let rows=await _searchAladin(q,current.signal,info);
+        if(!valid())return;
+        if(all&&page===1&&!rows.length&&!info.more&&section==='foreign'){
+          info.section=section='book';
+          rows=await _searchAladin(q,current.signal,info);
+          if(!valid())return;
+        }
+        const sig=rows.map(b=>b.itemId||b.link||b.isbn||b.title).join('|');
+        if(info.more&&(!sig||sig===signature))throw Error('Repeated page');
+        if(all&&!merged)await combine(rows);
+        else append(rows);
+        if(!valid())return;
+        signature=sig;
+        if(Number.isSafeInteger(info.total))total=info.total;
+        page++;
+        label.textContent=!items.length?'검색 결과가 없어요':all||total===null?
+          items.length.toLocaleString('ko-KR')+'건 표시':'YES24 '+total.toLocaleString('ko-KR')+'건 중 '+items.length.toLocaleString('ko-KR')+'건';
+        btn.hidden=!info.more;
+        if(info.more){
+          btn.disabled=false;btn.textContent='검색 결과 더 보기';
+          if('IntersectionObserver' in window){
+            observer=new IntersectionObserver(entries=>{
+              if(!valid())stop();
+              else if(entries.some(e=>e.isIntersecting&&e.boundingClientRect.height>0))next();
+            });
+            observer.observe(btn);
+          }
+        }
+      }catch(e){
+        if(!valid())return;
+        if(all&&!merged)await combine([]);
+        if(!valid())return;
+        stop();btn.disabled=false;
+        label.textContent=items.length?items.length+'건 표시 · 일부 조회 실패':'조회에 실패했어요';
+        btn.textContent=items.length?'이어서 불러오기':'다시 시도';
+      }
+    }
+  }
 }
 function renderSearchResults(items, errors, ctx) {
   _lastSearchItems = items;
@@ -35157,14 +35264,20 @@ function renderSearchResults(items, errors, ctx) {
     return;
   }
 
-  const resultsHtml = items.map((b, idx) => {
+  container.innerHTML = errorBanner + classicResultRows(items,0);
+  barcodeUI.status();
+  classicBindResults(container,items);
+}
+function classicResultRows(rows,start){
+  return rows.map((b,i)=>{
+    const idx=start+i;
     const title = esc(b.title);
     const authors = esc(b.author);
     const year = b.year || '';
     const pages = b.pages ? `${b.pages}p` : '';
     const isOrig = b.language && b.language !== 'ko';
-    const lang = isOrig ? `<span class="lang">${esc(b.language.toUpperCase())}</span>` : '';
-    const meta = [b.publisher,year,pages].filter(Boolean).map(v=>esc(String(v))).join(' · ');
+    const lang = isOrig ? `<span class="lang">${esc(b.language==="foreign"?"원서":b.language.toUpperCase())}</span>` : '';
+    const meta = [b.format==='ebook'?'eBook':b.format==='audio'?'오디오북':'',b.publisher,year,pages].filter(Boolean).map(v=>esc(String(v))).join(' · ');
 
     // v1.6.1 — 이미 서재에 있는지 체크 (ISBN 우선, fallback 제목+저자)
     const existing = _findExistingBookFromSearch(b);
@@ -35193,10 +35306,8 @@ function renderSearchResults(items, errors, ctx) {
       </div>`;
   }).join('');
 
-  container.innerHTML = errorBanner + resultsHtml;
-  kbAuthorMore(container,items,ctx);
-  barcodeUI.status();
-
+}
+function classicBindResults(container,items){
   // 카드 본체 클릭 → 기존 selectBook (이미 추가된 카드도 선택해서 상세 볼 수 있게)
   container.querySelectorAll('.result-item').forEach(el => {
     el.addEventListener('click', (e) => {
@@ -67919,6 +68030,12 @@ function kbmOpenSupport() {
 #basSheet.bc-results .bc-paths :is(button,.bc-camera){font-size:14px;font-weight:620;gap:6px}
 #basSheet.bc-results .bc-paths .ic{width:17px;height:17px}
 #basSheet.bc-results #searchAddStatus{padding-top:0;border:0}
+#basSheet #searchResults .book-scope{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:10px;font-size:13px;color:var(--c-text-2)}
+#basSheet .book-scope select,#basSheet .book-next{color:var(--c-text);background:var(--c-surface-2);border:0;border-radius:13px;min-height:42px;padding:0 12px;font:inherit;font-size:14px;font-weight:600}
+#basSheet .book-scope select{appearance:auto;cursor:pointer}
+#basSheet .book-scope span{text-align:right}
+#basSheet .book-next{margin:10px 0;flex:none}
+#basSheet .book-next[hidden]{display:none}
 #basSheet #searchResults{gap:0;margin:12px 0 0;border-top:1px solid var(--bc-line)}
 #basSheet #searchResults .result-item{padding:15px 0;background:transparent;box-shadow:none;border:0;border-bottom:1px solid var(--bc-line);border-radius:0;align-items:center}
 #basSheet #searchResults .result-cover{width:53px;height:76px;border-radius:4px;object-fit:contain}
