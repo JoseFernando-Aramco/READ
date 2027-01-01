@@ -1159,9 +1159,6 @@ button { touch-action: manipulation; font-family: inherit; cursor: pointer; bord
 
 /* 읽는 책이 없을 때도 서재 상단에서 다음 책을 고를 수 있게 한다. */
 .idle-reading {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
   padding: 18px;
   border-radius: 12px;
   color: var(--c-text);
@@ -1170,17 +1167,14 @@ button { touch-action: manipulation; font-family: inherit; cursor: pointer; bord
   box-shadow: 0 1px 3px rgba(25,31,40,.04);
 }
 html:not([data-theme]) .idle-reading { background: linear-gradient(118deg,#fff6e9,#ffebd9); }
-.idle-reading h2 { margin: 0; font-size: 15px; line-height: 22px; }
+.idle-reading h2 { margin: 0; font-size: 13px; line-height: 19px; font-weight: 600; color: var(--c-text-2); }
 .idle-reading strong {
   display: block; font-size: clamp(16px,4.7vw,21px); letter-spacing: -.045em;
-  margin: 18px 0; max-width: 76%; line-height: 1.4; word-break: keep-all;
-}
-.idle-reading svg {
-  position: absolute; right: 3%; top: 44%; transform: translateY(-50%) rotate(8deg);
-  width: min(24%,110px); z-index: -1; color: color-mix(in srgb,var(--c-text) 68%,#bb7941);
+  margin: 5px 0 16px; line-height: 1.4; word-break: keep-all;
 }
 .idle-reading div { display: flex; gap: 7px; flex-wrap: wrap; }
 .idle-reading button {
+  flex: 1 0 auto;
   font: inherit; font-size: 14px; font-weight: 650; letter-spacing: -.035em;
   padding: 0 13px; min-height: 44px; border: 0; border-radius: 10px;
   background: var(--c-surface); color: inherit; cursor: pointer;
@@ -1188,7 +1182,6 @@ html:not([data-theme]) .idle-reading { background: linear-gradient(118deg,#fff6e
 .idle-reading button:first-child { background: var(--c-text); color: var(--c-surface); }
 @media (max-width: 365px) {
   .idle-reading { padding: 16px; }
-  .idle-reading svg { top: 36%; width: 21%; }
   .idle-reading button { font-size: 13px; padding-inline: 11px; }
 }
 
@@ -40462,13 +40455,7 @@ function renderIdleReading(paused, wishes) {
       ${pick ? `<button type="button" data-idle-pick data-cat="${pick}">${pick === 'reading' ? '멈춘 책 보기' : '위시에서 고르기'}</button>` : ''}
       <button type="button" data-action="idle-add">＋ ${BOOKS.length ? '책 추가' : '첫 책 추가'}</button>
     </div>
-    <svg viewBox="0 0 120 108" aria-hidden="true" fill="none">
-      <circle cx="61" cy="48" r="40" fill="currentColor" opacity=".13"/>
-      <path d="M10 53Q34 47 60 65Q84 47 110 53V95Q82 85 60 98Q38 85 10 95Z" fill="currentColor"/>
-      <path d="M60 94Q39 79 14 89V46Q37 40 60 59Q83 40 106 46V89Q81 79 60 94Z" fill="var(--c-surface)" stroke="currentColor" stroke-width="2"/>
-      <path d="M60 59V94M21 56Q36 54 51 64M21 65Q36 63 51 73M21 74Q36 72 51 82M69 73Q84 63 99 65M69 82Q84 72 99 74" stroke="currentColor" opacity=".42" stroke-width="2"/>
-      <path d="M79 46L91 43V67L85 63L79 70Z" fill="#e78247"/>
-    </svg></section>`;
+  </section>`;
 }
 
 function renderNowHero(arr) {
