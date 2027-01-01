@@ -1157,6 +1157,41 @@ button { touch-action: manipulation; font-family: inherit; cursor: pointer; bord
 
 /* ═══════════ [TAB 1] 서재 ═══════════ */
 
+/* 읽는 책이 없을 때도 서재 상단에서 다음 책을 고를 수 있게 한다. */
+.idle-reading {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 18px;
+  border-radius: 12px;
+  color: var(--c-text);
+  background: var(--c-surface);
+  background: linear-gradient(115deg, var(--c-surface), var(--c-terra-50));
+  box-shadow: 0 1px 3px rgba(25,31,40,.04);
+}
+html:not([data-theme]) .idle-reading { background: linear-gradient(118deg,#fff6e9,#ffebd9); }
+.idle-reading h2 { margin: 0; font-size: 15px; line-height: 22px; }
+.idle-reading strong {
+  display: block; font-size: clamp(16px,4.7vw,21px); letter-spacing: -.045em;
+  margin: 18px 0; max-width: 76%; line-height: 1.4; word-break: keep-all;
+}
+.idle-reading svg {
+  position: absolute; right: 3%; top: 44%; transform: translateY(-50%) rotate(8deg);
+  width: min(24%,110px); z-index: -1; color: color-mix(in srgb,var(--c-text) 68%,#bb7941);
+}
+.idle-reading div { display: flex; gap: 7px; flex-wrap: wrap; }
+.idle-reading button {
+  font: inherit; font-size: 14px; font-weight: 650; letter-spacing: -.035em;
+  padding: 0 13px; min-height: 44px; border: 0; border-radius: 10px;
+  background: var(--c-surface); color: inherit; cursor: pointer;
+}
+.idle-reading button:first-child { background: var(--c-text); color: var(--c-surface); }
+@media (max-width: 365px) {
+  .idle-reading { padding: 16px; }
+  .idle-reading svg { top: 36%; width: 21%; }
+  .idle-reading button { font-size: 13px; padding-inline: 11px; }
+}
+
 /* 지금 읽는 책 히어로 카드 — v1 다크카드 + 꺾쇠 */
 .now-hero {
   background: var(--c-surface);
@@ -40416,6 +40451,26 @@ function renderBookCard(b, idx) {
 /* Now Reading 히어로 — 단일 또는 다중(.has-multi) */
 let _nowHeroIdx = 0;
 
+function renderIdleReading(paused, wishes) {
+  const pick = paused.length ? 'reading' : wishes.length ? 'wish' : '';
+  const prompt = !BOOKS.length ? '첫 책을 등록해 보세요'
+    : paused.length ? '멈춘 책을 다시 펼쳐 볼까요?' : '다음엔 어떤 책을 읽을까요?';
+  return `<section class="idle-reading" aria-label="지금 읽는 책">
+    <h2>지금 읽는 책</h2>
+    <strong>${prompt}</strong>
+    <div>
+      ${pick ? `<button type="button" data-idle-pick data-cat="${pick}">${pick === 'reading' ? '멈춘 책 보기' : '위시에서 고르기'}</button>` : ''}
+      <button type="button" data-action="idle-add">＋ ${BOOKS.length ? '책 추가' : '첫 책 추가'}</button>
+    </div>
+    <svg viewBox="0 0 120 108" aria-hidden="true" fill="none">
+      <circle cx="61" cy="48" r="40" fill="currentColor" opacity=".13"/>
+      <path d="M10 53Q34 47 60 65Q84 47 110 53V95Q82 85 60 98Q38 85 10 95Z" fill="currentColor"/>
+      <path d="M60 94Q39 79 14 89V46Q37 40 60 59Q83 40 106 46V89Q81 79 60 94Z" fill="var(--c-surface)" stroke="currentColor" stroke-width="2"/>
+      <path d="M60 59V94M21 56Q36 54 51 64M21 65Q36 63 51 73M21 74Q36 72 51 82M69 73Q84 63 99 65M69 82Q84 72 99 74" stroke="currentColor" opacity=".42" stroke-width="2"/>
+      <path d="M79 46L91 43V67L85 63L79 70Z" fill="#e78247"/>
+    </svg></section>`;
+}
+
 function renderNowHero(arr) {
   if (!Array.isArray(arr)) arr = arr ? [arr] : [];
   if (!arr.length) return '';
@@ -42124,14 +42179,9 @@ function renderLibraryCards() {
   const readingTrailing = _libMoreBtn('reading', reading.length, _visibleReadingCount, LIB_PAGE_SIZE);
   const droppedTrailing = _libMoreBtn('dropped', droppedAll.length, _visibleDroppedCount, LIB_PAGE_SIZE);
 
-  // 빈 상태 처리
+  // 첫 등록 전에는 빈 카테고리 대신 책 추가와 월간 요약만 표시한다.
   if (!BOOKS.length) {
-    container.innerHTML = `
-      <div class="log-empty" style="padding: 60px 20px; text-align: center;">
-        <div class="log-empty-emoji" style="color:var(--c-muted)"><svg class="ic ic-3xl" aria-hidden="true"><use href="#i-books"/></svg></div>
-        <div style="font-weight: 700; color: var(--c-text-2); margin-bottom: 6px;">아직 책이 없어요</div>
-        <div style="font-size: 12px; color: var(--c-muted);">아래 <strong>+ 책 추가</strong> 로 첫 책을 등록해보세요</div>
-      </div>`;
+    container.innerHTML = renderIdleReading(pausedRaw, wishRaw) + renderMonthStrip();
     return;
   }
 
@@ -42237,8 +42287,8 @@ function renderLibraryCards() {
     </div>
     ${editingBannerHtml}`;
 
-  // NowHero + MonthStrip은 독서중 책이 있으면 항상 노출 (탭/편집모드와 무관)
-  const heroHtml = reading.length ? renderNowHero(reading) : '';
+  // 빈 카드는 타이머와 책 넘김 동작의 대상에서 제외한다.
+  const heroHtml = reading.length ? renderNowHero(reading) : renderIdleReading(pausedRaw, wishRaw);
   const monthStripHtml = renderMonthStrip();
   // v1.x — 대여 반납 알림 바 (D-1 이내 책이 있을 때만 노출)
   const returnAlertHtml = (typeof renderReturnAlertBar === 'function')
@@ -42257,7 +42307,7 @@ function renderLibraryCards() {
       ${activeCat === 'wish' ? (wishAll.length ? renderWishlistSection(_libInsertGenreShelves(wish, _tabSortMode.wish), wishTrailing, wishSubLabel, editBtnHtml) : emptyPane('위시리스트가 비어있어요')) : ''}
     </div>
     <div class="lib-cat-pane ${activeCat==='reading'?'active':''} ${_libEdit.active && _libEdit.cat==='reading'?'lib-edit-mode':''}" id="libCat-reading">
-      ${activeCat === 'reading' ? ((reading.length ? renderBookSection('독서중', readingSubLabel, _libInsertGenreShelves(readingVisible, _tabSortMode.reading), readingTrailing, editBtnHtml, _libSortPillsHtml('reading', readingRaw.length)) : emptyPane('읽고 있는 책이 없어요')) + pausedDrawerHtml) : ''}
+      ${activeCat === 'reading' ? ((reading.length ? renderBookSection('독서중', readingSubLabel, _libInsertGenreShelves(readingVisible, _tabSortMode.reading), readingTrailing, editBtnHtml, _libSortPillsHtml('reading', readingRaw.length)) : pausedRaw.length ? '' : emptyPane('읽고 있는 책이 없어요')) + pausedDrawerHtml) : ''}
     </div>
     <div class="lib-cat-pane ${activeCat==='done'?'active':''} ${_libEdit.active && _libEdit.cat==='done'?'lib-edit-mode':''}" id="libCat-done">
       ${activeCat === 'done' ? (doneAll.length ? (
@@ -43711,7 +43761,7 @@ document.addEventListener('DOMContentLoaded', () => {}); // placeholder to ensur
   if (!container) return;
   container.addEventListener('click', (e) => {
     // ─── 카테고리 탭 클릭 처리 (북카드 액션보다 먼저) ───
-    const catBtn = e.target.closest('.lib-cat-tab');
+    const catBtn = e.target.closest('.lib-cat-tab, [data-idle-pick]');
     if (catBtn) {
       // 편집 모드 중에 다른 탭 클릭하면 편집 종료 (자동 cancel)
       const cat = catBtn.dataset.cat;
@@ -43723,8 +43773,16 @@ document.addEventListener('DOMContentLoaded', () => {}); // placeholder to ensur
           _libEdit.pendingMove = null;
           _libEdit.pendingDelete = false;
         }
+        const fromIdle = catBtn.hasAttribute('data-idle-pick');
+        if (fromIdle && cat === 'reading') _pausedOpen = true;
         _libSetActiveCat(cat);
         renderLibraryCards();
+        if (fromIdle) {
+          const target = cat === 'reading' ? '.pause-drawer-head' : '.lib-cat-tab.active';
+          const control = container.querySelector(target);
+          control?.focus({preventScroll: true});
+          control?.scrollIntoView({block: 'center'});
+        }
       }
       return;
     }
@@ -43784,6 +43842,7 @@ document.addEventListener('DOMContentLoaded', () => {}); // placeholder to ensur
         return;
       }
       if (action === 'open-detail' && id) { openBookDetail(id); return; }
+      if (action === 'idle-add') { openBookAdd(); return; }
       if (action === 'now-prev') { nowHeroGo(-1); return; }
       if (action === 'now-next') { nowHeroGo(1); return; }
       // ─── 완독 섹션 더보기 / 전체 보기 ───
