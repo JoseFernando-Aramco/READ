@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="keepbook-shell" content="classic-12.1">
-<meta name="keepbook-release" content="classic-12.1-sync71">
+<meta name="keepbook-release" content="classic-12.1-sync72">
 <script>
 /* v4.0 — 장르 아트 책등 엔진 (KBArtSpine v2: 18장르×판화4×종이3=216, 수동 태그 우선) */
 // KEEPBOOK · only mount in a dedicated, sized spine artwork slot.
@@ -31609,7 +31609,7 @@ function closeLtModal(){quoteLens.close()}
 (function _initAuth() {
   const init = () => {
     if(location.origin==='https://keepbook.co.kr'&&'serviceWorker' in navigator){
-      const installShell=()=>navigator.serviceWorker.register('/kb-classic-offline.js?v=sync71',{scope:'/',updateViaCache:'none'}).catch(()=>{});
+      const installShell=()=>navigator.serviceWorker.register('/kb-classic-offline.js?v=sync72',{scope:'/',updateViaCache:'none'}).catch(()=>{});
       if(navigator.onLine)installShell();
       window.addEventListener('online',installShell,{once:true});
     }
@@ -45143,7 +45143,19 @@ function _patchLibraryCard(b) {
       tmp.innerHTML = html;
       const fresh = tmp.firstElementChild;
       if (!fresh) return false;
+      // A single-card refresh bypasses the shelf's lazy-image setup.
+      // Keep a matching loaded or in-flight cover, including its decoded image.
+      const prev = el.querySelector('.book-card-cover > img.bc-img');
+      const next = fresh.querySelector('.book-card-cover > img.bc-img');
+      if (prev?.hasAttribute('data-src')) _coverLazyObserver?.unobserve(prev);
+      if (prev && next && !prev.hasAttribute('data-src') &&
+          prev.getAttribute('src') === (next.dataset.src || next.getAttribute('src')) &&
+          (!prev.complete || prev.naturalWidth > 0)) {
+        prev.alt = next.alt;
+        next.replaceWith(prev);
+      }
       el.replaceWith(fresh);
+      _attachCoverLazyObserver(fresh);
     }
     return true;
   } catch (e) { return false; }
